@@ -788,6 +788,9 @@ test('a reply that finishes while a map is made is kept across a reload', async 
   })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   fireEvent.click(screen.getByRole('button', { name: 'Generate map' }))
+  // The map is being made, so saving waits for it, as the reply arrives.
+  expect(client.generate).toHaveBeenCalledOnce()
+  screen.getByRole('button', { name: 'Generating…' })
   await act(async () =>
     reply.resolve({
       type: 'done',
