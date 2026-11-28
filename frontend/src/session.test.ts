@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { MapSpec } from './api/client'
 import {
   EMPTY_SESSION,
@@ -41,6 +41,7 @@ const SESSION: Session = {
 }
 
 beforeEach(() => localStorage.clear())
+afterEach(() => vi.restoreAllMocks())
 
 const store = (value: unknown) =>
   localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
@@ -59,8 +60,14 @@ test('a save that is not JSON loads an empty session', () => {
   expect(loadSession()).toEqual(EMPTY_SESSION)
 })
 
-test('a save with a broken chat loads an empty session', () => {
-  store({ ...SESSION, interview: { ...SESSION.interview, turns: [{}] } })
+test.each([
+  ['a turn with no role', [{}]],
+  [
+    'a question with no suggestions',
+    [{ role: 'assistant', content: 'Size?', question: { reason: 'Why.' } }],
+  ],
+])('a save with %s loads an empty session', (_, turns) => {
+  store({ ...SESSION, interview: { ...SESSION.interview, turns } })
   expect(loadSession()).toEqual(EMPTY_SESSION)
 })
 
@@ -93,4 +100,13 @@ test('a full or blocked storage does not stop the app', () => {
   } as unknown as Storage
   expect(() => saveSession(SESSION, broken)).not.toThrow()
   expect(loadSession(broken)).toEqual(EMPTY_SESSION)
+})
+
+test('a browser that blocks storage itself does not stop the app', () => {
+  // Some browsers throw on reading `localStorage` at all, before any method is called.
+  vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+    throw new DOMException('denied', 'SecurityError')
+  })
+  expect(() => saveSession(SESSION)).not.toThrow()
+  expect(loadSession()).toEqual(EMPTY_SESSION)
 })

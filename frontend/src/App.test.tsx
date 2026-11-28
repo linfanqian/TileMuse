@@ -341,6 +341,8 @@ test('a reply for the old map does not land on a new map', async () => {
     explanations: [{ code: 'door_count', text: 'New map.' }],
   })
   regenerate()
+  // The edit is still being checked, so it may be kept: the user is asked first.
+  fireEvent.click(screen.getByRole('button', { name: 'Replace map' }))
   await screen.findByText('New map.')
   await act(async () => old.resolve(issues('Old map.')))
   expect(screen.queryByText('Old map.')).toBeNull()
@@ -400,6 +402,8 @@ test('a failed Generate keeps the reply for the edit before it', async () => {
   fireEvent.click(cells[5])
   vi.mocked(client.generate).mockRejectedValueOnce(new Error('generate down'))
   regenerate()
+  // The edit is still being checked, so it may be kept: the user is asked first.
+  fireEvent.click(screen.getByRole('button', { name: 'Replace map' }))
   await screen.findByRole('alert')
   await act(async () => pending.resolve(issues('After the edit.')))
   screen.getByText('After the edit.')
@@ -427,6 +431,8 @@ test('a new map clears a validation error from the old map', async () => {
   const result = later<client.GenerateResult>()
   vi.mocked(client.generate).mockReturnValueOnce(result.promise)
   regenerate()
+  // The edit is still being checked, so it may be kept: the user is asked first.
+  fireEvent.click(screen.getByRole('button', { name: 'Replace map' }))
   await act(async () => failing.reject(new Error('backend down')))
   screen.getByRole('alert')
   await act(async () =>
@@ -754,4 +760,43 @@ test('start over asks while the first message waits for its reply', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
   screen.getByRole('alertdialog', { name: 'Start over?' })
+})
+
+test('a new map while an edit is checked asks first', async () => {
+  vi.mocked(client.validate).mockReturnValueOnce(new Promise(() => {}))
+  const cells = await generateMap()
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(cells[5])
+  regenerate()
+  screen.getByRole('alertdialog', { name: 'Replace the edited map?' })
+  expect(client.generate).toHaveBeenCalledTimes(1)
+})
+
+test('a reply that finishes while a map is made is kept across a reload', async () => {
+  render(<App />)
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'room' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText('The spec is ready.')
+  // A second answer is on its way when Generate map is pressed with the spec so far.
+  const reply = later<client.InterviewDone>()
+  vi.mocked(client.interview).mockReturnValueOnce(reply.promise)
+  vi.mocked(client.generate).mockReturnValueOnce(new Promise(() => {}))
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'darker' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Generate map' }))
+  await act(async () =>
+    reply.resolve({
+      type: 'done',
+      message: 'Made it darker.',
+      question: null,
+      draft: SPEC,
+      spec: SPEC,
+    }),
+  )
+  reload()
+  expect(screen.getByRole('log').textContent).toContain('Made it darker.')
 })

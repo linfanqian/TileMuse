@@ -21,6 +21,7 @@ import {
   EMPTY_SESSION,
   loadSession,
   saveSession,
+  type EditorState,
   type Session,
 } from './session'
 import './App.css'
@@ -95,17 +96,22 @@ export default function App() {
   // Bumped by Start over, so a map still being made for the old session is dropped.
   const current = useRef(0)
 
-  // Saves after every change, so a reload or a closed tab loses nothing. Not while an edit is
-  // being checked or a map made: the map on screen then may still be undone or replaced.
+  // The editor as it last stood with no edit being checked and no map being made. Until then
+  // the map on screen may still be undone or replaced, so this is what gets saved.
+  const committedEditor = useRef<EditorState | null>(restored.editor)
+
+  // Saves after every change, so a reload or a closed tab loses nothing. The interview is
+  // saved even while the map is busy, so a reply that finishes then isn't lost.
   useEffect(() => {
-    if (busy || checking) return
+    if (!busy && !checking)
+      committedEditor.current =
+        map && spec && seed !== null
+          ? { spec, seed, map, violations, explanations, chat, edited }
+          : null
     saveSession({
       screen,
       interview: interviewState,
-      editor:
-        map && spec && seed !== null
-          ? { spec, seed, map, violations, explanations, chat, edited }
-          : null,
+      editor: committedEditor.current,
     })
   }, [
     busy,
@@ -168,10 +174,11 @@ export default function App() {
     [],
   )
 
-  // From the interview. A map with kept edits is replaced only once the user says so.
+  // From the interview. A map with kept edits is replaced only once the user says so. An edit
+  // still being checked counts too: it may be kept before the new map arrives.
   function requestGenerate(nextSpec: MapSpec, turns: Turn[]) {
     if (busy) return
-    if (map && edited)
+    if (map && (edited || checking))
       setConfirming({ action: 'generate', spec: nextSpec, turns })
     else void handleGenerate(nextSpec, { turns })
   }

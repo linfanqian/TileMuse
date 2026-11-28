@@ -34,13 +34,20 @@ export const EMPTY_SESSION: Session = {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
+const isStrings = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((s) => typeof s === 'string')
+
+const isQuestion = (v: unknown) =>
+  v === null ||
+  (isObject(v) && typeof v.reason === 'string' && isStrings(v.suggestions))
+
 const isTurns = (v: unknown): v is Turn[] =>
   Array.isArray(v) &&
   v.every(
     (t) =>
       isObject(t) &&
-      (t.role === 'user' || t.role === 'assistant') &&
-      typeof t.content === 'string',
+      typeof t.content === 'string' &&
+      (t.role === 'user' || (t.role === 'assistant' && isQuestion(t.question))),
   )
 
 // These checks are enough for the screens to draw a save without crashing. The backend
@@ -122,10 +129,11 @@ function readEditor(v: unknown): EditorState | null {
   }
 }
 
-// The saved session, or an empty one if there is none or it can't be read.
-export function loadSession(storage: Storage = localStorage): Session {
+// The saved session, or an empty one if there is none or it can't be read. `localStorage` is
+// read inside the try, since a browser that blocks storage throws on reading it at all.
+export function loadSession(storage?: Storage): Session {
   try {
-    const raw = storage.getItem(STORAGE_KEY)
+    const raw = (storage ?? localStorage).getItem(STORAGE_KEY)
     if (raw === null) return EMPTY_SESSION
     const saved: unknown = JSON.parse(raw)
     if (!isObject(saved)) return EMPTY_SESSION
@@ -142,12 +150,9 @@ export function loadSession(storage: Storage = localStorage): Session {
 
 // Saving can fail, for example when storage is full or turned off. The app still works; the
 // work is just not kept across a reload.
-export function saveSession(
-  session: Session,
-  storage: Storage = localStorage,
-): void {
+export function saveSession(session: Session, storage?: Storage): void {
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(session))
+    ;(storage ?? localStorage).setItem(STORAGE_KEY, JSON.stringify(session))
   } catch {
     // Nothing to do: see above.
   }
