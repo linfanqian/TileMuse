@@ -1,9 +1,14 @@
 """Shared contracts between pipeline stages. Imports nothing from app."""
 
 from enum import IntEnum
-from typing import Any, Self
+from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, Field, model_validator
+
+# The largest width or height of any map, shared with MapSpec. It bounds what the API accepts.
+MAX_SIZE = 128
+# One object per cell of the largest map.
+MAX_OBJECTS = MAX_SIZE * MAX_SIZE
 
 
 class Tile(IntEnum):
@@ -19,10 +24,11 @@ class MapObject(BaseModel):
 
 
 class GameMap(BaseModel):
-    width: int = Field(ge=1)
-    height: int = Field(ge=1)
-    tiles: list[list[Tile]]  # tiles[y][x]
-    objects: list[MapObject] = []
+    width: int = Field(ge=1, le=MAX_SIZE)
+    height: int = Field(ge=1, le=MAX_SIZE)
+    # tiles[y][x]. Bounded here too, so an oversized list is refused before each tile is checked.
+    tiles: list[Annotated[list[Tile], Field(max_length=MAX_SIZE)]] = Field(max_length=MAX_SIZE)
+    objects: list[MapObject] = Field(default=[], max_length=MAX_OBJECTS)
 
     @model_validator(mode="after")
     def check_shape(self) -> Self:

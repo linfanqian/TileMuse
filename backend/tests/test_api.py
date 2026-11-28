@@ -1,6 +1,7 @@
 import io
 import json
 import zipfile
+from random import Random
 
 import httpx2
 import pytest
@@ -9,11 +10,12 @@ from fastapi.testclient import TestClient
 from app import api
 from app.api import MAX_MESSAGES
 from app.drawing import tool_tiles
+from app.generator import generate
 from app.interview import MAX_MESSAGE
 from app.kits import ASSETS
 from app.llm import TextDelta
 from app.main import app
-from app.models import GameMap
+from app.models import MAX_OBJECTS, MAX_SIZE, GameMap
 from app.spec import MapSpec, SpecDraft
 from app.tiled import FIRST_GID, to_tiled
 
@@ -55,26 +57,30 @@ def test_generate_then_validate_roundtrip(make_spec):
 
 
 def test_validate_explains_each_violation(make_spec):
-    # No interior at all, so the density is infinite. The response must still be valid JSON.
     spec = make_spec(
+        width=5,
+        height=5,
         objects=[{"kind": "player_spawn", "count": 1}],
-        rules=[{"type": "max_density", "max": 0.5}],
+        rules=[{"type": "max_density", "max": 0.2}],
     ).model_dump(mode="json")
-    tiny = {
-        "width": 2,
-        "height": 2,
-        "tiles": [[1, 1], [1, 1]],
-        "objects": [{"kind": "key", "x": 0, "y": 0}],
+    # All walls: no spawn, no door, both keys on a wall, and 2 objects on 9 interior tiles.
+    walls = {
+        "width": 5,
+        "height": 5,
+        "tiles": [[1] * 5 for _ in range(5)],
+        "objects": [{"kind": "key", "x": 0, "y": 0}, {"kind": "key", "x": 1, "y": 1}],
     }
-    res = client.post("/api/validate", json={"spec": spec, "map": tiny})
+    res = client.post("/api/validate", json={"spec": spec, "map": walls})
     assert res.status_code == 200
     body = res.json()
     assert [v["code"] for v in body["violations"]] == [
         "missing_object",
         "door_count",
         "object_on_wall",
+        "object_on_wall",
         "max_density",
     ]
+    assert [e["code"] for e in body["explanations"]] == [v["code"] for v in body["violations"]]
     assert body["explanations"][0]["text"].startswith("Too few of player spawn")
 
 
@@ -120,6 +126,53 @@ def test_rejects_map_whose_tiles_do_not_match_its_size(make_spec):
     for route in ("/api/export", "/api/validate"):
         res = client.post(route, json={"spec": spec, "map": bad_map})
         assert res.status_code == 422
+
+
+def test_validate_rejects_map_of_a_different_size_than_the_spec(make_spec):
+    spec = make_spec(width=5, height=5).model_dump(mode="json")
+    wide = {"width": 6, "height": 5, "tiles": [[0] * 6 for _ in range(5)]}
+    res = client.post("/api/validate", json={"spec": spec, "map": wide})
+    assert res.status_code == 422
+    assert "the spec asks for 5x5" in res.text
+
+
+@pytest.mark.parametrize(
+    "game_map",
+    [
+        pytest.param({"width": 129, "height": 1, "tiles": [[0] * 129]}, id="too wide"),
+        pytest.param({"width": 1, "height": 129, "tiles": [[0]] * 129}, id="too tall"),
+        pytest.param(
+            {
+                "width": 1,
+                "height": 1,
+                "tiles": [[0]],
+                "objects": [{"kind": "key", "x": 0, "y": 0}] * (MAX_OBJECTS + 1),
+            },
+            id="too many objects",
+        ),
+    ],
+)
+def test_rejects_map_over_the_size_limits(make_spec, game_map):
+    spec = make_spec().model_dump(mode="json")
+    for route in ("/api/export", "/api/validate", "/api/draw"):
+        body = {"map": game_map, **({"kit": "dungeon"} if route == "/api/draw" else {"spec": spec})}
+        res = client.post(route, json=body)
+        assert res.status_code == 422, route
+        # Refused by the cap itself, not by /validate's spec-size check, which would also 422.
+        errors = res.json()["detail"]
+        assert any(
+            e["loc"][1] == "map" and e["type"] in {"less_than_equal", "too_long"} for e in errors
+        ), (route, errors)
+
+
+def test_accepts_map_at_the_size_limit(make_spec):
+    spec = make_spec(width=MAX_SIZE, height=MAX_SIZE)
+    game_map = generate(spec, Random(1))
+    res = client.post(
+        "/api/validate",
+        json={"spec": spec.model_dump(mode="json"), "map": game_map.model_dump(mode="json")},
+    )
+    assert res.status_code == 200
 
 
 def test_rejects_map_with_object_outside_it(make_spec):
