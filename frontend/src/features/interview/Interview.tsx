@@ -10,7 +10,19 @@ import SpecPanel from './SpecPanel'
 import type { Turn } from './Transcript'
 import './Interview.css'
 
+// What the interview has so far, without a turn still waiting for its reply.
+export type InterviewState = {
+  turns: Turn[]
+  draft: SpecDraft
+  spec: MapSpec | null
+}
+
 type Props = {
+  // Where to pick up, like a chat saved before a reload. Read only when the interview mounts.
+  initial?: InterviewState
+  // Called when the interview changes, so App can save it. `pending` is true while a message
+  // waits for its reply. The state leaves that message out until the reply comes.
+  onChange?: (state: InterviewState, pending: boolean) => void
   // Gets the chat too, so the editor can show what the map was made from.
   onGenerate: (spec: MapSpec, turns: Turn[]) => void
   // True while App is making a map from the spec.
@@ -18,10 +30,15 @@ type Props = {
 }
 
 // The interview screen: the chat on the left, the design spec it fills in on the right.
-export default function Interview({ onGenerate, generating }: Props) {
-  const [turns, setTurns] = useState<Turn[]>([])
-  const [draft, setDraft] = useState<SpecDraft>({})
-  const [spec, setSpec] = useState<MapSpec | null>(null)
+export default function Interview({
+  initial,
+  onChange,
+  onGenerate,
+  generating,
+}: Props) {
+  const [turns, setTurns] = useState<Turn[]>(initial?.turns ?? [])
+  const [draft, setDraft] = useState<SpecDraft>(initial?.draft ?? {})
+  const [spec, setSpec] = useState<MapSpec | null>(initial?.spec ?? null)
   // Claude's message so far while a turn is running, and null otherwise.
   const [streaming, setStreaming] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -39,6 +56,15 @@ export default function Interview({ onGenerate, generating }: Props) {
   }, [turns, streaming])
 
   const pending = streaming !== null
+
+  // A saved message with no reply would leave the chat stuck after a reload, so the state
+  // leaves out a message still waiting for one.
+  useEffect(() => {
+    onChange?.(
+      { turns: pending ? turns.slice(0, -1) : turns, draft, spec },
+      pending,
+    )
+  }, [onChange, pending, turns, draft, spec])
   const last = turns.at(-1)
   const question = last?.role === 'assistant' ? last.question : null
 

@@ -27,6 +27,8 @@ const SPEC: client.MapSpec = {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  // App saves its work here, so each test starts from an empty session.
+  localStorage.clear()
   // The editor falls back to colored cells, which these tests read.
   vi.mocked(client.drawMap).mockRejectedValue(new Error('no drawing in tests'))
   // One turn settles every field, so Generate map unlocks after the first idea.
@@ -92,6 +94,13 @@ async function generateMap() {
   return screen.findAllByRole('gridcell')
 }
 
+// Starts over, and says yes when asked.
+function startOver() {
+  fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+  const dialog = screen.getByRole('alertdialog', { name: 'Start over?' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
+}
+
 // Goes back to the interview and makes a new map from the same spec.
 function regenerate() {
   fireEvent.click(screen.getByRole('button', { name: '1 · Interview' }))
@@ -120,7 +129,7 @@ test('going back to the interview keeps the chat', async () => {
 
 test('start over clears the map and the chat', async () => {
   await generateMap()
-  fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+  startOver()
   expect(screen.queryAllByRole('gridcell')).toHaveLength(0)
   expect(screen.queryByText('The spec is ready.')).toBeNull()
   expect(screen.getByRole('button', { name: '2 · Edit' })).toHaveProperty(
@@ -139,7 +148,7 @@ test('a map that arrives after start over is dropped', async () => {
   const pending = later<client.GenerateResult>()
   vi.mocked(client.generate).mockReturnValueOnce(pending.promise)
   fireEvent.click(screen.getByRole('button', { name: 'Generate map' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+  startOver()
   await act(async () =>
     pending.resolve({
       map: { width: 1, height: 1, tiles: [[1]], objects: [] },
@@ -625,4 +634,124 @@ test('Show on map outlines the issue cell until the issues change', async () => 
   fireEvent.click(cells[5])
   await screen.findByText('Fine.')
   expect(cells[1].style.boxShadow).toBe('')
+})
+
+// Closes the page and opens it again, as a reload does. Only localStorage carries over.
+function reload() {
+  cleanup()
+  render(<App />)
+}
+
+test('a reload keeps the chat, the spec, and the edited map', async () => {
+  vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
+  const cells = await generateMap()
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(cells[5])
+  await screen.findByText('Fine.')
+
+  reload()
+  // Back on the editor, with the edit and its issues.
+  const after = await screen.findAllByRole('gridcell')
+  expect(after[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
+  screen.getByText('Fine.')
+  fireEvent.click(screen.getByRole('button', { name: '1 · Interview' }))
+  expect(screen.getByRole('log').textContent).toContain('The spec is ready.')
+  expect(screen.getByRole('button', { name: 'Generate map' })).toHaveProperty(
+    'disabled',
+    false,
+  )
+})
+
+test('a reload during a turn drops the message waiting for its reply', async () => {
+  vi.mocked(client.interview).mockReturnValueOnce(new Promise(() => {}))
+  render(<App />)
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'room' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  reload()
+  expect(screen.getByRole('log').textContent).not.toContain('room')
+  expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty(
+    'disabled',
+    true, // Empty composer, but not stuck: typing enables it.
+  )
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'room' },
+  })
+  expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty(
+    'disabled',
+    false,
+  )
+})
+
+test('a reload while an edit is checked keeps the map before it', async () => {
+  vi.mocked(client.validate).mockReturnValueOnce(new Promise(() => {}))
+  const cells = await generateMap()
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(cells[5])
+  reload()
+  // The edit might have been undone, so it wasn't saved.
+  expect(
+    (await screen.findAllByRole('gridcell'))[5].getAttribute('aria-label'),
+  ).toBe('(1, 1) · floor')
+})
+
+test('start over asks first, and cancel keeps everything', async () => {
+  await generateMap()
+  fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+  const dialog = screen.getByRole('alertdialog', { name: 'Start over?' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(screen.getAllByRole('gridcell')).toHaveLength(16)
+})
+
+test('start over with nothing to lose does not ask', () => {
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('start over also clears the saved work', async () => {
+  await generateMap()
+  startOver()
+  reload()
+  expect(screen.queryAllByRole('gridcell')).toHaveLength(0)
+  expect(screen.getByRole('log').textContent).not.toContain(
+    'The spec is ready.',
+  )
+})
+
+test('a new map over an edited one asks first', async () => {
+  vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
+  await generateMap()
+  // Not edited yet: a new map is made without asking.
+  regenerate()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  await waitFor(() => expect(client.generate).toHaveBeenCalledTimes(2))
+
+  const fresh = await screen.findAllByRole('gridcell')
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(fresh[5])
+  await screen.findByText('Fine.')
+  regenerate()
+  const dialog = screen.getByRole('alertdialog', {
+    name: 'Replace the edited map?',
+  })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(client.generate).toHaveBeenCalledTimes(2)
+
+  regenerate()
+  fireEvent.click(screen.getByRole('button', { name: 'Replace map' }))
+  await waitFor(() => expect(client.generate).toHaveBeenCalledTimes(3))
+})
+
+test('start over asks while the first message waits for its reply', () => {
+  vi.mocked(client.interview).mockReturnValueOnce(new Promise(() => {}))
+  render(<App />)
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'room' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+  screen.getByRole('alertdialog', { name: 'Start over?' })
 })
