@@ -141,6 +141,9 @@ def test_validate_rejects_map_of_a_different_size_than_the_spec(make_spec):
     [
         pytest.param({"width": 129, "height": 1, "tiles": [[0] * 129]}, id="too wide"),
         pytest.param({"width": 1, "height": 129, "tiles": [[0]] * 129}, id="too tall"),
+        # Width and height within the cap, so only the caps on the tile lists can refuse these.
+        pytest.param({"width": 1, "height": 1, "tiles": [[0]] * 129}, id="too many rows"),
+        pytest.param({"width": 1, "height": 1, "tiles": [[0] * 129]}, id="row too long"),
         pytest.param(
             {
                 "width": 1,
