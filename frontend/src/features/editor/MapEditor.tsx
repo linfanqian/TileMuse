@@ -127,12 +127,12 @@ export default function MapEditor({
   }, [kit, map])
   const artIndex = useMemo(() => art && indexObjects(art.map), [art])
 
-  // The zoom, as the size of a cell in pixels. Kept unrounded so many small wheel steps add
-  // up; cells are drawn at the rounded size, so they line up with the tile canvas.
-  const [zoom, setZoom] = useState(CELL)
-  const cell = Math.round(zoom)
-  // The newest zoom asked for. Wheel events can come faster than renders, so each one builds
-  // on this rather than on the zoom last drawn.
+  // The zoom, as the size of a cell in pixels. Whole pixels, so cells line up with the tile
+  // canvas.
+  const [cell, setCell] = useState(CELL)
+  // The newest zoom asked for, unrounded, so many small wheel steps add up. Wheel events can
+  // come faster than renders, so each one builds on this rather than on the zoom last drawn.
+  // A step that doesn't change the whole-pixel size doesn't redraw the grid.
   const target = useRef(CELL)
   const root = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLDivElement>(null)
@@ -152,7 +152,7 @@ export default function MapEditor({
   } | null>(null)
   function setTarget(next: number) {
     target.current = clampCell(next)
-    setZoom(target.current)
+    setCell(Math.round(target.current))
   }
   function zoomTo(next: number, at?: { x: number; y: number }) {
     const el = area.current
@@ -172,7 +172,8 @@ export default function MapEditor({
     }
     setTarget(next)
   }
-  // Scrolls so the anchor point shows the same part of the map after a zoom.
+  // Scrolls so the anchor point shows the same part of the map after a zoom. Along a side
+  // where the whole map fits, there is nothing to scroll and the map stays centered.
   useLayoutEffect(() => {
     const el = area.current
     const fr = frame.current

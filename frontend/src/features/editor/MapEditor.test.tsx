@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { useState } from 'react'
+import { Profiler, useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as client from '../../api/client'
 import type { Drawing, GameMap } from '../../api/client'
@@ -524,15 +524,15 @@ test('a pointed-out cell is outlined and scrolled to when zoomed out', () => {
   delete (Element.prototype as Partial<Element>).scrollIntoView
 })
 
-// Lays out the area at the window's top left, with the map `margin` pixels in from its
-// corner, and lets the area keep a scroll position, which jsdom doesn't.
+// Lays out a 500px area at the window's top left, with a map bigger than it `margin` pixels
+// in from its corner, and lets the area keep a scroll position, which jsdom doesn't.
 function layout(margin: number) {
   const area = screen.getByRole('grid').closest<HTMLElement>('.map-area')!
   const frame = area.querySelector<HTMLElement>('.map-frame')!
   const rect = (left: number, size: number) =>
     ({ left, top: left, width: size, height: size }) as DOMRect
   vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(rect(0, 500))
-  vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(rect(margin, 128))
+  vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(rect(margin, 1000))
   let left = 0
   let top = 0
   Object.defineProperty(area, 'scrollLeft', {
@@ -548,8 +548,9 @@ function layout(margin: number) {
 
 test('zooming keeps the part of the map under the pointer in place', () => {
   setup()
-  // The padding and centering margin put the map 100px in; they don't grow with the zoom.
-  const area = layout(100)
+  // The map is bigger than the area, so it can scroll. The 24px padding doesn't grow with
+  // the zoom.
+  const area = layout(24)
   fireEvent.wheel(area, {
     deltaY: -100,
     ctrlKey: true,
@@ -557,10 +558,10 @@ test('zooming keeps the part of the map under the pointer in place', () => {
     clientY: 150,
   })
   expect(cellSize()).toBe('40px')
-  // The pointer was 50px into the map. At 1.25 times the size that part is 62.5px in, so
-  // the area scrolls 12.5px to bring it back under the pointer.
-  expect(area.scrollLeft).toBe(12.5)
-  expect(area.scrollTop).toBe(12.5)
+  // The pointer was 126px into the map. At 1.25 times the size that part is 157.5px in, so
+  // the area scrolls 31.5px to bring it back under the pointer.
+  expect(area.scrollLeft).toBe(31.5)
+  expect(area.scrollTop).toBe(31.5)
 })
 
 test('wheel events that come faster than renders all count', () => {
@@ -594,4 +595,23 @@ test('on a narrow screen, Fit keeps to what the window shows', () => {
   vi.stubGlobal('innerHeight', 48 + 32)
   setup()
   expect(cellSize()).toBe('8px')
+})
+
+test('a wheel step too small to change the cell size does not redraw the grid', () => {
+  const commits = vi.fn()
+  render(
+    <Profiler id="editor" onRender={commits}>
+      <MapEditor map={start} kit="dungeon" onChange={() => {}} />
+    </Profiler>,
+  )
+  const area = screen.getByRole('grid').closest('.map-area')!
+  commits.mockClear()
+  fireEvent.wheel(area, { deltaY: -1, ctrlKey: true }) // 32 × 1.01 still rounds to 32.
+  expect(cellSize()).toBe('32px')
+  expect(commits).not.toHaveBeenCalled()
+  // Enough of them add up to a pixel, and that one redraws.
+  for (let i = 0; i < 3; i++)
+    fireEvent.wheel(area, { deltaY: -1, ctrlKey: true })
+  expect(cellSize()).toBe('33px')
+  expect(commits).toHaveBeenCalled()
 })

@@ -140,6 +140,12 @@
     overflow-y: auto;
   }
 
+  /* Stacked, the rows share the screen's height, which would squeeze the map to nothing.
+     It gets most of the screen instead, and the page scrolls to the issues. */
+  .workspace {
+    height: 75vh;
+  }
+
   .issues-panel {
     border-left: none;
     border-top: 1px solid var(--border);
