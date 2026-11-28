@@ -1,5 +1,6 @@
 """Violations -> human-readable explanations. One template per violation code."""
 
+import logging
 from typing import Any
 
 from app.models import Explanation, Violation
@@ -21,8 +22,11 @@ TEMPLATES: dict[str, str] = {
     ),
 }
 
-# Codes without a template still get explained, never dropped.
+# Codes without a template, or whose template can't be filled, still get explained, never
+# dropped.
 FALLBACK_TEMPLATE = "Rule '{code}' was violated."
+
+logger = logging.getLogger(__name__)
 
 
 # Details that hold an object kind, like player_spawn. They are shown as words: player spawn.
@@ -33,18 +37,22 @@ def _plain(key: str, value: Any) -> Any:
     return value.replace("_", " ") if key in KIND_DETAILS and isinstance(value, str) else value
 
 
+def _text(v: Violation) -> str:
+    values = {
+        **{key: _plain(key, value) for key, value in v.details.items()},
+        "code": v.code,
+        "x": v.x,
+        "y": v.y,
+    }
+    template = TEMPLATES.get(v.code, FALLBACK_TEMPLATE)
+    try:
+        return template.format(**values)
+    except (KeyError, IndexError, ValueError, TypeError, AttributeError):
+        # A template that names a detail the violation lacks is a bug, but it must not cost
+        # the user the violation.
+        logger.warning("Template for %r can't be filled from %r", v.code, sorted(values))
+        return FALLBACK_TEMPLATE.format(code=v.code)
+
+
 def explain(violations: list[Violation]) -> list[Explanation]:
-    return [
-        Explanation(
-            code=v.code,
-            text=TEMPLATES.get(v.code, FALLBACK_TEMPLATE).format(
-                **{
-                    **{key: _plain(key, value) for key, value in v.details.items()},
-                    "code": v.code,
-                    "x": v.x,
-                    "y": v.y,
-                }
-            ),
-        )
-        for v in violations
-    ]
+    return [Explanation(code=v.code, text=_text(v)) for v in violations]

@@ -20,3 +20,11 @@ def test_code_names_in_details_read_as_words(monkeypatch):
     details = {"kind": "player_spawn", "other": "guard", "rule": "max_density"}
     [out] = explain([Violation(code="lost", details=details)])
     assert out.text == "The player spawn near the guard broke max_density."
+
+
+def test_template_missing_a_detail_uses_fallback_without_dropping_it(monkeypatch, caplog):
+    monkeypatch.setitem(explainer.TEMPLATES, "blocked", "Cell ({x}, {y}) blocks {what}.")
+    out = explain([Violation(code="blocked", x=1, y=2), Violation(code="no_template_yet")])
+    assert [e.code for e in out] == ["blocked", "no_template_yet"]
+    assert out[0].text == FALLBACK_TEMPLATE.format(code="blocked")
+    assert "blocked" in caplog.text
