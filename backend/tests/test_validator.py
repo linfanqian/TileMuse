@@ -2,7 +2,7 @@ from random import Random
 
 import pytest
 
-from app.explainer import TEMPLATES, explain
+from app.explainer import FALLBACK_TEMPLATE, TEMPLATES, explain
 from app.generator import generate
 from app.models import GameMap, MapObject, Tile
 from app.validator import validate
@@ -253,8 +253,11 @@ def every_violation(make_spec):
 
 
 def test_every_code_has_a_template_that_fills(make_spec):
-    # Raises KeyError if a template names a detail its rule doesn't set.
-    explain(every_violation(make_spec))
+    # A template naming a detail its rule doesn't set falls back instead of raising, so
+    # check the text: only the fallback reads like this.
+    violations = every_violation(make_spec)
+    for violation, explanation in zip(violations, explain(violations), strict=True):
+        assert explanation.text != FALLBACK_TEMPLATE.format(code=violation.code), violation
 
 
 # Rules that make a map unplayable. The editor undoes an edit that breaks one.
