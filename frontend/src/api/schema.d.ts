@@ -336,7 +336,8 @@ export interface components {
          * MaxDensityRule
          * @description `objects / interior` may be at most `max`.
          *
-         *     `interior` is the (width - 2) * (height - 2) tiles inside the outer walls, whatever is on them.
+         *     `interior` is the tiles inside the map's outline, whatever is on them: (width - 2) *
+         *     (height - 2) for a rectangle.
          */
         MaxDensityRule: {
             /**
@@ -416,7 +417,7 @@ export interface components {
          * Tile
          * @enum {integer}
          */
-        Tile: 0 | 1 | 2;
+        Tile: 0 | 1 | 2 | 3;
         /** ValidateRequest */
         ValidateRequest: {
             spec: components["schemas"]["MapSpec"];

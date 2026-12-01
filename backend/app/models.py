@@ -15,6 +15,9 @@ class Tile(IntEnum):
     FLOOR = 0
     WALL = 1
     DOOR = 2
+    # Not part of the map: it gives a map an outline other than its bounding rectangle. Nothing
+    # is drawn there, and a player or object can't be there.
+    VOID = 3
 
 
 class MapObject(BaseModel):

@@ -48,11 +48,17 @@ const ICON = 24
 // tiles arrive, or if they can't be loaded.
 const TILE_TOOLS = { floor: 0, wall: 1, door: 2 } as const
 type TileTool = keyof typeof TILE_TOOLS
-const TILE_NAMES: Record<Tile, TileTool> = { 0: 'floor', 1: 'wall', 2: 'door' }
+const TILE_NAMES: Record<Tile, string> = {
+  0: 'floor',
+  1: 'wall',
+  2: 'door',
+  3: 'outside the map',
+}
 const TILE_COLORS: Record<Tile, string> = {
   0: '#e8e2d0',
   1: '#4a4a4a',
   2: '#b5651d',
+  3: 'transparent',
 }
 
 // Every object kind needs a marker; `satisfies` fails typecheck if a kind is missing.

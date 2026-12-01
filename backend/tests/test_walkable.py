@@ -1,8 +1,8 @@
 from app.models import Tile
 from app.tileset import load_tileset
-from app.walkable import BLOCKING_KINDS, exits, outside_sides, reachable
+from app.walkable import BLOCKING_KINDS, exits, interior, outside_sides, reachable
 
-F, W, D = Tile.FLOOR, Tile.WALL, Tile.DOOR
+F, W, D, V = Tile.FLOOR, Tile.WALL, Tile.DOOR, Tile.VOID
 ROOM = [
     [W, W, D, W],
     [W, F, F, W],
@@ -33,6 +33,27 @@ def test_exits_follow_the_outline_not_the_rectangle():
         [W, W, W, W],
     ]
     assert exits(tiles) == [(2, 1)]
+
+
+def test_void_is_outside_the_map():
+    # An L-shaped room: the top-right corner is cut away.
+    tiles = [
+        [W, W, D, V, V],
+        [W, F, F, W, V],
+        [W, F, F, D, W],
+        [W, W, W, W, W],
+    ]
+    assert outside_sides(tiles, (3, 1)) == (True, False, False, True)
+    assert exits(tiles) == [(2, 0)]
+    assert interior(tiles) == 5  # The door at (3, 2) has no side outside, so it is inside.
+    assert reachable(tiles, set(), (1, 1)) == {(1, 1), (2, 1), (1, 2), (2, 2), (2, 0), (3, 2)}
+    assert reachable(tiles, set(), (4, 0)) == set()
+
+
+def test_interior_of_a_rectangle():
+    assert interior(ROOM) == 4
+    assert interior([[F] * 5 for _ in range(3)]) == 3
+    assert interior([[F, F], [F, F]]) == 0
 
 
 def test_outside_sides_are_top_bottom_left_right():

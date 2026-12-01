@@ -8,7 +8,8 @@ and map row y is drawn at row y + shift, where shift is 1 for those kits and 0 f
 `tool_tiles` gives the tiles each editor tool paints, so the editor's palette shows the kit.
 
 Rules, from the tileset README:
-- The floor fills the whole drawing first, since some walls are see-through.
+- The floor fills the whole drawing first, since some walls are see-through. Void cells have no
+  floor, except where a tall top wall rises over them.
 - Openings are three cells wide: a wall end, the floor, and a wall end. The middle stays empty
   on the walls layer, so the floor shows through.
 - A top door goes on the lowest row of the top wall.
@@ -23,7 +24,7 @@ from pydantic import BaseModel, ConfigDict
 from app.models import GameMap, Tile
 from app.spec import ObjectKind
 from app.tileset import Side, ThemeKit, TileEntry, WallPiece, load_tileset
-from app.walkable import outside_sides
+from app.walkable import is_outside, outside_sides
 
 Cell = tuple[int, int]  # x, y
 Layer = list[list[int | None]]  # [y][x] sheet ids; None draws nothing
@@ -59,9 +60,18 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
     tiles = game_map.tiles
 
     floor: Layer = [[entries[kit.floor].id] * w for _ in range(height)]
-    if kit.floor_shadow_top and h > 2:
-        for x in range(1, w - 1):
-            floor[1 + shift][x] = entries[kit.floor_shadow_top].id
+    for y in range(h):
+        for x in range(w):
+            if tiles[y][x] == Tile.VOID:
+                # Void draws nothing, except under a tall top wall that rises into it.
+                if not _overhung(tiles, x, y, shift):
+                    floor[y + shift][x] = None
+                if y == 0:
+                    for row in range(shift):
+                        if not _overhung(tiles, x, row - shift, shift):
+                            floor[row][x] = None
+            elif kit.floor_shadow_top and _under_top_wall(tiles, x, y):
+                floor[y + shift][x] = entries[kit.floor_shadow_top].id
 
     walls: Layer = [[None] * w for _ in range(height)]
     for y in range(h):
@@ -139,6 +149,32 @@ def _lowest(entry: TileEntry) -> int:
     """The lowest-left tile of an entry, which is all of it that fits in one row."""
     width, tall = entry.footprint
     return (entry.parts or [entry.id])[(tall - 1) * width]
+
+
+def _is_top_wall(tiles: list[list[Tile]], x: int, y: int) -> bool:
+    """True for a top wall piece or a top door: what rises above its own cell when walls are
+    tall."""
+    if is_outside(tiles, (x, y)):
+        return False
+    if tiles[y][x] == Tile.DOOR:
+        return _door_side(tiles, x, y) == "top"
+    return tiles[y][x] == Tile.WALL and _wall_piece(tiles, x, y) in TOP_PIECES
+
+
+def _overhung(tiles: list[list[Tile]], x: int, y: int, shift: int) -> bool:
+    """True if a tall top wall in one of the `shift` cells below (x, y) is drawn over it."""
+    return any(_is_top_wall(tiles, x, y + k) for k in range(1, shift + 1))
+
+
+def _under_top_wall(tiles: list[list[Tile]], x: int, y: int) -> bool:
+    """True for a cell inside the room just below a straight run of top wall, where the wall
+    casts its shadow."""
+    return not any(outside_sides(tiles, (x, y))) and outside_sides(tiles, (x, y - 1)) == (
+        True,
+        False,
+        False,
+        False,
+    )
 
 
 def _wall_piece(tiles: list[list[Tile]], x: int, y: int) -> WallPiece | None:

@@ -40,7 +40,8 @@ def _rule_type(name: str) -> Any:
 class MaxDensityRule(BaseModel):
     """`objects / interior` may be at most `max`.
 
-    `interior` is the (width - 2) * (height - 2) tiles inside the outer walls, whatever is on them.
+    `interior` is the tiles inside the map's outline, whatever is on them: (width - 2) *
+    (height - 2) for a rectangle.
     """
 
     type: Literal["max_density"] = _rule_type("max_density")
@@ -87,10 +88,14 @@ def doors_on_wall(length: int) -> int:
     return (length - 2) // 3
 
 
-def density(objects: int, width: int, height: int) -> float:
+def rect_interior(width: int, height: int) -> int:
+    """The interior of a rectangular map: the tiles inside its outer walls."""
+    return max(width - 2, 0) * max(height - 2, 0)
+
+
+def density(objects: int, interior: int) -> float:
     """Objects per interior tile, as max_density measures it. The spec and the validator both use
     this, so they agree on edge values. A map with no interior counts as full."""
-    interior = max(width - 2, 0) * max(height - 2, 0)
     if interior == 0:
         return math.inf if objects else 0.0
     return objects / interior
@@ -134,7 +139,7 @@ class MapSpec(BaseModel):
         for rule in self.rules:
             if (
                 isinstance(rule, MaxDensityRule)
-                and density(total, self.width, self.height) > rule.max
+                and density(total, rect_interior(self.width, self.height)) > rule.max
             ):
                 raise ValueError(
                     f"max_density {rule.max} allows fewer than the {total} required objects"

@@ -11,8 +11,8 @@ SPAWN = ("player_spawn", 1, 1)
 SPAWN_SPEC = {"kind": "player_spawn", "count": 1}
 
 
-def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,)):
-    """A walled room with doors on the walls and objects as (kind, x, y)."""
+def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=()):
+    """A walled room with doors on the walls, objects as (kind, x, y), and void cells."""
     tiles = [
         [
             Tile.WALL if x in (0, width - 1) or y in (0, height - 1) else Tile.FLOOR
@@ -22,6 +22,8 @@ def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,)):
     ]
     for x, y in doors:
         tiles[y][x] = Tile.DOOR
+    for x, y in void:
+        tiles[y][x] = Tile.VOID
     return GameMap(
         width=width,
         height=height,
@@ -127,6 +129,43 @@ def test_map_with_nowhere_to_start_reports_only_the_doors(make_spec):
     # No spawn and no doors: objects can't be judged, so only door_count is reported.
     objects = [("key", 2, 2), ("guard", 3, 3), ("chest", 4, 4)]
     assert codes(room(doors=[], objects=objects), make_spec()) == ["door_count"]
+
+
+def test_object_off_the_map(make_spec):
+    assert validate(room(objects=[SPAWN, ("key", 2, 2)], void=[(0, 0), (4, 4)]), make_spec()) == []
+
+    # Only object_off_map is reported, even for a spawn.
+    for kind in ("key", "player_spawn"):
+        (violation,) = validate(room(objects=[SPAWN, (kind, 4, 4)], void=[(4, 4)]), make_spec())
+        assert (violation.code, violation.x, violation.y) == ("object_off_map", 4, 4)
+        assert violation.details == {"kind": kind}
+
+
+def test_door_next_to_the_void_leads_out(make_spec):
+    # A notch cut into the top wall: the door at its bottom leads out, the walled-in one doesn't.
+    notched = room(doors=[(3, 1)], void=[(3, 0)])
+    assert validate(notched, make_spec()) == []
+    assert codes(room(doors=[(3, 1)]), make_spec()) == ["door_count"]
+
+
+def test_void_cells_cut_off_the_room(make_spec):
+    # A column of void splits the room: the key on the far side can't be reached.
+    split = room(objects=[SPAWN, ("key", 5, 2)], void=[(4, y) for y in range(6)])
+    assert [(v.code, v.x, v.y) for v in validate(split, make_spec())] == [
+        ("object_unreachable", 5, 2)
+    ]
+
+
+def test_max_density_counts_only_the_tiles_inside_the_outline(make_spec):
+    # 8x6 has 24 interior tiles. A void cell in the middle makes it and its 4 sides edge tiles.
+    spec = make_spec(
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 4}],
+        rules=[{"type": "max_density", "max": 0.25}],
+    )
+    covers = [("cover", x, 4) for x in range(2, 6)]
+    assert validate(room(objects=[SPAWN, *covers]), spec) == []
+    (violation,) = validate(room(objects=[SPAWN, *covers], void=[(3, 2)]), spec)
+    assert violation.code == "max_density"
 
 
 def test_door_inside_the_room_does_not_count(make_spec):
@@ -246,6 +285,7 @@ def every_violation(make_spec):
         ),
         # Nowhere to start: the spawn is under a cover and the door is walled in.
         room(objects=[SPAWN, ("cover", 1, 1), ("cover", 3, 1)]),
+        room(objects=[SPAWN, ("key", 2, 2)], void=[(2, 2)]),
     ]
     violations = [v for game_map in broken for v in validate(game_map, spec)]
     assert {v.code for v in violations} == set(TEMPLATES)
@@ -261,7 +301,13 @@ def test_every_code_has_a_template_that_fills(make_spec):
 
 
 # Rules that make a map unplayable. The editor undoes an edit that breaks one.
-HARD_CODES = {"missing_object", "object_on_wall", "door_unreachable", "object_unreachable"}
+HARD_CODES = {
+    "missing_object",
+    "object_on_wall",
+    "object_off_map",
+    "door_unreachable",
+    "object_unreachable",
+}
 
 
 def test_only_hard_rules_are_blocking(make_spec):

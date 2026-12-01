@@ -10,6 +10,7 @@ from app.spec import ObjectKind
 Cell = tuple[int, int]  # x, y
 
 BLOCKING_KINDS = {ObjectKind.COVER, ObjectKind.CHEST, ObjectKind.LIGHT}
+WALKABLE = {Tile.FLOOR, Tile.DOOR}
 
 
 def neighbors(cell: Cell) -> tuple[Cell, Cell, Cell, Cell]:
@@ -19,9 +20,19 @@ def neighbors(cell: Cell) -> tuple[Cell, Cell, Cell, Cell]:
 
 
 def is_outside(tiles: Sequence[Sequence[Tile]], cell: Cell) -> bool:
-    """True for a cell beyond the map's edge."""
+    """True for a cell that isn't part of the map: beyond its edge, or void."""
     x, y = cell
-    return not (0 <= y < len(tiles) and 0 <= x < len(tiles[y]))
+    return not (0 <= y < len(tiles) and 0 <= x < len(tiles[y])) or tiles[y][x] == Tile.VOID
+
+
+def interior(tiles: Sequence[Sequence[Tile]]) -> int:
+    """How many map cells have no side outside: the tiles inside the outline, whatever is on
+    them. For a rectangle, (width - 2) * (height - 2)."""
+    return sum(
+        not is_outside(tiles, (x, y)) and not any(outside_sides(tiles, (x, y)))
+        for y, row in enumerate(tiles)
+        for x in range(len(row))
+    )
 
 
 def outside_sides(tiles: Sequence[Sequence[Tile]], cell: Cell) -> tuple[bool, bool, bool, bool]:
@@ -50,7 +61,7 @@ def reachable(tiles: Sequence[Sequence[Tile]], blocked: Collection[Cell], start:
     """Every cell a player at `start` can walk to with BFS, moving up, down, left, and right.
     Empty if no one can stand at `start`."""
     x, y = start
-    if start in blocked or tiles[y][x] == Tile.WALL:
+    if start in blocked or tiles[y][x] not in WALKABLE:
         return set()
     seen = {start}
     queue = deque([start])
@@ -59,7 +70,7 @@ def reachable(tiles: Sequence[Sequence[Tile]], blocked: Collection[Cell], start:
             nx, ny = cell
             if not (0 <= ny < len(tiles) and 0 <= nx < len(tiles[ny])):
                 continue
-            if cell not in seen and cell not in blocked and tiles[ny][nx] != Tile.WALL:
+            if cell not in seen and cell not in blocked and tiles[ny][nx] in WALKABLE:
                 seen.add(cell)
                 queue.append(cell)
     return seen

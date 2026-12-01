@@ -181,14 +181,44 @@ def test_unknown_object_kind_stays_a_plain_object():
         [[Tile.WALL, Tile.DOOR], [Tile.DOOR, Tile.FLOOR]],
         [[Tile.DOOR] * 4] * 4,
         [[Tile.FLOOR] * 5] * 3,
+        [[Tile.VOID] * 3] * 3,
+        [[Tile.VOID, Tile.DOOR, Tile.VOID], [Tile.DOOR, Tile.WALL, Tile.DOOR]],
     ],
-    ids=["1x1 door", "2x2", "all doors", "no walls"],
+    ids=["1x1 door", "2x2", "all doors", "no walls", "all void", "doors between void"],
 )
 def test_odd_edited_maps_still_export(kit_name, tiles):
     # The editor can paint any tile anywhere, so export must not assume a walled room.
     game_map = GameMap(width=len(tiles[0]), height=len(tiles), tiles=tiles)
     out = to_tiled(game_map, kit_name)
     assert len(layer(out, "walls")) == out["height"]
+
+
+@pytest.mark.parametrize("kit_name", list(TILESET.kits))
+def test_void_cells_export_empty(kit_name):
+    # An L-shaped room: the top-right 4x3 corner is void, and a door leads out of the notch.
+    game_map = room()
+    void = {(x, y) for x in range(5, W) for y in range(3)}
+    for x, y in void:
+        game_map.tiles[y][x] = Tile.VOID
+    for y in (1, 2):
+        game_map.tiles[y][4] = Tile.WALL
+    for x in range(5, W):
+        game_map.tiles[3][x] = Tile.WALL
+    game_map.tiles[3][6] = Tile.DOOR
+    out = to_tiled(game_map, kit_name)
+    shift = out["height"] - H
+    floor, walls = layer(out, "floor"), layer(out, "walls")
+    # Void draws nothing, except where the tall top wall of row 3 rises into it.
+    for x, y in void:
+        if y + shift < 3:
+            assert floor[y + shift][x] == 0, (x, y)
+            assert walls[y + shift][x] == 0, (x, y)
+        else:
+            assert floor[y + shift][x] != 0, (x, y)
+    assert all(floor[row][x] == 0 for row in range(shift) for x in range(5, W))
+    doors = [(o["x"] // SIZE, o["y"] // SIZE - shift) for o in group(out, "doors")["objects"]]
+    assert (6, 3) in doors
+    assert (4, 0) in doors
 
 
 @pytest.mark.parametrize("kit_name", list(TILESET.kits))

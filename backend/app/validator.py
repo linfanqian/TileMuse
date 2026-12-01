@@ -12,13 +12,17 @@ from itertools import combinations, product
 
 from app.models import GameMap, MapObject, Tile, Violation
 from app.spec import MapSpec, MaxDensityRule, MinDistanceRule, ObjectKind, density
-from app.walkable import BLOCKING_KINDS, Cell, exits, neighbors, reachable
+from app.walkable import BLOCKING_KINDS, Cell, exits, interior, neighbors, reachable
 
 Rule = Callable[[GameMap, MapSpec], list[Violation]]
 
 
 def _on_wall(game_map: GameMap, obj: MapObject) -> bool:
     return game_map.tiles[obj.y][obj.x] == Tile.WALL
+
+
+def _off_map(game_map: GameMap, obj: MapObject) -> bool:
+    return game_map.tiles[obj.y][obj.x] == Tile.VOID
 
 
 def _missing_objects(game_map: GameMap, spec: MapSpec) -> list[Violation]:
@@ -49,6 +53,14 @@ def _objects_on_walls(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     ]
 
 
+def _objects_off_map(game_map: GameMap, spec: MapSpec) -> list[Violation]:
+    return [
+        Violation(code="object_off_map", x=o.x, y=o.y, details={"kind": o.kind}, blocking=True)
+        for o in game_map.objects
+        if _off_map(game_map, o)
+    ]
+
+
 def _main_area(
     tiles: list[list[Tile]], blocked: set[Cell], starts: list[Cell], doors: set[Cell]
 ) -> set[Cell]:
@@ -72,8 +84,8 @@ def _main_area(
 def _unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     """Doors and objects the player can't walk to. The walk covers the area that reaches the most
     doors, starting from a spawn, or from a door if no spawn can be stood on. A chest blocks
-    movement, so it counts as reachable when the player can stand next to it. Objects on walls are
-    left to _objects_on_walls."""
+    movement, so it counts as reachable when the player can stand next to it. Objects on walls or
+    off the map are left to _objects_on_walls and _objects_off_map."""
     doors = exits(game_map.tiles)
     blocked = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
     spawns = [(o.x, o.y) for o in game_map.objects if o.kind == ObjectKind.PLAYER_SPAWN]
@@ -101,7 +113,7 @@ def _unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation]:
         if (x, y) not in walkable
     ]
     for obj in game_map.objects:
-        if _on_wall(game_map, obj):
+        if _on_wall(game_map, obj) or _off_map(game_map, obj):
             continue
         if obj.kind == ObjectKind.CHEST:
             cut_off = walkable.isdisjoint(neighbors((obj.x, obj.y)))
@@ -124,7 +136,7 @@ def _max_density(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     objects = len(game_map.objects)
     # The density itself stays out of details: it is infinite for a map with no interior, and
     # JSON has no infinity.
-    filled = density(objects, game_map.width, game_map.height)
+    filled = density(objects, interior(game_map.tiles))
     return [
         Violation(code="max_density", details={"objects": objects, "max": rule.max})
         for rule in spec.rules
@@ -172,6 +184,7 @@ RULES: list[Rule] = [
     _missing_objects,
     _door_count,
     _objects_on_walls,
+    _objects_off_map,
     _unreachable,
     _max_density,
     _min_distance,

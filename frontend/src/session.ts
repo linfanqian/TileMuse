@@ -53,8 +53,8 @@ const isTurns = (v: unknown): v is Turn[] =>
 // These checks are enough for the screens to draw a save without crashing. The backend
 // checks the rest on the next request.
 
-// Tile values: floor, wall, door.
-const isTile = (v: unknown) => v === 0 || v === 1 || v === 2
+// Tile values: floor, wall, door, void.
+const isTile = (v: unknown) => v === 0 || v === 1 || v === 2 || v === 3
 
 const isMap = (v: unknown): v is GameMap =>
   isObject(v) &&

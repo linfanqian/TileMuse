@@ -10,11 +10,12 @@ TEMPLATES: dict[str, str] = {
     "missing_object": "Too few of {kind}: the spec asks for {expected}, but the map has {found}.",
     "door_count": "Wrong number of doors: the spec asks for {expected}, but the map has {found}.",
     "object_on_wall": "The {kind} at ({x}, {y}) is inside a wall.",
+    "object_off_map": "The {kind} at ({x}, {y}) is outside the map.",
     "door_unreachable": "The door at ({x}, {y}) can't be reached.",
     "object_unreachable": "The {kind} at ({x}, {y}) can't be reached.",
     "max_density": (
         "Too many objects ({objects}): the spec allows at most {max} objects per tile inside "
-        "the outer walls."
+        "the map's edge."
     ),
     "min_distance": (
         "The {kind} at ({x}, {y}) is too close to the {other} at ({other_x}, {other_y}): "
