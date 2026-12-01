@@ -13,8 +13,19 @@ Other blocking objects stay off it, so they can't cut the player off.
 import heapq
 from collections import deque
 from random import Random
+from typing import get_args
 
-from app.models import Building, GameMap, Ground, MapObject, Tile, Zone
+from app.models import (
+    CROP_STAGES,
+    Building,
+    Crop,
+    CropPlant,
+    GameMap,
+    Ground,
+    MapObject,
+    Tile,
+    Zone,
+)
 from app.outline import organic
 from app.spec import (
     MapSpec,
@@ -44,6 +55,7 @@ PATH_PATCH = 5  # Cells between the seeded path costs, which blend in between.
 DIAGONAL = 1.5  # A diagonal step costs this much more than a straight one.
 HOUSE_WIDTHS = (3, 5)  # Seeded between these, and no wider than its zone.
 HOUSE_HEIGHT = 3  # Two rows of roof over a row of wall.
+CROP_CHANCE = 0.85  # How often a tilled cell has a crop on it.
 OUTLINE_TRIES = 5  # Organic outlines to try per layout before falling back to a rectangle.
 
 
@@ -194,11 +206,15 @@ def _furnish(
             place(kind)
 
     objects = [MapObject(kind=kind.value, x=x, y=y) for kind, (x, y) in placed]
-    ground = (
-        [[Ground.DIRT if (x, y) in dirt else Ground.GRASS for x in range(w)] for y in range(h)]
-        if dirt
-        else None
-    )
+    # Last, so a farm plot leaves the rest of the map as it would be without one.
+    fields = [_till(zone, rng) for zone in zones if zone.kind == ZoneKind.FARM_PLOT]
+    tilled = {cell for rows, _ in fields for cell in rows} - dirt
+    crops = [crop for _, plot in fields for crop in plot if (crop.x, crop.y) in tilled]
+
+    def ground_at(cell: Cell) -> Ground:
+        return Ground.TILLED if cell in tilled else Ground.DIRT if cell in dirt else Ground.GRASS
+
+    ground = [[ground_at((x, y)) for x in range(w)] for y in range(h)] if dirt or tilled else None
     game_map = GameMap(
         width=w,
         height=h,
@@ -208,6 +224,7 @@ def _furnish(
         boundary=spec.boundary,
         zones=zones,
         buildings=houses,
+        crops=crops,
     )
     return game_map, (unreachable, missing_zones, missing_paths, too_close)
 
@@ -283,6 +300,28 @@ def _house(zone: Zone, rng: Random) -> Building | None:
     x = zone.x + rng.randint(0, zone.width - width)
     door = rng.randint(1, width - 2)
     return Building(x=x, y=zone.y, width=width, height=HOUSE_HEIGHT, door=door)
+
+
+def _till(zone: Zone, rng: Random) -> tuple[list[Cell], list[Crop]]:
+    """Parallel rows of tilled soil across a farm plot, a row of grass between each two, with
+    crops on most cells: one plant a row, at mixed growth stages. The rows run down or across,
+    picked by the seed, unless the plot is one cell thick, when they run along it."""
+    if zone.width < 2 or zone.height < 2:
+        across = zone.width >= zone.height
+    else:
+        across = rng.random() < 0.5
+    length, breadth = (zone.width, zone.height) if across else (zone.height, zone.width)
+    first = rng.randint(0, 1) if breadth % 2 == 0 else 0  # An odd plot has rows on both edges.
+    tilled: list[Cell] = []
+    crops: list[Crop] = []
+    for row in range(first, breadth, 2):
+        plant = rng.choice(get_args(CropPlant))
+        for along in range(length):
+            x, y = (zone.x + along, zone.y + row) if across else (zone.x + row, zone.y + along)
+            tilled.append((x, y))
+            if rng.random() < CROP_CHANCE:
+                crops.append(Crop(plant=plant, stage=rng.randint(1, CROP_STAGES), x=x, y=y))
+    return tilled, crops
 
 
 def _front(house: Building) -> Cell:

@@ -43,6 +43,7 @@ const SESSION: Session = {
       boundary: 'wall',
       zones: [],
       buildings: [],
+      crops: [],
     },
     violations: [],
     explanations: [],

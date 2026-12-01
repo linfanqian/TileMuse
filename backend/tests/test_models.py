@@ -39,3 +39,14 @@ def test_a_building_must_be_on_the_map():
             tiles=tiles,
             buildings=[Building(x=2, y=1, width=3, height=2, door=0)],
         )
+
+
+def test_a_crop_must_be_on_the_map_at_a_real_stage():
+    from app.models import Crop
+
+    tiles = [[Tile.FLOOR] * 4 for _ in range(3)]
+    GameMap(width=4, height=3, tiles=tiles, crops=[Crop(plant="corn", stage=3, x=3, y=2)])
+    with pytest.raises(ValidationError, match="corn at \\(4, 2\\) is outside the map"):
+        GameMap(width=4, height=3, tiles=tiles, crops=[Crop(plant="corn", stage=1, x=4, y=2)])
+    with pytest.raises(ValidationError):
+        Crop(plant="corn", stage=4, x=0, y=0)

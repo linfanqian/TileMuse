@@ -89,6 +89,7 @@ const map = {
   boundary: 'wall',
   zones: [],
   buildings: [],
+  crops: [],
 } as GameMap
 
 test('exportMap sends the spec and map and returns a typed zip', async () => {

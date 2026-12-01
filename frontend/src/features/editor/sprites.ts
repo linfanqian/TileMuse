@@ -3,7 +3,7 @@ import type { Drawing } from '../../api/client'
 
 export type Sprite = { sx: number; sy: number; dx: number; dy: number }
 
-// Floor first, then walls, then objects, so later layers draw on top.
+// Floor first, then decor, walls, and objects, so later layers draw on top.
 export function sprites(drawing: Drawing): Sprite[] {
   const { tile_size: size, columns } = drawing
   const at = (tile: number, x: number, y: number): Sprite => ({
@@ -18,6 +18,7 @@ export function sprites(drawing: Drawing): Sprite[] {
     )
   return [
     ...layer(drawing.floor),
+    ...layer(drawing.decor),
     ...layer(drawing.walls),
     ...drawing.objects.flatMap((o) =>
       o.tile === null ? [] : [at(o.tile, o.x, o.y)],

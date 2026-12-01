@@ -12,18 +12,18 @@ from app.tileset import load_tileset
 # Golden drawings of generated maps, one per kit and size. Update only on an intended change to
 # how maps are drawn.
 GOLDEN: dict[tuple[str, int, int], str] = {
-    ("dungeon", 8, 6): "d690f7bc3ec2e6abd911122c78570a43e854fcfee9b432bb374d85750c738042",
-    ("dungeon", 16, 12): "547c3bc324c3e27dbc235a3a77d4c9aa4bb1de66b96525f0858f5ea322308fef",
-    ("dungeon", 5, 9): "8f49af72be6c3b5d1bdac968828ef8f6de1bbf4c08d2395c76d6f88cd2503f37",
-    ("factory", 8, 6): "2ec8611e851b82a446b6f3e40684462371074f1113bc1b3450ba14d2f2f405f3",
-    ("factory", 16, 12): "3aa967b1f85648d3027b3cc152b12578e0a9c8eb2bdc06f68076b42326292987",
-    ("factory", 5, 9): "fef68a7773af1884dd427f02a9e88d6d76e06430914b15350345a2692a073b9d",
-    ("farm", 8, 6): "dfcec79e5a3708e229e6a9216a1bf4c979a9202af8ff48c8e9107a19165aece0",
-    ("farm", 16, 12): "4d04220c1ca9347fb5e04c67fd770328102ae8c5f5f2086829bb0011b968ba30",
-    ("farm", 5, 9): "ecbec1075399ddd787c3dfc3d485d3d2537439dc23700dff634dc41221fc63d7",
-    ("town", 8, 6): "21420a04f9c702c00e416d76a9d2f0f49a0986ef257fd9946a1c3e4bef2caf84",
-    ("town", 16, 12): "dca21d5f72a6013a2b2bfdb533be43ba8ecd24e235043f7e2c844195fe22ede7",
-    ("town", 5, 9): "410bba71c5137458e1713603dba7b57f1b465e4d732ccb6953a65c3e7d6f2257",
+    ("dungeon", 8, 6): "df7d48939d0cfe1c4ea1cc3a316d0d842f6447653dae62f3a3fbb965e9a69709",
+    ("dungeon", 16, 12): "1c66e681f113a15dab74c6bb3f4e06c61a5eef0f5adbe1c348fe56f01bdd5f81",
+    ("dungeon", 5, 9): "10071a5aaa8fd7bb193bfd2bec656aa13f881d8bb4c03da3ee9e8f5c1b5a7666",
+    ("factory", 8, 6): "dbf2a54c748ae9e2e76438566d5a3aaed005203810ec66a3f0780fbd5e6d1b1b",
+    ("factory", 16, 12): "a29d44a5355d2c34a3316b775130056e8ca15998c275c7491cb0d3851d031ac3",
+    ("factory", 5, 9): "40c1c5d1d2296a78d8d30d9dbcce8a9cabc1a1cfa676348323b16943ee7848c2",
+    ("farm", 8, 6): "ac2a5e5457bdcf2690950c70ca4ca274ebc1d29333487e4c75a74643296386ee",
+    ("farm", 16, 12): "0da03718ab03acef837fdcd264cf9057cc823f8f4d771336c8840549fa5e31ee",
+    ("farm", 5, 9): "91200595bfaae17bab5c0a219b27fa4628667fb4de92442ce86e11b1457128ba",
+    ("town", 8, 6): "ab47fb40c004bc1eedba5bd9507315ea3242ee0d5e40a778cc6c0b18099e1d5f",
+    ("town", 16, 12): "651f28a1f77923d7a777700059795b048821f52a009c249570725af78a5efc62",
+    ("town", 5, 9): "ecfc599cd1dbcd53fef63976717409b19221bf594c3dc1710469715117ae3370",
 }
 
 
@@ -63,10 +63,10 @@ def test_drawing_matches_golden(kit, size, make_spec):
 
 
 EDITED_GOLDEN: dict[str, str] = {
-    "dungeon": "a12b379e2aee8268edad506dc841e0479160fe8c196b93898f1fa4b650bd3845",
-    "factory": "56b5a93fe9b8fcd9a2fae59db199d8210f73e56b4792f5bbb41b29f3d0ac280f",
-    "farm": "855046d85159bdb19e72844c026f092649dcaad3f139c6f385590ec8edff8d9d",
-    "town": "ae25d2ed532c2bd8c3cf3e5d512234573b27756c05526d5e0c801a235c17552a",
+    "dungeon": "2c136e669bb29acc2f559525839b4fa0735ff7385e4dde9e973ca15898214f09",
+    "factory": "b841490f442f77b51177a89a2653f3e97453126e2c5c4deaba7c9c61a381cc97",
+    "farm": "590aab632feff272d8fc101e051f642041e6b88f19de24f5ade7bec5bb3c0a29",
+    "town": "b60b3401bec2a148508abd15fa713edbb89c1d2c1e7e235704e3b8eecfa74a6c",
 }
 
 
@@ -244,7 +244,7 @@ def test_forest_town_matches_golden(make_spec):
     spec = make_spec(kit="town", width=24, height=18, shape="organic", boundary="forest", doors=2)
     drawing = draw(generate(spec, Random(7)), "town")
     assert hashlib.sha256(drawing.model_dump_json().encode()).hexdigest() == (
-        "812af1635fbbbfa3bacdd1cf8ee0704608c0f73b8b6510d027922af0eacdb574"
+        "8e2c39afc60de6082474313088ea5bbc8ddd9f6a904b7cf5f161e1b4c0d99635"
     )
 
 
@@ -284,3 +284,58 @@ def test_kits_without_house_pieces_draw_a_house_as_wall_with_an_open_door():
     front = drawing.walls[drawing.shift + 3][1:6]
     bottom = ids[kit.walls["bottom"]]
     assert front == [bottom, bottom, None, bottom, bottom]
+
+
+def _farm_map(rows: list[str], crops=()) -> GameMap:
+    """`=` is tilled, `.` grass."""
+    tiles = [[Tile.FLOOR] * len(rows[0]) for _ in rows]
+    ground = [[Ground.TILLED if c == "=" else Ground.GRASS for c in row] for row in rows]
+    return GameMap(
+        width=len(rows[0]), height=len(rows), tiles=tiles, ground=ground, crops=list(crops)
+    )
+
+
+def test_tilled_rows_take_end_and_middle_pieces():
+    names = {e.id: e.name for e in load_tileset().catalog.entries}
+    rows = [".=.....", ".=.===.", ".=.....", ".....=."]
+    drawing = draw(_farm_map(rows), "farm")
+    floor = [[names[t] for t in row] for row in drawing.floor]
+    assert [floor[y][1] for y in range(3)] == ["tilled_dry_t", "tilled_dry_v", "tilled_dry_b"]
+    assert floor[1][3:6] == ["tilled_dry_l", "tilled_dry_h", "tilled_dry_r"]
+    assert floor[3][5] == "tilled_soil_single"
+
+
+def test_crops_draw_their_stage_on_the_decor_layer():
+    from app.models import Crop
+
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    crops = [Crop(plant="corn", stage=1, x=1, y=0), Crop(plant="wheat", stage=3, x=1, y=1)]
+    drawing = draw(_farm_map([".=.", ".=."], crops), "farm")
+    assert drawing.decor[0][1] == ids["corn_crop_stage1"]
+    assert drawing.decor[1][1] == ids["wheat_crop_stage3"]
+    assert sum(t is not None for row in drawing.decor for t in row) == 2
+
+
+def test_kits_without_farm_pieces_draw_tilled_as_dirt_and_skip_crops():
+    from app.models import Crop
+
+    kit = load_tileset().kits["dungeon"]
+    assert not kit.tilled and not kit.crops
+    drawing = draw(_farm_map(["=."], [Crop(plant="corn", stage=2, x=0, y=0)]), "dungeon")
+    assert all(t is None for row in drawing.decor for t in row)
+
+
+def test_a_wall_painted_over_a_crop_hides_it():
+    from app.models import Crop
+
+    game_map = _farm_map([".=."], [Crop(plant="corn", stage=2, x=1, y=0)])
+    game_map.tiles[0][1] = Tile.WALL
+    assert all(t is None for row in draw(game_map, "farm").decor for t in row)
+
+
+def test_a_door_painted_over_a_crop_leaves_it_showing():
+    from app.models import Crop
+
+    game_map = _farm_map(["...", ".=.", "..."], [Crop(plant="corn", stage=2, x=1, y=1)])
+    game_map.tiles[1][1] = Tile.DOOR
+    assert draw(game_map, "farm").decor[1][1] is not None

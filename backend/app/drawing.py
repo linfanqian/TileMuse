@@ -1,9 +1,10 @@
 """Map + kit -> the sheet tiles that draw it. Shared, so the exporter and the editor (through
 `/api/draw`) draw a map the same way.
 
-The drawing has three layers: floor, walls (doors included), and objects. A kit whose top wall
-is two tiles tall draws one extra row at the top. So the drawing is one row taller than the map,
-and map row y is drawn at row y + shift, where shift is 1 for those kits and 0 for the rest.
+The drawing has four layers: floor, decor (crops), walls (doors included), and objects. A kit
+whose top wall is two tiles tall draws one extra row at the top. So the drawing is one row
+taller than the map, and map row y is drawn at row y + shift, where shift is 1 for those kits
+and 0 for the rest.
 
 `tool_tiles` gives the tiles each editor tool paints, so the editor's palette shows the kit.
 
@@ -14,6 +15,11 @@ Rules, from the tileset README:
   grass sides; one with grass only at a corner takes an inner corner. Off-map and void neighbors
   count as dirt, so no edge is drawn along the map's edge. A dirt strip one cell wide has no
   piece and stays plain. Void cells have no floor, except where a tall top wall rises over them.
+- A tilled cell takes the row piece for where its tilled neighbors are: an end or the middle of
+  a row running down or across, or a lone patch. Kits without tilled pieces draw it as dirt.
+  Tilled pieces have grass around the soil, so dirt counts tilled cells as grass.
+- A crop draws its growth stage's tile on the decor layer, in kits with tiles for it, on floor
+  or a door.
 - Openings are three cells wide: a wall end, the floor, and a wall end. The middle stays empty
   on the walls layer, so the floor shows through.
 - A top door goes on the lowest row of the top wall.
@@ -36,7 +42,15 @@ from pydantic import BaseModel, ConfigDict
 
 from app.models import Building, GameMap, Ground, Tile
 from app.spec import ObjectKind
-from app.tileset import ForestPiece, Side, ThemeKit, TileEntry, WallPiece, load_tileset
+from app.tileset import (
+    ForestPiece,
+    Side,
+    ThemeKit,
+    TileEntry,
+    TilledPiece,
+    WallPiece,
+    load_tileset,
+)
 from app.walkable import is_outside, outside_sides
 
 Cell = tuple[int, int]  # x, y
@@ -59,6 +73,7 @@ class Drawing(BaseModel):
     height: int
     shift: int  # map row y is drawn at row y + shift
     floor: Layer
+    decor: Layer
     walls: Layer
     objects: list[DrawnObject]
 
@@ -91,6 +106,11 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
             elif kit.floor_shadow_top and _under_top_wall(tiles, x, y):
                 floor[y + shift][x] = entries[kit.floor_shadow_top].id
 
+    decor: Layer = [[None] * w for _ in range(height)]
+    for crop in game_map.crops:
+        if crop.plant in kit.crops and tiles[crop.y][crop.x] in (Tile.FLOOR, Tile.DOOR):
+            decor[crop.y + shift][crop.x] = entries[kit.crops[crop.plant][crop.stage - 1]].id
+
     walls: Layer = [[None] * w for _ in range(height)]
     if forest:
         _forest(floor, walls, kit, entries, game_map)
@@ -120,7 +140,9 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
         )
         for obj in game_map.objects
     ]
-    return Drawing(width=w, height=height, shift=shift, floor=floor, walls=walls, objects=objects)
+    return Drawing(
+        width=w, height=height, shift=shift, floor=floor, decor=decor, walls=walls, objects=objects
+    )
 
 
 def _house(
@@ -157,6 +179,11 @@ def _house(
 
 def _ground(kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap, x: int, y: int) -> int:
     ground = game_map.ground
+    if ground and ground[y][x] == Ground.TILLED:
+        if kit.tilled:
+            return entries[kit.tilled[_tilled_piece(game_map, x, y)]].id
+        if kit.dirt:
+            return entries[kit.dirt].id
     if ground and ground[y][x] == Ground.DIRT and kit.dirt:
         return entries[kit.dirt_edges.get(_dirt_piece(game_map, x, y), kit.dirt)].id
     return entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
@@ -169,7 +196,7 @@ def _dirt_piece(game_map: GameMap, x: int, y: int) -> str | None:
         nx, ny = x + dx, y + dy
         if is_outside(game_map.tiles, (nx, ny)):
             return False
-        return game_map.ground is not None and game_map.ground[ny][nx] == Ground.GRASS
+        return game_map.ground is not None and game_map.ground[ny][nx] != Ground.DIRT
 
     up, down, left, right = grass(0, -1), grass(0, 1), grass(-1, 0), grass(1, 0)
     if (up and down) or (left and right):
@@ -182,6 +209,26 @@ def _dirt_piece(game_map: GameMap, x: int, y: int) -> str | None:
         if grass(dx, dy):
             return f"inner_{corner}"
     return None
+
+
+def _tilled_piece(game_map: GameMap, x: int, y: int) -> TilledPiece:
+    """The row piece for a tilled cell, from which of its neighbors are tilled too."""
+
+    def tilled(dx: int, dy: int) -> bool:
+        nx, ny = x + dx, y + dy
+        ground = game_map.ground
+        return (
+            not is_outside(game_map.tiles, (nx, ny))
+            and bool(ground)
+            and (ground[ny][nx] == Ground.TILLED)
+        )
+
+    up, down, left, right = tilled(0, -1), tilled(0, 1), tilled(-1, 0), tilled(1, 0)
+    if up or down:
+        return "v" if up and down else "b" if up else "t"
+    if left or right:
+        return "h" if left and right else "r" if left else "l"
+    return "single"
 
 
 LONE_TREES = 4  # About one wall cell in this many along the floor gets a lone tree.

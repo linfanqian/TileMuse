@@ -26,6 +26,7 @@ class Ground(IntEnum):
 
     GRASS = 0
     DIRT = 1
+    TILLED = 2  # A farm row, which crops grow on.
 
 
 class MapObject(BaseModel):
@@ -66,6 +67,20 @@ class Building(BaseModel):
         return self.x + self.door, self.y + self.height - 1
 
 
+CropPlant = Literal["carrot", "turnip", "corn", "tomato", "cabbage", "wheat"]
+CROP_STAGES = 3
+
+
+class Crop(BaseModel):
+    """A plant growing on a cell, from stage 1, a sprout, to CROP_STAGES, ripe. Crops don't
+    block movement."""
+
+    plant: CropPlant
+    stage: int = Field(ge=1, le=CROP_STAGES)
+    x: int
+    y: int
+
+
 # What surrounds the map: the kit's walls, or a forest of trees on the walls and the void.
 Boundary = Literal["wall", "forest"]
 
@@ -83,6 +98,7 @@ class GameMap(BaseModel):
     boundary: Boundary = "wall"
     zones: list[Zone] = Field(default=[], max_length=MAX_OBJECTS)
     buildings: list[Building] = Field(default=[], max_length=MAX_OBJECTS)
+    crops: list[Crop] = Field(default=[], max_length=MAX_OBJECTS)
 
     @model_validator(mode="after")
     def check_shape(self) -> Self:
@@ -95,6 +111,9 @@ class GameMap(BaseModel):
         for obj in self.objects:
             if not (0 <= obj.x < self.width and 0 <= obj.y < self.height):
                 raise ValueError(f"object {obj.kind!r} at ({obj.x}, {obj.y}) is outside the map")
+        for crop in self.crops:
+            if not (0 <= crop.x < self.width and 0 <= crop.y < self.height):
+                raise ValueError(f"{crop.plant} at ({crop.x}, {crop.y}) is outside the map")
         for zone in self.zones:
             if not (
                 0 <= zone.x

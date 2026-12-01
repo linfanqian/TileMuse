@@ -247,3 +247,24 @@ def test_tileset_rejects_multi_cell_house_piece():
     house = {**dict.fromkeys(HOUSE_PIECES, "wall"), "roof": "wide", "door": "door"}
     with pytest.raises(ValidationError, match="roof tile wide must fill one cell"):
         Tileset(catalog=catalog(*tiles(), wide), kits={"dungeon": kit(house=house)})
+
+
+def test_kit_rejects_missing_tilled_piece_and_crops_without_every_stage():
+    with pytest.raises(ValidationError, match="missing tilled piece: t"):
+        ThemeKit.model_validate(kit(tilled={"v": "floor"}))
+    with pytest.raises(ValidationError, match="corn needs 3 growth stages, not 2"):
+        ThemeKit.model_validate(kit(crops={"corn": ["decor", "decor"]}))
+
+
+def test_tilled_rows_and_crops_are_walked_on():
+    tilled = dict.fromkeys(("t", "v", "b", "l", "h", "r", "single"), "floor")
+    farm = kit(tilled=tilled, crops={"corn": ["decor"] * 3})
+    tileset = Tileset(catalog=catalog(*tiles()), kits={"dungeon": farm})
+    decor = next(i for i, kind in enumerate(get_args(Kind)) if kind == "decor")
+    assert decor not in tileset.blocking_tiles("dungeon")
+    weeds = entry("weeds", kind="decor", id=decor, blocking=True)
+    with pytest.raises(ValidationError, match="weeds is a floor or door, so blocking must be"):
+        Tileset(
+            catalog=catalog(*tiles(), weeds),
+            kits={"dungeon": kit(crops={"corn": ["weeds"] * 3})},
+        )

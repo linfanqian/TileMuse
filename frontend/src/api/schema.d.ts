@@ -172,6 +172,24 @@ export interface components {
             /** Content */
             content: string;
         };
+        /**
+         * Crop
+         * @description A plant growing on a cell, from stage 1, a sprout, to CROP_STAGES, ripe. Crops don't
+         *     block movement.
+         */
+        Crop: {
+            /**
+             * Plant
+             * @enum {string}
+             */
+            plant: "carrot" | "turnip" | "corn" | "tomato" | "cabbage" | "wheat";
+            /** Stage */
+            stage: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
         /** DrawRequest */
         DrawRequest: {
             /**
@@ -195,6 +213,8 @@ export interface components {
             shift: number;
             /** Floor */
             floor: (number | null)[][];
+            /** Decor */
+            decor: (number | null)[][];
             /** Walls */
             walls: (number | null)[][];
             /** Objects */
@@ -262,6 +282,11 @@ export interface components {
              * @default []
              */
             buildings: components["schemas"]["Building"][];
+            /**
+             * Crops
+             * @default []
+             */
+            crops: components["schemas"]["Crop"][];
         };
         /** GenerateRequest */
         GenerateRequest: {
@@ -283,7 +308,7 @@ export interface components {
          *     with ground tiles draw it; the rest draw their floor everywhere.
          * @enum {integer}
          */
-        Ground: 0 | 1;
+        Ground: 0 | 1 | 2;
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */

@@ -75,7 +75,7 @@ def render(drawing: Drawing, scale: int = 2) -> Image.Image:
         return sheet.crop((x, y, x + size, y + size))
 
     image = Image.new("RGBA", (drawing.width * size, drawing.height * size), BACKGROUND)
-    for layer in (drawing.floor, drawing.walls):
+    for layer in (drawing.floor, drawing.decor, drawing.walls):
         for y, row in enumerate(layer):
             for x, sheet_id in enumerate(row):
                 if sheet_id is not None:

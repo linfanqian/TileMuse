@@ -88,6 +88,21 @@ town:
     wall_r: house_wall_r
     window: house_window
     door: house_door
+  tilled:
+    t: tilled_dry_t
+    v: tilled_dry_v
+    b: tilled_dry_b
+    l: tilled_dry_l
+    h: tilled_dry_h
+    r: tilled_dry_r
+    single: tilled_soil_single
+  crops:
+    carrot: [carrot_crop_stage1, carrot_crop_stage2, carrot_crop_stage3]
+    turnip: [turnip_crop_stage1, turnip_crop_stage2, turnip_crop_stage3]
+    corn: [corn_crop_stage1, corn_crop_stage2, corn_crop_stage3]
+    tomato: [tomato_crop_stage1, tomato_crop_stage2, tomato_crop_stage3]
+    cabbage: [cabbage_crop_stage1, cabbage_crop_stage2, cabbage_crop_stage3]
+    wheat: [wheat_crop_stage1, wheat_crop_stage2, wheat_crop_stage3]
   objects:
     player_spawn: adventurer_a
     chest: chest_closed
@@ -152,6 +167,21 @@ farm:
     wall_r: house_wall_r
     window: house_window
     door: house_door
+  tilled:
+    t: tilled_dry_t
+    v: tilled_dry_v
+    b: tilled_dry_b
+    l: tilled_dry_l
+    h: tilled_dry_h
+    r: tilled_dry_r
+    single: tilled_soil_single
+  crops:
+    carrot: [carrot_crop_stage1, carrot_crop_stage2, carrot_crop_stage3]
+    turnip: [turnip_crop_stage1, turnip_crop_stage2, turnip_crop_stage3]
+    corn: [corn_crop_stage1, corn_crop_stage2, corn_crop_stage3]
+    tomato: [tomato_crop_stage1, tomato_crop_stage2, tomato_crop_stage3]
+    cabbage: [cabbage_crop_stage1, cabbage_crop_stage2, cabbage_crop_stage3]
+    wheat: [wheat_crop_stage1, wheat_crop_stage2, wheat_crop_stage3]
   objects:
     player_spawn: farmer
     chest: wheat_crate

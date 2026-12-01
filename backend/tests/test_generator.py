@@ -674,3 +674,82 @@ def test_a_house_zone_too_small_for_a_whole_house_gets_none():
     house = _house(Zone(kind="house", x=2, y=3, width=3, height=4), Random(0))
     assert house is not None
     assert (house.x, house.y, house.width, house.height, house.door) == (2, 3, 3, 3, 1)
+
+
+def _farm_spec(make_spec, shape):
+    return make_spec(
+        kit="farm",
+        width=30,
+        height=20,
+        shape=shape,
+        doors=2,
+        zones=[{"kind": "farm_plot", "count": 2, "width": 7, "height": 5}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}],
+    )
+
+
+def _tilled(game_map):
+    return {
+        (x, y)
+        for y, row in enumerate(game_map.ground or [])
+        for x, ground in enumerate(row)
+        if ground == Ground.TILLED
+    }
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(6))
+def test_farm_plots_fill_with_rows_of_crops_with_grass_between(make_spec, shape, seed):
+    spec = _farm_spec(make_spec, shape)
+    game_map = generate(spec, Random(seed))
+    tilled = _tilled(game_map)
+    plots = [z for z in game_map.zones if z.kind == "farm_plot"]
+    assert len(plots) == 2
+    assert tilled == {cell for plot in plots for cell in _rect_cells(plot)} & tilled
+    for plot in plots:
+        cells = _rect_cells(plot) & tilled
+        xs, ys = {x for x, _ in cells}, {y for _, y in cells}
+        down = len(xs) < plot.width  # Rows running down skip every other column.
+        lines = xs if down else ys
+        assert all(
+            cell in tilled for cell in _rect_cells(plot) if (cell[0] if down else cell[1]) in lines
+        )
+        assert all(b - a == 2 for a, b in zip(sorted(lines), sorted(lines)[1:], strict=False))
+    crops = {(c.x, c.y) for c in game_map.crops}
+    assert crops <= tilled
+    assert len({c.stage for c in game_map.crops}) > 1
+    start = next((o.x, o.y) for o in game_map.objects if o.kind == "player_spawn")
+    assert tilled <= reachable(game_map.tiles, set(), start)  # Crops don't block.
+    assert [v for v in validate(game_map, spec) if v.blocking] == []
+
+
+def test_fixed_seed_farm_plots(make_spec):
+    spec = _farm_spec(make_spec, "organic")
+    first = generate(spec, Random(3))
+    assert first == generate(spec, Random(3))
+    tilled = sorted(_tilled(first))
+    crops = [(c.plant, c.stage, c.x, c.y) for c in first.crops]
+    assert (len(tilled), tilled[0], tilled[-1], len(crops), crops[0]) == GOLDEN_FARM
+
+
+GOLDEN_FARM = (40, (3, 8), (18, 11), 33, ("corn", 1, 12, 7))
+
+
+def test_only_farm_plots_are_tilled(make_spec):
+    spec = make_spec(kit="farm", width=24, height=16, zones=[{"kind": "plaza", "count": 2}])
+    game_map = generate(spec, Random(0))
+    assert not _tilled(game_map) and game_map.crops == []
+
+
+def test_a_plot_one_cell_thick_gets_one_row_along_it():
+    from app.generator import _till
+    from app.models import Zone
+
+    for width, height in [(5, 1), (1, 5)]:
+        tilled, crops = _till(
+            Zone(kind="farm_plot", x=2, y=3, width=width, height=height), Random(0)
+        )
+        assert sorted(tilled) == sorted(
+            (2 + dx, 3 + dy) for dy in range(height) for dx in range(width)
+        )
+        assert len({c.plant for c in crops}) <= 1

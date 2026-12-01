@@ -132,7 +132,7 @@ def test_each_door_that_leads_out_is_marked(kit_name):
     # Object ids go on from the objects layer's, and stay unique.
     assert [obj["id"] for obj in doors["objects"]] == list(range(7, 11))
     assert out["nextobjectid"] == 11
-    assert out["nextlayerid"] == 5
+    assert out["nextlayerid"] == 6
 
 
 @pytest.mark.parametrize("kit_name", list(TILESET.kits))
@@ -259,3 +259,18 @@ def test_a_house_exports_its_blocking_tiles_and_its_door():
             assert (gid in blocking) == ((x, y) != (2, 3)), (x, y)
     (door,) = group(out, "doors")["objects"]
     assert (door["type"], door["x"], door["y"]) == ("house_door", 2 * SIZE, (3 + shift) * SIZE)
+
+
+def test_crops_export_on_the_decor_layer_without_blocking():
+    from app.models import Crop, Ground
+
+    tiles = [[Tile.FLOOR] * 3 for _ in range(2)]
+    ground = [[Ground.GRASS, Ground.TILLED, Ground.GRASS] for _ in range(2)]
+    crops = [Crop(plant="tomato", stage=2, x=1, y=0)]
+    out = to_tiled(GameMap(width=3, height=2, tiles=tiles, ground=ground, crops=crops), "farm")
+    (tileset,) = out["tilesets"]
+    blocking = {tileset["firstgid"] + tile["id"] for tile in tileset["tiles"]}
+    decor = layer(out, "decor")
+    shift = out["height"] - 2
+    assert decor[shift][1] and decor[shift][1] not in blocking
+    assert layer(out, "floor")[shift][1] not in blocking

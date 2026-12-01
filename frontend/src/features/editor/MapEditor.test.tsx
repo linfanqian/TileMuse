@@ -26,6 +26,7 @@ const start: GameMap = {
   boundary: 'wall',
   zones: [],
   buildings: [],
+  crops: [],
   tiles: [
     [1, 2, 1, 1],
     [1, 0, 0, 1],
@@ -250,6 +251,7 @@ function drawingOf(map: GameMap): Drawing {
     tile_size: 16,
     columns: 12,
     floor: Array.from({ length: rows }, () => Array(map.width).fill(48)),
+    decor: Array.from({ length: rows }, () => Array(map.width).fill(null)),
     walls: Array.from({ length: rows }, () => Array(map.width).fill(null)),
     objects: map.objects.map((o) => ({ ...o, y: o.y + 1, tile: 85 })),
     // A three-tile door, like a fence opening, and one tile for each other tool.

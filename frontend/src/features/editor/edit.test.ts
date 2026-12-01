@@ -16,6 +16,7 @@ const map: GameMap = {
   boundary: 'wall',
   zones: [],
   buildings: [],
+  crops: [],
   tiles: [
     [1, 2, 1],
     [1, 0, 1],
@@ -74,6 +75,7 @@ const yard: GameMap = {
   tiles: Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]),
   objects: [{ kind: 'key', x: 4, y: 0 }],
   buildings: [{ kind: 'house', x: 1, y: 1, width: 2, height: 2, door: 1 }],
+  crops: [],
 }
 
 test('finds the building on every cell it covers', () => {
