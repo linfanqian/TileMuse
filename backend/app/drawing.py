@@ -167,13 +167,12 @@ def _overhung(tiles: list[list[Tile]], x: int, y: int, shift: int) -> bool:
 
 
 def _under_top_wall(tiles: list[list[Tile]], x: int, y: int) -> bool:
-    """True for a cell inside the room just below a straight run of top wall, where the wall
-    casts its shadow."""
-    return not any(outside_sides(tiles, (x, y))) and outside_sides(tiles, (x, y - 1)) == (
-        True,
-        False,
-        False,
-        False,
+    """True for a cell inside the room just below a straight run of top wall or a top door,
+    where the wall casts its shadow."""
+    return (
+        not any(outside_sides(tiles, (x, y)))
+        and tiles[y - 1][x] in (Tile.WALL, Tile.DOOR)
+        and outside_sides(tiles, (x, y - 1)) == (True, False, False, False)
     )
 
 

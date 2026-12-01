@@ -6,7 +6,8 @@ import pytest
 from app.drawing import draw
 from app.generator import generate
 from app.kits import read_kits
-from app.models import Tile
+from app.models import GameMap, Tile
+from app.tileset import load_tileset
 
 # Golden drawings of generated maps, one per kit and size. Update only on an intended change to
 # how maps are drawn.
@@ -72,3 +73,19 @@ EDITED_GOLDEN: dict[str, str] = {
 @pytest.mark.parametrize("kit", sorted(read_kits()))
 def test_edited_drawing_matches_golden(kit, make_spec):
     assert digest(kit, 16, 12, make_spec, edits=True) == EDITED_GOLDEN[kit]
+
+
+def test_floor_next_to_the_void_casts_no_shadow():
+    # A notch of void above floor: no wall there, so no shadow under it.
+    tiles = [
+        [Tile.WALL] * 6,
+        *([Tile.WALL, *[Tile.FLOOR] * 4, Tile.WALL] for _ in range(4)),
+        [Tile.WALL] * 6,
+    ]
+    tiles[0][2] = tiles[1][2] = Tile.VOID
+    game_map = GameMap(width=6, height=6, tiles=tiles)
+    drawing = draw(game_map, "dungeon")
+    kit = load_tileset().kits["dungeon"]
+    shadow = {e.name: e.id for e in load_tileset().catalog.entries}[kit.floor_shadow_top]
+    assert drawing.floor[2 + drawing.shift][2] != shadow
+    assert drawing.floor[1 + drawing.shift][4] == shadow

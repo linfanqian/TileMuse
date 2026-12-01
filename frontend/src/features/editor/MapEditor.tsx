@@ -47,6 +47,7 @@ const ICON = 24
 // Tile tools, and how each tile value is named. The colors draw the map until the kit's
 // tiles arrive, or if they can't be loaded.
 const TILE_TOOLS = { floor: 0, wall: 1, door: 2 } as const
+const VOID = 3
 type TileTool = keyof typeof TILE_TOOLS
 const TILE_NAMES: Record<Tile, string> = {
   0: 'floor',
@@ -241,7 +242,15 @@ export default function MapEditor({
   function needsColor(x: number, y: number): boolean {
     if (!art || !artIndex) return true
     const tile = map.tiles[y][x]
-    const inside = x > 0 && y > 0 && x < map.width - 1 && y < map.height - 1
+    // Off the grid, or void.
+    const outside = (cx: number, cy: number) =>
+      (map.tiles[cy]?.[cx] ?? VOID) === VOID
+    const inside = ![
+      [x, y - 1],
+      [x, y + 1],
+      [x - 1, y],
+      [x + 1, y],
+    ].some(([cx, cy]) => outside(cx, cy))
     if (tile === TILE_TOOLS.door && inside) return true
     const shownKind = art.map.objects[artIndex.get(cellKey(x, y)) ?? -1]?.kind
     const kind = map.objects[objectOn(x, y)]?.kind
