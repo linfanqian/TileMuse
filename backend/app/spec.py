@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal, Self, get_args
 from pydantic import BaseModel, Field, model_validator
 
 from app.kits import read_kits
+from app.models import MAX_SIZE
 
 
 class ObjectKind(StrEnum):
@@ -64,7 +65,7 @@ LayoutRule = Annotated[MaxDensityRule | MinDistanceRule, Field(discriminator="ty
 
 # Field constraints shared by MapSpec and SpecDraft.
 Label = Annotated[str, Field(min_length=1, max_length=200)]
-Size = Annotated[int, Field(ge=4, le=128)]
+Size = Annotated[int, Field(ge=4, le=MAX_SIZE)]
 Doors = Annotated[int, Field(ge=1, le=8)]
 # Each kind once. Rules: one max_density, and one min_distance per unordered pair of kinds,
 # a kind with itself included. These also bound a draft, which isn't checked for repeats.

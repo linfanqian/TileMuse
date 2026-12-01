@@ -92,6 +92,16 @@ class ValidateRequest(BaseModel):
     spec: MapSpec
     map: GameMap
 
+    @model_validator(mode="after")
+    def check_size(self) -> Self:
+        # Spec-specific rules, like density and door placement, assume the map is the spec's size.
+        if (self.map.width, self.map.height) != (self.spec.width, self.spec.height):
+            raise ValueError(
+                f"map is {self.map.width}x{self.map.height}, "
+                f"but the spec asks for {self.spec.width}x{self.spec.height}"
+            )
+        return self
+
 
 class ExportRequest(BaseModel):
     spec: MapSpec  # Its kit picks the tiles.
