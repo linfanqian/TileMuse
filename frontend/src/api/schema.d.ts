@@ -213,6 +213,22 @@ export interface components {
             /** Y */
             y: number;
         };
+        /**
+         * Decor
+         * @description A small detail on the ground, like a flower or a tree. It is drawn, and blocks if it is
+         *     BLOCKING_DECOR, only on open floor: a wall, door, building, or object on its cell hides it.
+         */
+        Decor: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sprout" | "weeds" | "mushrooms" | "rocks" | "sunflower" | "tree" | "pine" | "bush" | "berry_bush" | "log" | "boulder" | "signpost" | "notice_board";
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
         /** DrawRequest */
         DrawRequest: {
             /**
@@ -238,6 +254,8 @@ export interface components {
             floor: (number | null)[][];
             /** Decor */
             decor: (number | null)[][];
+            /** Scenery */
+            scenery: (number | null)[][];
             /** Walls */
             walls: (number | null)[][];
             /** Objects */
@@ -310,6 +328,11 @@ export interface components {
              * @default []
              */
             crops: components["schemas"]["Crop"][];
+            /**
+             * Decor
+             * @default []
+             */
+            decor: components["schemas"]["Decor"][];
         };
         /** GenerateRequest */
         GenerateRequest: {
@@ -424,6 +447,12 @@ export interface components {
              */
             boundary: "wall" | "forest";
             /**
+             * Decor
+             * @default none
+             * @enum {string}
+             */
+            decor: "none" | "sparse" | "normal" | "lush";
+            /**
              * Doors
              * @default 1
              */
@@ -495,7 +524,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "theme" | "mood" | "kit" | "width" | "height" | "shape" | "boundary" | "doors" | "objects" | "zones" | "rules";
+            field: "theme" | "mood" | "kit" | "width" | "height" | "shape" | "boundary" | "decor" | "doors" | "objects" | "zones" | "rules";
             /** Reason */
             reason: string;
             /** Suggestions */
@@ -522,6 +551,8 @@ export interface components {
             shape?: ("rect" | "organic") | null;
             /** Boundary */
             boundary?: ("wall" | "forest") | null;
+            /** Decor */
+            decor?: ("none" | "sparse" | "normal" | "lush") | null;
             /** Doors */
             doors?: number | null;
             /** Objects */

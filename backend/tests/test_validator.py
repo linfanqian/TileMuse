@@ -481,3 +481,19 @@ def test_generated_zones_pass(make_spec):
         )
         for seed in range(10):
             assert validate(generate(spec, Random(seed)), spec) == [], (shape, seed)
+
+
+def test_blocking_decor_can_cut_off_a_door_and_flat_or_hidden_decor_cannot(make_spec):
+    from app.models import Decor
+
+    # Trees at (5, 1) and (6, 2) close off (6, 1), the only way to the door at (7, 1).
+    spec = make_spec()
+    trees = [Decor(kind="tree", x=5, y=1), Decor(kind="pine", x=6, y=2)]
+    walled = room(doors=[(7, 1)]).model_copy(update={"decor": trees})
+    (violation,) = validate(walled, spec)
+    assert (violation.code, violation.x, violation.y) == ("door_unreachable", 7, 1)
+    flowers = [Decor(kind="sunflower", x=5, y=1), Decor(kind="weeds", x=6, y=2)]
+    assert validate(walled.model_copy(update={"decor": flowers}), spec) == []
+    # Decor under an object doesn't show, so it doesn't block either.
+    covered = room(doors=[(7, 1)], objects=[SPAWN, ("guard", 5, 1)])
+    assert validate(covered.model_copy(update={"decor": trees}), spec) == []

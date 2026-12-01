@@ -1,8 +1,8 @@
 """Map -> Tiled JSON export (https://doc.mapeditor.org/en/stable/reference/json-map-format/).
 
-The export has five layers. Floor, decor, walls, and objects draw the map with its kit's tiles (see
-drawing.py). Doors marks each door that leads out with a `door` object on its cell, so a game
-can find the exits. Tiles that block movement where the kit draws them (walls, an opening's
+The export has six layers. Floor, decor, scenery, walls, and objects draw the map with its kit's
+tiles (see drawing.py). Doors marks each door that leads out with a `door` object on its cell, so
+a game can find the exits. Tiles that block movement where the kit draws them (walls, an opening's
 ends, and blocking objects) carry a `blocking` property, so a game can set up collision. The
 tileset points to `tilesheet.png`, which must sit next to the exported file.
 
@@ -92,14 +92,15 @@ def to_tiled(game_map: GameMap, kit: str) -> dict[str, Any]:
         "height": drawing.height,
         "tilewidth": size,
         "tileheight": size,
-        "nextlayerid": 6,
+        "nextlayerid": 7,
         "nextobjectid": len(objects) + len(doors) + 1,
         "layers": [
             tile_layer(1, "floor", drawing.floor),
             tile_layer(2, "decor", drawing.decor),
-            tile_layer(3, "walls", drawing.walls),
-            object_layer(4, "objects", objects),
-            object_layer(5, "doors", doors),
+            tile_layer(3, "scenery", drawing.scenery),
+            tile_layer(4, "walls", drawing.walls),
+            object_layer(5, "objects", objects),
+            object_layer(6, "doors", doors),
         ],
         "tilesets": [
             {

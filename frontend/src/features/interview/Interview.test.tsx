@@ -14,6 +14,7 @@ const SPEC: MapSpec = {
   height: 14,
   shape: 'rect',
   boundary: 'wall',
+  decor: 'none',
   zones: [],
   doors: 1,
   objects: [{ kind: 'guard', count: 2 }],
@@ -104,7 +105,7 @@ test('the spec panel shows each field and its status', async () => {
   expect(row('Size')).toBe('Size—asking')
   expect(row('Doors')).toBe('Doors—next')
   screen.getByText('Library. Mood: creepy.')
-  screen.getByText('2 of 10 fields ready')
+  screen.getByText('2 of 11 fields ready')
 })
 
 test('Generate map unlocks once the spec is ready', async () => {

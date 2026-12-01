@@ -94,7 +94,7 @@ def test_interview_retries_a_finish_with_missing_fields(fake_llm):
     assert result.question == Question.model_validate(QUESTION)
     feedback = fake_llm.requests[1]["messages"][-1]["content"][0]["content"]
     assert (
-        "missing: mood, kit, width, height, shape, boundary, doors, objects, zones, rules"
+        "missing: mood, kit, width, height, shape, boundary, decor, doors, objects, zones, rules"
         in feedback
     )
 

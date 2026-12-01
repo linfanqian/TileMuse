@@ -70,13 +70,17 @@ export function placeObject(
   return { ...map, objects: map.objects.with(i, { kind, x, y }) }
 }
 
-// Erases the object on a cell, or else the whole building covering it.
+// Erases the object on a cell, or else the whole building covering it, or else its decor.
+// Maps saved before decor existed have none.
 export function eraseObject(map: GameMap, x: number, y: number): GameMap {
   const i = objectAt(map, x, y)
   if (i !== -1) return { ...map, objects: map.objects.toSpliced(i, 1) }
   const b = buildingAt(map, x, y)
-  if (b === -1) return map
-  return { ...map, buildings: map.buildings.toSpliced(b, 1) }
+  if (b !== -1) return { ...map, buildings: map.buildings.toSpliced(b, 1) }
+  const decor = map.decor ?? []
+  const d = decor.findIndex((d) => d.x === x && d.y === y)
+  if (d === -1) return map
+  return { ...map, decor: decor.toSpliced(d, 1) }
 }
 
 // Moves the object on one cell to an empty cell. Does nothing if the target is taken.

@@ -283,3 +283,17 @@ def test_gate_posts_block_and_animals_are_walked_on():
     bull = entry("bull", kind="character", id=character, blocking=True)
     with pytest.raises(ValidationError, match="bull is a floor or door, so blocking must be"):
         Tileset(catalog=catalog(*tiles(), bull), kits={"dungeon": kit(animals={"cow": "bull"})})
+
+
+def test_blocking_decor_must_block_and_flat_decor_must_not():
+    flat_kit = kit(decor={"sprout": "decor", "tree": "object"})
+    tileset = Tileset(catalog=catalog(*tiles()), kits={"dungeon": flat_kit})
+    names = {e.name: e.id for e in tileset.catalog.entries}
+    assert names["object"] in tileset.blocking_tiles("dungeon")
+    assert names["decor"] not in tileset.blocking_tiles("dungeon")
+    object_id = names["object"]
+    stump = entry("stump", kind="object", id=object_id, blocking=False)
+    with pytest.raises(ValidationError, match="tree decor stump must have blocking True"):
+        Tileset(catalog=catalog(*tiles(), stump), kits={"dungeon": kit(decor={"tree": "stump"})})
+    with pytest.raises(ValidationError, match="decor is decor, not object"):
+        Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(decor={"tree": "decor"})})

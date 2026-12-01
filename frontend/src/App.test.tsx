@@ -22,6 +22,7 @@ const SPEC: client.MapSpec = {
   height: 4,
   shape: 'rect',
   boundary: 'wall',
+  decor: 'none',
   zones: [],
   doors: 1,
   objects: [],
@@ -50,6 +51,7 @@ beforeEach(() => {
       zones: [],
       buildings: [],
       crops: [],
+      decor: [],
       tiles: [
         [1, 2, 1, 1],
         [1, 0, 0, 1],
@@ -167,6 +169,7 @@ test('a map that arrives after start over is dropped', async () => {
         zones: [],
         buildings: [],
         crops: [],
+        decor: [],
       },
       violations: [],
       explanations: [],
@@ -187,6 +190,7 @@ test('a new, smaller map starts the editor fresh', async () => {
       zones: [],
       buildings: [],
       crops: [],
+      decor: [],
       tiles: [
         [1, 2, 1],
         [1, 0, 1],

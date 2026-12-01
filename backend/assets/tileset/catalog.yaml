@@ -1315,7 +1315,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [decoration, nature]
-  confidence: medium
+  confidence: high
 - id: 161
   name: mushrooms_red
   kind: decor
@@ -1361,7 +1361,7 @@ entries:
   themes: [town]
   blocking: true
   tags: [information]
-  confidence: low
+  confidence: high
   note: brown board with a round metal part; could be a cart or a shop sign
 - id: 262
   name: wooden_bucket_empty
@@ -1391,7 +1391,7 @@ entries:
   themes: [town, farm]
   blocking: true
   tags: [obstacle, resource]
-  confidence: medium
+  confidence: high
 - id: 225
   name: hay_or_gold_coin
   kind: item
@@ -1667,7 +1667,7 @@ entries:
   themes: [farm]
   blocking: false
   tags: [decoration, nature]
-  confidence: medium
+  confidence: high
 - id: 345
   name: sapling
   kind: decor

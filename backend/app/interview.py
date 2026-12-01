@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError, model
 from app.llm import Done, LLMError, TextDelta, stream
 from app.spec import (
     Boundary,
+    DecorDensity,
     Doors,
     Kit,
     Label,
@@ -41,6 +42,9 @@ The spec must be consistent:
 outline inside them, like a clearing or a cave. An organic map holds less than its rectangle.
 - boundary is "wall" for the kit's walls or fences, or "forest" for a map edged by trees, like a \
 clearing in the woods. Only the town and farm kits draw a forest; others draw their walls.
+- decor is how thickly flowers, rocks, bushes, and trees are scattered over open ground: \
+"none", "sparse", "normal", or "lush". Only the town and farm kits have decor; use "none" \
+for other kits.
 - doors is 1-8. Doors are the way out, so count any exits the user asks for as doors. At most \
 2 * ((width - 2) // 3) + 2 * ((height - 2) // 3) doors fit, rounding each division down, so a \
 4x4 room has none.
@@ -109,6 +113,7 @@ class _SubmittedDraft(SpecDraft):
     height: Size | None
     shape: Shape | None
     boundary: Boundary | None
+    decor: DecorDensity | None
     doors: Doors | None
     objects: Objects | None
     zones: Zones | None

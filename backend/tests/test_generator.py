@@ -832,3 +832,137 @@ def test_a_pen_zone_too_small_for_a_yard_gets_none():
     assert pen is not None
     assert (pen.kind, pen.width, pen.height, pen.door) == ("pen", 3, 3, 1)
     assert [(a.dx, a.dy) for a in pen.animals] == [(1, 1)]
+
+
+def _decor_spec(make_spec, shape, decor="normal", **overrides):
+    return make_spec(
+        **{
+            "kit": "farm",
+            "width": 30,
+            "height": 20,
+            "shape": shape,
+            "boundary": "forest",
+            "decor": decor,
+            "doors": 2,
+            "zones": [
+                {"kind": "house", "count": 1},
+                {"kind": "farm_plot", "count": 1},
+                {"kind": "pen", "count": 1},
+                {"kind": "grove", "count": 1},
+                {"kind": "plaza", "count": 1},
+            ],
+            "objects": [
+                {"kind": "player_spawn", "count": 1},
+                {"kind": "chest", "count": 2},
+                {"kind": "cover", "count": 4},
+            ],
+            **overrides,
+        }
+    )
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(8))
+def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, seed):
+    from app.models import BLOCKING_DECOR
+    from app.walkable import decor_blocks
+
+    spec = _decor_spec(make_spec, shape)
+    game_map = generate(spec, Random(seed))
+    assert game_map.decor
+    bare = {
+        (x, y)
+        for y, row in enumerate(game_map.ground)
+        for x, g in enumerate(row)
+        if g != Ground.GRASS
+    }
+    taken = {(o.x, o.y) for o in game_map.objects}
+    taken |= {c for b in game_map.buildings for c in _cells(b)}
+    cells = [(d.x, d.y) for d in game_map.decor]
+    assert len(cells) == len(set(cells))
+    for d in game_map.decor:
+        cell = (d.x, d.y)
+        assert game_map.tiles[d.y][d.x] == Tile.FLOOR
+        assert cell not in bare and cell not in taken
+        zone = next((z for z in game_map.zones if cell in _cells(z)), None)
+        assert zone is None or zone.kind in ("grove", "plaza")
+        if zone and zone.kind == "plaza":
+            assert d.kind in ("signpost", "notice_board")
+    blocked = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
+    blocked |= building_walls(game_map.buildings)
+    plain = game_map.model_copy(update={"decor": []})
+    doors = [
+        (x, y) for y, row in enumerate(plain.tiles) for x, t in enumerate(row) if t == Tile.DOOR
+    ]
+    before = {c for door in doors for c in reachable(plain.tiles, blocked, door)}
+    trees = decor_blocks(game_map)
+    assert trees == {(d.x, d.y) for d in game_map.decor if d.kind in BLOCKING_DECOR}
+    after = {c for door in doors for c in reachable(game_map.tiles, blocked | trees, door)}
+    assert before - trees == after  # Every cell open before is still reachable.
+    assert [v for v in validate(game_map, spec) if v.blocking] == []
+    assert validate(game_map, spec) == validate(plain, spec)
+
+
+def _cells(area):
+    return {(area.x + dx, area.y + dy) for dy in range(area.height) for dx in range(area.width)}
+
+
+@pytest.mark.parametrize("seed", range(24))
+def test_lush_decor_keeps_every_exit_and_object_reachable(make_spec, seed):
+    # Three doors: decor that splits the map, with a door on each side, must not survive.
+    spec = _decor_spec(make_spec, "organic", "lush", doors=3)
+    game_map = generate(spec, Random(seed))
+    assert validate(game_map, spec) == validate(game_map.model_copy(update={"decor": []}), spec)
+
+
+def test_fixed_seed_decor(make_spec):
+    spec = _decor_spec(make_spec, "organic")
+    first = generate(spec, Random(3))
+    assert first == generate(spec, Random(3))
+    decor = [(d.kind, d.x, d.y) for d in first.decor]
+    assert (len(decor), decor[0], decor[-1]) == GOLDEN_DECOR
+    # Decor comes last, so the rest of the map is the same as without it.
+    plain = generate(_decor_spec(make_spec, "organic", "none"), Random(3))
+    assert first.model_copy(update={"decor": []}) == plain
+
+
+GOLDEN_DECOR = (70, ("sprout", 8, 1), ("berry_bush", 10, 18))
+
+
+def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make_spec):
+    counts = [
+        sum(len(generate(_decor_spec(make_spec, "organic", d), Random(s)).decor) for s in range(4))
+        for d in ("sparse", "normal", "lush")
+    ]
+    assert counts == sorted(counts) and counts[0] < counts[-1]
+    assert generate(_decor_spec(make_spec, "organic", "none"), Random(1)).decor == []
+    dungeon = _decor_spec(make_spec, "organic", "lush", kit="dungeon", boundary="wall")
+    assert generate(dungeon, Random(1)).decor == []
+
+
+def test_decor_is_thicker_by_the_edge_than_by_the_paths(make_spec):
+    near_edge = near_path = edge_cells = path_cells = 0
+    for seed in range(6):
+        game_map = generate(_decor_spec(make_spec, "rect", "lush"), Random(seed))
+        dirt = _dirt(game_map)
+        decor = {(d.x, d.y) for d in game_map.decor}
+        for y, row in enumerate(game_map.tiles):
+            for x, tile in enumerate(row):
+                if tile != Tile.FLOOR or (x, y) in dirt:
+                    continue
+                if min(x, y, game_map.width - 1 - x, game_map.height - 1 - y) <= 2:
+                    edge_cells += 1
+                    near_edge += (x, y) in decor
+                elif any((x + dx, y + dy) in dirt for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                    path_cells += 1
+                    near_path += (x, y) in decor
+    assert near_edge / edge_cells > 2 * near_path / path_cells
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(8))
+def test_each_plaza_gets_a_landmark(make_spec, shape, seed):
+    game_map = generate(_decor_spec(make_spec, shape), Random(seed))
+    (plaza,) = [z for z in game_map.zones if z.kind == "plaza"]
+    marks = [d for d in game_map.decor if (d.x, d.y) in _cells(plaza)]
+    assert [d.kind in ("signpost", "notice_board") for d in marks] == [True]

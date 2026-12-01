@@ -119,6 +119,7 @@ SpecField = Literal[
     "height",
     "shape",
     "boundary",
+    "decor",
     "doors",
     "objects",
     "zones",
@@ -150,6 +151,10 @@ def density(objects: int, interior: int) -> float:
 # could hold; a blob too small for the spec falls back to the rectangle.
 Shape = Literal["rect", "organic"]
 
+# How thickly the generator scatters decor, like flowers, rocks, and trees, over open ground.
+# Only kits with decor tiles get any.
+DecorDensity = Literal["none", "sparse", "normal", "lush"]
+
 
 class MapSpec(BaseModel):
     theme: Label
@@ -159,6 +164,7 @@ class MapSpec(BaseModel):
     height: Size
     shape: Shape = "rect"
     boundary: Boundary = "wall"
+    decor: DecorDensity = "none"
     doors: Doors = 1
     objects: Objects = []
     zones: Zones = []
@@ -242,6 +248,7 @@ class SpecDraft(BaseModel):
     height: Size | None = None
     shape: Shape | None = None
     boundary: Boundary | None = None
+    decor: DecorDensity | None = None
     doors: Doors | None = None
     objects: Objects | None = None
     zones: Zones | None = None

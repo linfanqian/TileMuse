@@ -106,6 +106,25 @@ class Crop(BaseModel):
     y: int
 
 
+DecorKind = Literal[
+    "sprout", "weeds", "mushrooms", "rocks", "sunflower",
+    "tree", "pine", "bush", "berry_bush", "log", "boulder", "signpost", "notice_board",
+]  # fmt: skip
+# Decor a player can't walk through. The rest is drawn on the ground and walked over.
+BLOCKING_DECOR: frozenset[str] = frozenset(
+    {"tree", "pine", "bush", "berry_bush", "log", "boulder", "signpost", "notice_board"}
+)
+
+
+class Decor(BaseModel):
+    """A small detail on the ground, like a flower or a tree. It is drawn, and blocks if it is
+    BLOCKING_DECOR, only on open floor: a wall, door, building, or object on its cell hides it."""
+
+    kind: DecorKind
+    x: int
+    y: int
+
+
 # What surrounds the map: the kit's walls, or a forest of trees on the walls and the void.
 Boundary = Literal["wall", "forest"]
 
@@ -124,6 +143,7 @@ class GameMap(BaseModel):
     zones: list[Zone] = Field(default=[], max_length=MAX_OBJECTS)
     buildings: list[Building] = Field(default=[], max_length=MAX_OBJECTS)
     crops: list[Crop] = Field(default=[], max_length=MAX_OBJECTS)
+    decor: list[Decor] = Field(default=[], max_length=MAX_OBJECTS)
 
     @model_validator(mode="after")
     def check_shape(self) -> Self:
@@ -139,6 +159,9 @@ class GameMap(BaseModel):
         for crop in self.crops:
             if not (0 <= crop.x < self.width and 0 <= crop.y < self.height):
                 raise ValueError(f"{crop.plant} at ({crop.x}, {crop.y}) is outside the map")
+        for d in self.decor:
+            if not (0 <= d.x < self.width and 0 <= d.y < self.height):
+                raise ValueError(f"decor {d.kind!r} at ({d.x}, {d.y}) is outside the map")
         for zone in self.zones:
             if not (
                 0 <= zone.x

@@ -16,6 +16,7 @@ from app.walkable import (
     BLOCKING_KINDS,
     Cell,
     building_walls,
+    decor_blocks,
     exits,
     interior,
     neighbors,
@@ -31,9 +32,10 @@ def _on_wall(game_map: GameMap, obj: MapObject, walls: set[Cell]) -> bool:
 
 
 def _blocked(game_map: GameMap) -> set[Cell]:
-    """Cells walls and doors aside that a player can't step on: blocking objects and buildings."""
+    """Cells walls and doors aside that a player can't step on: blocking objects, buildings,
+    and blocking decor."""
     objects = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
-    return objects | building_walls(game_map.buildings)
+    return objects | building_walls(game_map.buildings) | decor_blocks(game_map)
 
 
 def _off_map(game_map: GameMap, obj: MapObject) -> bool:

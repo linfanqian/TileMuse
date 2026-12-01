@@ -110,6 +110,20 @@ town:
     sheep: sheep
     cow: cow
     chicken: chicken
+  decor:
+    sprout: sprout_plant
+    weeds: weeds
+    mushrooms: mushrooms_red
+    rocks: small_rocks
+    sunflower: sunflower
+    tree: tree_small_green
+    pine: pine_tree_small
+    bush: bush_farm
+    berry_bush: berry_bush
+    log: log
+    boulder: boulder
+    signpost: signpost
+    notice_board: notice_board
   objects:
     player_spawn: adventurer_a
     chest: chest_closed
@@ -196,6 +210,20 @@ farm:
     sheep: sheep
     cow: cow
     chicken: chicken
+  decor:
+    sprout: sprout_plant
+    weeds: weeds
+    mushrooms: mushrooms_red
+    rocks: small_rocks
+    sunflower: sunflower
+    tree: tree_small_green
+    pine: pine_tree_small
+    bush: bush_farm
+    berry_bush: berry_bush
+    log: log
+    boulder: boulder
+    signpost: signpost
+    notice_board: notice_board
   objects:
     player_spawn: farmer
     chest: wheat_crate

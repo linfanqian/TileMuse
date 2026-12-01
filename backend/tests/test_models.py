@@ -78,3 +78,12 @@ def test_a_pen_has_a_yard_and_its_gate_off_the_corners():
         with pytest.raises(ValidationError, match="gate off the fence's corners"):
             Building(kind="pen", x=0, y=0, width=width, height=height, door=door)
     Building(kind="house", x=0, y=0, width=4, height=2, door=0)
+
+
+def test_decor_must_be_on_the_map():
+    from app.models import Decor
+
+    tiles = [[Tile.FLOOR] * 3 for _ in range(2)]
+    GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="tree", x=2, y=1)])
+    with pytest.raises(ValidationError, match="decor 'tree' at \\(3, 1\\) is outside the map"):
+        GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="tree", x=3, y=1)])

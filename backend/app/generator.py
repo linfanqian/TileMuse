@@ -8,20 +8,27 @@ If no outline fits the spec, the map is a rectangle.
 
 Each layout starts with a network: connected cells that join every door, spawn, and chest.
 Other blocking objects stay off it, so they can't cut the player off.
+
+A spec with decor gets it scattered over the open grass last, in clusters, thickest by the map's
+edge and thinnest by the paths. Blocking decor never cuts off a cell the player could reach.
 """
 
 import heapq
 from collections import deque
+from collections.abc import Callable
 from random import Random
 from typing import get_args
 
 from app.models import (
+    BLOCKING_DECOR,
     CROP_STAGES,
     Animal,
     AnimalKind,
     Building,
     Crop,
     CropPlant,
+    Decor,
+    DecorKind,
     GameMap,
     Ground,
     MapObject,
@@ -30,6 +37,7 @@ from app.models import (
 )
 from app.outline import organic
 from app.spec import (
+    DecorDensity,
     MapSpec,
     MaxDensityRule,
     MinDistanceRule,
@@ -38,6 +46,7 @@ from app.spec import (
     density,
     doors_on_wall,
 )
+from app.tileset import load_tileset
 from app.walkable import (
     BLOCKING_KINDS,
     Cell,
@@ -60,6 +69,16 @@ HOUSE_HEIGHT = 3  # Two rows of roof over a row of wall.
 CROP_CHANCE = 0.85  # How often a tilled cell has a crop on it.
 PEN_ANIMALS = 4  # The most animals in a pen, and no more than one a yard cell.
 OUTLINE_TRIES = 5  # Organic outlines to try per layout before falling back to a rectangle.
+DECOR_CHANCE: dict[DecorDensity, float] = {"none": 0, "sparse": 0.04, "normal": 0.08, "lush": 0.15}
+DECOR_PATCH = 4  # Cells between the seeded decor clumps, which blend in between.
+EDGE_REACH = 4  # Decor thickens over this many cells toward the map's edge.
+PATH_CLEAR = 3  # Decor thins over this many cells toward a path.
+GROVE_CHANCE = 0.5  # How often a grove cell grows something.
+DECOR_WEIGHTS: dict[DecorKind, int] = {
+    "sprout": 3, "weeds": 3, "mushrooms": 1, "rocks": 2, "sunflower": 1,
+    "tree": 3, "pine": 2, "bush": 3, "berry_bush": 1, "log": 1, "boulder": 1,
+}  # fmt: skip
+LANDMARKS: tuple[DecorKind, ...] = ("signpost", "notice_board")
 
 
 def generate(spec: MapSpec, rng: Random) -> GameMap:
@@ -73,7 +92,7 @@ def generate(spec: MapSpec, rng: Random) -> GameMap:
         game_map, misses = _layout(spec, rng)
         if misses < best_misses:
             best, best_misses = game_map, misses
-    return best
+    return best.model_copy(update={"decor": _decorate(spec, rng, best)})
 
 
 def _layout(spec: MapSpec, rng: Random) -> tuple[GameMap, tuple[int, int, int, int]]:
@@ -88,6 +107,122 @@ def _layout(spec: MapSpec, rng: Random) -> tuple[GameMap, tuple[int, int, int, i
     if organic_layout[1][:2] == (0, 0):
         return organic_layout
     return min(organic_layout, _furnish(spec, rng, *_rectangle(spec, rng)), key=lambda r: r[1])
+
+
+def _decorate(spec: MapSpec, rng: Random, game_map: GameMap) -> list[Decor]:
+    """Decor on the open grass: off paths, farm rows, objects, buildings, and zones but groves,
+    which fill with trees and bushes, and plazas, which get a landmark. How often a cell gets any
+    follows seeded clumps, rises toward the map's edge, and falls toward paths. Blocking decor
+    keeps off the cells around zones, objects, doors, and building fronts, and is then cleared
+    from wherever it cut off a cell the player could reach."""
+    kinds = load_tileset().kits[spec.kit].decor
+    if spec.decor == "none" or not kinds:
+        return []
+    tiles, ground = game_map.tiles, game_map.ground
+    w, h = game_map.width, game_map.height
+    floor = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.FLOOR}
+    dirt = {c for c in floor if ground and ground[c[1]][c[0]] == Ground.DIRT}
+    bare = {c for c in floor if ground and ground[c[1]][c[0]] != Ground.GRASS}
+    objects = {(o.x, o.y) for o in game_map.objects}
+    taken = bare | objects | {c for b in game_map.buildings for c in _cells(b)}
+    taken |= {(c.x, c.y) for c in game_map.crops}
+    grove = {c for z in game_map.zones if z.kind == ZoneKind.GROVE for c in _cells(z)}
+    zoned = {c for z in game_map.zones for c in _cells(z)}
+    doors = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR}
+    beside = {n for c in objects | doors for n in neighbors(c)} | {
+        _front(b) for b in game_map.buildings
+    }
+    clear = {n for c in zoned for n in neighbors(c)} - grove | beside
+    edge = _distances(floor, {c for c in floor if any(n not in floor for n in neighbors(c))})
+    to_path = _distances(floor, dirt)
+    noise = _blend(rng, w, h, DECOR_PATCH)
+
+    def pick(group: list[DecorKind]) -> DecorKind | None:
+        group = [k for k in group if k in kinds]
+        return rng.choices(group, [DECOR_WEIGHTS.get(k, 1) for k in group])[0] if group else None
+
+    blockers = [k for k in DECOR_WEIGHTS if k in BLOCKING_DECOR]
+    flat = [k for k in DECOR_WEIGHTS if k not in BLOCKING_DECOR]
+    decor: dict[Cell, DecorKind] = {}
+    for zone in game_map.zones:
+        if zone.kind != ZoneKind.PLAZA:
+            continue
+        mid = zone.x + zone.width // 2
+        spots = [c for c in _cells(zone) if c in floor and c not in taken | beside]
+        if spots and (landmark := pick(list(LANDMARKS))):
+            decor[min(spots, key=lambda c: (c[1], abs(c[0] - mid), c[0]))] = landmark
+    for cell in sorted(floor - taken - (zoned - grove), key=lambda c: (c[1], c[0])):
+        near_edge = max(0.0, 1 - (edge.get(cell, w) - 1) / EDGE_REACH)
+        if cell in grove:
+            chance, block = GROVE_CHANCE, 0.9
+        else:
+            away = min(1.0, to_path[cell] / (PATH_CLEAR + 1)) if cell in to_path else 1.0
+            chance = DECOR_CHANCE[spec.decor] * (0.2 + 2 * noise(cell)) * (1 + 2 * near_edge) * away
+            block = 0.2 + 0.5 * near_edge
+        if rng.random() >= chance:
+            continue
+        kind = pick(blockers) if rng.random() < block and cell not in clear else None
+        if kind := kind or pick(flat):
+            decor[cell] = kind
+
+    base = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
+    base |= building_walls(game_map.buildings)
+    areas = _areas(tiles, base, doors or objects)
+    while True:
+        blocked = {c for c, k in decor.items() if k in BLOCKING_DECOR}
+        cut_off = {
+            c
+            for start, area in areas
+            for c in area - blocked - reachable(tiles, base | blocked, start)
+        }
+        if not cut_off:
+            break
+        for cell in {n for c in cut_off for n in neighbors(c)} & blocked:
+            del decor[cell]
+    return [
+        Decor(kind=k, x=x, y=y) for (x, y), k in sorted(decor.items(), key=lambda d: d[0][::-1])
+    ]
+
+
+def _areas(
+    tiles: list[list[Tile]], blocked: set[Cell], starts: set[Cell]
+) -> list[tuple[Cell, set[Cell]]]:
+    """Each separate area reachable from the starts, with one start in it. Checking an area from
+    one start, not from all of them, catches decor splitting it in two."""
+    areas: list[tuple[Cell, set[Cell]]] = []
+    for start in sorted(starts):
+        if not any(start in area for _, area in areas):
+            areas.append((start, reachable(tiles, blocked, start)))
+    return areas
+
+
+def _distances(cells: set[Cell], sources: set[Cell]) -> dict[Cell, int]:
+    """Steps from each of `cells` to the nearest source, over `cells`; a source is 1 step."""
+    dist = dict.fromkeys(sources, 1)
+    queue = deque(sorted(sources))
+    while queue:
+        cell = queue.popleft()
+        for n in neighbors(cell):
+            if n in cells and n not in dist:
+                dist[n] = dist[cell] + 1
+                queue.append(n)
+    return dist
+
+
+def _blend(rng: Random, w: int, h: int, patch: int) -> Callable[[Cell], float]:
+    """A seeded value from 0 to 1 per cell, blended between seeded values `patch` cells apart."""
+    grid_w, grid_h = w // patch + 2, h // patch + 2
+    peaks = [[rng.random() for _ in range(grid_w)] for _ in range(grid_h)]
+
+    def value(cell: Cell) -> float:
+        gx, fx = divmod(cell[0] / patch, 1)
+        gy, fy = divmod(cell[1] / patch, 1)
+        gx, gy = int(gx), int(gy)
+        top = peaks[gy][gx] * (1 - fx) + peaks[gy][gx + 1] * fx
+        bottom = peaks[gy + 1][gx] * (1 - fx) + peaks[gy + 1][gx + 1] * fx
+        return top * (1 - fy) + bottom * fy
+
+    return value
 
 
 def _rectangle(spec: MapSpec, rng: Random) -> tuple[list[list[Tile]], list[Cell]]:
@@ -382,18 +517,8 @@ def _lay_paths(
         if tile == Tile.FLOOR and (x, y) not in zone_cells
     }
     squares = sorted(c for c in open_cells if all(s in open_cells for s in _square(c)))
-    grid_w, grid_h = len(tiles[0]) // PATH_PATCH + 2, len(tiles) // PATH_PATCH + 2
-    peaks = [[rng.random() for _ in range(grid_w)] for _ in range(grid_h)]
-
-    def cost(cell: Cell) -> float:
-        gx, fx = divmod(cell[0] / PATH_PATCH, 1)
-        gy, fy = divmod(cell[1] / PATH_PATCH, 1)
-        gx, gy = int(gx), int(gy)
-        top = peaks[gy][gx] * (1 - fx) + peaks[gy][gx + 1] * fx
-        bottom = peaks[gy + 1][gx] * (1 - fx) + peaks[gy + 1][gx + 1] * fx
-        return 1 + 4 * (top * (1 - fy) + bottom * fy)
-
-    costs = {cell: cost(cell) for cell in squares}
+    noise = _blend(rng, len(tiles[0]), len(tiles), PATH_PATCH)
+    costs = {cell: 1 + 4 * noise(cell) for cell in squares}
 
     targets = [{c for c in squares if entrance in _square(c)} for entrance in entrances]
     for zone, home in zip(zones, homes, strict=True):

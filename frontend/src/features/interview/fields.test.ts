@@ -86,6 +86,7 @@ test('a half-set size does not count as every field set', () => {
     height: 14,
     shape: 'rect',
     boundary: 'wall',
+    decor: 'none',
     zones: [],
     doors: 1,
     objects: [],

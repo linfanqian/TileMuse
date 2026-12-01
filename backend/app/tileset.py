@@ -11,7 +11,7 @@ import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.kits import ASSETS, read_kits
-from app.models import CROP_STAGES, AnimalKind, CropPlant
+from app.models import BLOCKING_DECOR, CROP_STAGES, AnimalKind, CropPlant, DecorKind
 from app.spec import ObjectKind
 from app.walkable import BLOCKING_KINDS
 
@@ -121,6 +121,8 @@ class ThemeKit(BaseModel):
     # runs up to the gate. An animal without a tile isn't drawn.
     gate_posts: dict[GatePost, str] = {}
     animals: dict[AnimalKind, str] = {}
+    # Scattered decor; the generator places only the kinds a kit has tiles for.
+    decor: dict[DecorKind, str] = {}
     walls: dict[WallPiece, str]
     face_end_left: str | None = None  # ends of the lower row of a two-row top wall
     face_end_right: str | None = None
@@ -202,6 +204,10 @@ class ThemeKit(BaseModel):
             *((name, "decor") for stages in self.crops.values() for name in stages),
             *((name, "wall") for name in self.gate_posts.values()),
             *((name, "character") for name in self.animals.values()),
+            *(
+                (name, "object" if kind in BLOCKING_DECOR else "decor")
+                for kind, name in self.decor.items()
+            ),
             *((name, OBJECT_TILE_KINDS[kind]) for kind, name in self.objects.items()),
         ]
         return [(name, kind) for name, kind in slots if name is not None]
@@ -231,6 +237,7 @@ class Tileset(BaseModel):
                 *crops,
                 *kit.gate_posts.items(),
                 *kit.animals.items(),
+                *kit.decor.items(),
             )
             for kind, name in pieces:
                 if entries[name].footprint != (1, 1):
@@ -266,7 +273,7 @@ def _tile_use(kit: ThemeKit, entries: dict[str, TileEntry]) -> tuple[set[int], s
         middle = len(parts) // 2  # The part drawn on the door's own cell.
         walkable.add(parts[middle])
         blocking.update(part for i, part in enumerate(parts) if i != middle)
-    for name in kit.objects.values():
+    for name in (*kit.objects.values(), *kit.decor.values()):
         (blocking if entries[name].blocking else walkable).update(tiles(name))
     for piece, name in kit.house.items():  # A house blocks, except at its door.
         (walkable if piece == "door" else blocking).update(tiles(name))
@@ -300,6 +307,11 @@ def _check_blocking(theme: str, kit: ThemeKit, entries: dict[str, TileEntry]) ->
         blocks = kind in BLOCKING_KINDS
         if entries[name].blocking != blocks:
             raise ValueError(f"{theme} kit: {kind} tile {name} must have blocking {blocks}")
+    for kind, name in kit.decor.items():
+        if entries[name].blocking != (kind in BLOCKING_DECOR):
+            raise ValueError(
+                f"{theme} kit: {kind} decor {name} must have blocking {kind in BLOCKING_DECOR}"
+            )
     blocking, walkable = _tile_use(kit, entries)
     if both := blocking & walkable:
         raise ValueError(f"{theme} kit: tiles {sorted(both)} both block and can be walked on")

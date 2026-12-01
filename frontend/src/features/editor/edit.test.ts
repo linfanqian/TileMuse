@@ -18,6 +18,7 @@ const map: GameMap = {
   zones: [],
   buildings: [],
   crops: [],
+  decor: [],
   tiles: [
     [1, 2, 1],
     [1, 0, 1],
@@ -47,6 +48,20 @@ test('places an object, replacing the one on the cell', () => {
 test('erases the object on a cell', () => {
   expect(eraseObject(map, 1, 1).objects).toEqual([])
   expect(eraseObject(map, 0, 0)).toBe(map)
+})
+
+test('erases the decor on a cell once no object is on it', () => {
+  const decor = [{ kind: 'tree' as const, x: 1, y: 1 }]
+  const leafy = { ...map, decor, objects: [] }
+  expect(eraseObject(leafy, 1, 1).decor).toEqual([])
+  const covered = { ...leafy, objects: [{ kind: 'chest', x: 1, y: 1 }] }
+  expect(eraseObject(covered, 1, 1)).toEqual({ ...covered, objects: [] })
+  const saved = {
+    ...map,
+    objects: [],
+    decor: undefined,
+  } as unknown as typeof map
+  expect(eraseObject(saved, 1, 1)).toBe(saved)
 })
 
 test('moves an object only to an empty cell', () => {
@@ -79,6 +94,7 @@ const yard: GameMap = {
     { kind: 'house', x: 1, y: 1, width: 2, height: 2, door: 1, animals: [] },
   ],
   crops: [],
+  decor: [],
 }
 
 test('finds the building on every cell it covers', () => {

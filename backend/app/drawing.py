@@ -1,7 +1,8 @@
 """Map + kit -> the sheet tiles that draw it. Shared, so the exporter and the editor (through
 `/api/draw`) draw a map the same way.
 
-The drawing has four layers: floor, decor (crops), walls (doors included), and objects. A kit
+The drawing has five layers: floor, decor (crops and animals), scenery (scattered decor), walls
+(doors included), and objects. A kit
 whose top wall is two tiles tall draws one extra row at the top. So the drawing is one row
 taller than the map, and map row y is drawn at row y + shift, where shift is 1 for those kits
 and 0 for the rest.
@@ -51,7 +52,7 @@ from app.tileset import (
     WallPiece,
     load_tileset,
 )
-from app.walkable import is_outside, outside_sides
+from app.walkable import is_outside, outside_sides, shown_decor
 
 Cell = tuple[int, int]  # x, y
 Layer = list[list[int | None]]  # [y][x] sheet ids; None draws nothing
@@ -74,6 +75,7 @@ class Drawing(BaseModel):
     shift: int  # map row y is drawn at row y + shift
     floor: Layer
     decor: Layer
+    scenery: Layer
     walls: Layer
     objects: list[DrawnObject]
 
@@ -111,6 +113,11 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
         if crop.plant in kit.crops and tiles[crop.y][crop.x] in (Tile.FLOOR, Tile.DOOR):
             decor[crop.y + shift][crop.x] = entries[kit.crops[crop.plant][crop.stage - 1]].id
 
+    scenery: Layer = [[None] * w for _ in range(height)]
+    for d in shown_decor(game_map):
+        if d.kind in kit.decor:
+            scenery[d.y + shift][d.x] = entries[kit.decor[d.kind]].id
+
     walls: Layer = [[None] * w for _ in range(height)]
     if forest:
         _forest(floor, walls, kit, entries, game_map)
@@ -144,7 +151,14 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
         for obj in game_map.objects
     ]
     return Drawing(
-        width=w, height=height, shift=shift, floor=floor, decor=decor, walls=walls, objects=objects
+        width=w,
+        height=height,
+        shift=shift,
+        floor=floor,
+        decor=decor,
+        scenery=scenery,
+        walls=walls,
+        objects=objects,
     )
 
 

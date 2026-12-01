@@ -53,7 +53,8 @@ def digest(kit: str, width: int, height: int, make_spec, edits: bool = False) ->
         ):
             game_map.tiles[y][x] = tile
     drawing = draw(game_map, kit)
-    return hashlib.sha256(drawing.model_dump_json().encode()).hexdigest()
+    # These maps have no decor, so the scenery layer is empty; leaving it out keeps the goldens.
+    return hashlib.sha256(drawing.model_dump_json(exclude={"scenery"}).encode()).hexdigest()
 
 
 @pytest.mark.parametrize("kit", sorted(read_kits()))
@@ -243,7 +244,7 @@ def test_forest_tiles_block_in_the_export():
 def test_forest_town_matches_golden(make_spec):
     spec = make_spec(kit="town", width=24, height=18, shape="organic", boundary="forest", doors=2)
     drawing = draw(generate(spec, Random(7)), "town")
-    assert hashlib.sha256(drawing.model_dump_json().encode()).hexdigest() == (
+    assert hashlib.sha256(drawing.model_dump_json(exclude={"scenery"}).encode()).hexdigest() == (
         "8e2c39afc60de6082474313088ea5bbc8ddd9f6a904b7cf5f161e1b4c0d99635"
     )
 
@@ -387,3 +388,23 @@ def test_kits_without_gate_posts_or_animals_draw_a_plain_fence_and_skip_animals(
     # The dungeon's top wall is two cells tall, too tall for a fence's top row.
     assert drawing.walls[drawing.shift + 1][2:6] == [bottom] * 4
     assert all(t is None for row in drawing.decor for t in row)
+
+
+def test_decor_draws_on_the_scenery_layer_where_it_shows():
+    from app.models import Decor, MapObject
+
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    tiles = [[Tile.FLOOR] * 4 for _ in range(2)]
+    tiles[1][2] = Tile.WALL
+    decor = [
+        Decor(kind="sunflower", x=0, y=0),
+        Decor(kind="tree", x=1, y=0),
+        Decor(kind="boulder", x=2, y=1),  # Under a wall.
+        Decor(kind="rocks", x=3, y=1),  # Under an object.
+    ]
+    game_map = GameMap(
+        width=4, height=2, tiles=tiles, decor=decor, objects=[MapObject(kind="key", x=3, y=1)]
+    )
+    scenery = draw(game_map, "farm").scenery
+    assert scenery == [[ids["sunflower"], ids["tree_small_green"], None, None], [None] * 4]
+    assert all(t is None for row in draw(game_map, "dungeon").scenery for t in row)

@@ -132,7 +132,7 @@ def test_each_door_that_leads_out_is_marked(kit_name):
     # Object ids go on from the objects layer's, and stay unique.
     assert [obj["id"] for obj in doors["objects"]] == list(range(7, 11))
     assert out["nextobjectid"] == 11
-    assert out["nextlayerid"] == 6
+    assert out["nextlayerid"] == 7
 
 
 @pytest.mark.parametrize("kit_name", list(TILESET.kits))
@@ -297,3 +297,21 @@ def test_a_pen_exports_a_blocking_fence_a_gate_and_animals_that_do_not_block():
     assert cow and cow not in blocking
     (gate,) = group(out, "doors")["objects"]
     assert (gate["type"], gate["x"], gate["y"]) == ("pen_door", 3 * SIZE, (4 + shift) * SIZE)
+
+
+def test_decor_exports_on_the_scenery_layer_and_only_blocking_decor_blocks():
+    from app.models import Decor
+
+    tiles = [[Tile.FLOOR] * 3 for _ in range(2)]
+    decor = [Decor(kind="sprout", x=0, y=0), Decor(kind="boulder", x=2, y=1)]
+    out = to_tiled(GameMap(width=3, height=2, tiles=tiles, decor=decor), "farm")
+    assert [g["name"] for g in out["layers"]] == [
+        "floor", "decor", "scenery", "walls", "objects", "doors"
+    ]  # fmt: skip
+    (tileset,) = out["tilesets"]
+    blocking = {tileset["firstgid"] + tile["id"] for tile in tileset["tiles"]}
+    scenery = layer(out, "scenery")
+    shift = out["height"] - 2
+    sprout, boulder = scenery[shift][0], scenery[1 + shift][2]
+    assert sprout and sprout not in blocking
+    assert boulder and boulder in blocking

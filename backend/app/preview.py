@@ -17,7 +17,7 @@ from app.drawing import Drawing, draw
 from app.generator import generate
 from app.kits import ASSETS
 from app.models import Boundary, Zone
-from app.spec import Kit, MapSpec, Shape, ZoneRequirement
+from app.spec import DecorDensity, Kit, MapSpec, Shape, ZoneRequirement
 from app.tileset import load_tileset
 from app.validator import validate
 
@@ -75,7 +75,7 @@ def render(drawing: Drawing, scale: int = 2) -> Image.Image:
         return sheet.crop((x, y, x + size, y + size))
 
     image = Image.new("RGBA", (drawing.width * size, drawing.height * size), BACKGROUND)
-    for layer in (drawing.floor, drawing.decor, drawing.walls):
+    for layer in (drawing.floor, drawing.decor, drawing.scenery, drawing.walls):
         for y, row in enumerate(layer):
             for x, sheet_id in enumerate(row):
                 if sheet_id is not None:
@@ -106,6 +106,7 @@ def main(argv: list[str] | None = None) -> list[Path]:
     parser.add_argument("--kit", choices=get_args(Kit), default="town")
     parser.add_argument("--shape", choices=get_args(Shape), default="organic")
     parser.add_argument("--boundary", choices=get_args(Boundary), default="wall")
+    parser.add_argument("--decor", choices=get_args(DecorDensity), default="none")
     parser.add_argument("--seeds", type=parse_seeds, default=parse_seeds("1-12"))
     parser.add_argument("--width", type=int, default=30)
     parser.add_argument("--height", type=int, default=20)
@@ -123,12 +124,15 @@ def main(argv: list[str] | None = None) -> list[Path]:
         height=args.height,
         shape=args.shape,
         boundary=args.boundary,
+        decor=args.decor,
         doors=args.doors,
         objects=OBJECTS,
         zones=args.zones,
     )
     args.out.mkdir(parents=True, exist_ok=True)
     stem = f"{args.kit}-{args.shape}-{args.boundary}"
+    if args.decor != "none":
+        stem += f"-{args.decor}"
     images = {}
     paths = []
     for seed in args.seeds:
