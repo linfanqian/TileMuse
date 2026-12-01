@@ -274,3 +274,26 @@ def test_crops_export_on_the_decor_layer_without_blocking():
     shift = out["height"] - 2
     assert decor[shift][1] and decor[shift][1] not in blocking
     assert layer(out, "floor")[shift][1] not in blocking
+
+
+def test_a_pen_exports_a_blocking_fence_a_gate_and_animals_that_do_not_block():
+    from app.models import Animal, Building
+
+    tiles = [[Tile.FLOOR] * 7 for _ in range(6)]
+    pen = Building(
+        kind="pen", x=1, y=1, width=5, height=4, door=2, animals=[Animal(kind="cow", dx=2, dy=1)]
+    )
+    out = to_tiled(GameMap(width=7, height=6, tiles=tiles, buildings=[pen]), "farm")
+    shift = out["height"] - 6
+    (tileset,) = out["tilesets"]
+    blocking = {tileset["firstgid"] + tile["id"] for tile in tileset["tiles"]}
+    walls = layer(out, "walls")
+    for y in range(1, 5):
+        for x in range(1, 6):
+            gid = walls[y + shift][x]
+            fence = (x in (1, 5) or y in (1, 4)) and (x, y) != (3, 4)
+            assert bool(gid) == fence and (gid in blocking) == fence, (x, y)
+    cow = layer(out, "decor")[2 + shift][3]
+    assert cow and cow not in blocking
+    (gate,) = group(out, "doors")["objects"]
+    assert (gate["type"], gate["x"], gate["y"]) == ("pen_door", 3 * SIZE, (4 + shift) * SIZE)

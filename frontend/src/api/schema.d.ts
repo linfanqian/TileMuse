@@ -141,16 +141,34 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * Animal
+         * @description An animal in a pen, `dx` and `dy` cells from the pen's top-left, so it moves with the pen.
+         *     Animals don't block movement.
+         */
+        Animal: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sheep" | "cow" | "chicken";
+            /** Dx */
+            dx: number;
+            /** Dy */
+            dy: number;
+        };
+        /**
          * Building
-         * @description A house: a rectangle from its top-left cell that blocks movement, except for its door, on
-         *     its bottom row `door` cells from the left.
+         * @description A rectangle from its top-left cell, with a door on its bottom row `door` cells from the
+         *     left. A house blocks movement all over but at its door. A pen is a fence around a yard: only
+         *     its edge blocks, the door is its gate, and its animals are in the yard.
          */
         Building: {
             /**
              * Kind
              * @default house
+             * @enum {string}
              */
-            kind: string;
+            kind: "house" | "pen";
             /** X */
             x: number;
             /** Y */
@@ -161,6 +179,11 @@ export interface components {
             height: number;
             /** Door */
             door: number;
+            /**
+             * Animals
+             * @default []
+             */
+            animals: components["schemas"]["Animal"][];
         };
         /** ChatMessage */
         ChatMessage: {

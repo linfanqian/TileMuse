@@ -14,13 +14,13 @@ WALKABLE = {Tile.FLOOR, Tile.DOOR}
 
 
 def building_walls(buildings: Collection[Building]) -> set[Cell]:
-    """The cells buildings block: all of each one but its door."""
+    """The cells buildings block: all of each one but its door, and a pen's yard."""
     return {
         (b.x + dx, b.y + dy)
         for b in buildings
         for dy in range(b.height)
         for dx in range(b.width)
-        if (b.x + dx, b.y + dy) != b.door_cell()
+        if (b.x + dx, b.y + dy) != b.door_cell() and not b.in_yard(b.x + dx, b.y + dy)
     }
 
 

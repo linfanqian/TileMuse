@@ -3,6 +3,7 @@ import type { GameMap } from '../../api/client'
 import {
   buildingAt,
   eraseObject,
+  inYard,
   moveBuilding,
   moveObject,
   objectAt,
@@ -74,7 +75,9 @@ const yard: GameMap = {
   zones: [],
   tiles: Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]),
   objects: [{ kind: 'key', x: 4, y: 0 }],
-  buildings: [{ kind: 'house', x: 1, y: 1, width: 2, height: 2, door: 1 }],
+  buildings: [
+    { kind: 'house', x: 1, y: 1, width: 2, height: 2, door: 1, animals: [] },
+  ],
   crops: [],
 }
 
@@ -99,4 +102,21 @@ test('moves a building whole, with the grabbed cell landing on the target', () =
   expect(moveBuilding(walled, { x: 1, y: 1 }, 0, 2)).toBe(walled) // Onto a wall.
   expect(moveBuilding(yard, { x: 1, y: 1 }, 1, 1)).toBe(yard)
   expect(moveBuilding(yard, { x: 0, y: 0 }, 1, 1)).toBe(yard)
+})
+
+test('a pen yard is the cells inside its fence, and a house has none', () => {
+  const pen = {
+    kind: 'pen' as const,
+    x: 1,
+    y: 1,
+    width: 4,
+    height: 3,
+    door: 1,
+    animals: [],
+  }
+  expect(inYard(pen, 2, 2)).toBe(true)
+  expect(inYard(pen, 3, 2)).toBe(true)
+  expect(inYard(pen, 1, 2)).toBe(false)
+  expect(inYard(pen, 2, 3)).toBe(false)
+  expect(inYard({ ...pen, kind: 'house' }, 2, 2)).toBe(false)
 })

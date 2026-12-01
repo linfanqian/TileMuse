@@ -268,3 +268,18 @@ def test_tilled_rows_and_crops_are_walked_on():
             catalog=catalog(*tiles(), weeds),
             kits={"dungeon": kit(crops={"corn": ["weeds"] * 3})},
         )
+
+
+def test_kit_rejects_a_missing_gate_post():
+    with pytest.raises(ValidationError, match="missing gate post: right"):
+        ThemeKit.model_validate(kit(gate_posts={"left": "wall"}))
+
+
+def test_gate_posts_block_and_animals_are_walked_on():
+    character = next(i for i, kind in enumerate(get_args(Kind)) if kind == "character")
+    pen = kit(gate_posts={"left": "wall", "right": "wall"}, animals={"cow": "character"})
+    tileset = Tileset(catalog=catalog(*tiles()), kits={"dungeon": pen})
+    assert character not in tileset.blocking_tiles("dungeon")
+    bull = entry("bull", kind="character", id=character, blocking=True)
+    with pytest.raises(ValidationError, match="bull is a floor or door, so blocking must be"):
+        Tileset(catalog=catalog(*tiles(), bull), kits={"dungeon": kit(animals={"cow": "bull"})})

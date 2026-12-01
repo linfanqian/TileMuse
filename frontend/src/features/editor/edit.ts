@@ -37,6 +37,14 @@ export function buildingAt(map: GameMap, x: number, y: number): number {
 export const isDoor = (b: Building, x: number, y: number) =>
   x === b.x + b.door && y === b.y + b.height - 1
 
+// Inside a pen's fence, where its animals stand and the player can walk.
+export const inYard = (b: Building, x: number, y: number) =>
+  b.kind === 'pen' &&
+  x > b.x &&
+  x < b.x + b.width - 1 &&
+  y > b.y &&
+  y < b.y + b.height - 1
+
 export function paintTile(
   map: GameMap,
   x: number,

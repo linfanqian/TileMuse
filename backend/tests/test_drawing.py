@@ -339,3 +339,51 @@ def test_a_door_painted_over_a_crop_leaves_it_showing():
     game_map = _farm_map(["...", ".=.", "..."], [Crop(plant="corn", stage=2, x=1, y=1)])
     game_map.tiles[1][1] = Tile.DOOR
     assert draw(game_map, "farm").decor[1][1] is not None
+
+
+def _pen_map() -> GameMap:
+    from app.models import Animal, Building
+
+    tiles = [[Tile.FLOOR] * 8 for _ in range(6)]
+    animals = [Animal(kind="sheep", dx=1, dy=1), Animal(kind="cow", dx=4, dy=2)]
+    pen = Building(kind="pen", x=1, y=1, width=6, height=4, door=3, animals=animals)
+    return GameMap(width=8, height=6, tiles=tiles, buildings=[pen])
+
+
+def test_a_pen_draws_a_fence_with_posts_by_its_gate_and_animals_in_its_yard():
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    drawing = draw(_pen_map(), "farm")
+    rows = [row[1:7] for row in drawing.walls[drawing.shift + 1 :][:4]]
+
+    def named(*names):
+        return [ids[n] if n else None for n in names]
+
+    assert rows[0] == named("fence_corner_tl", *["fence_top"] * 4, "fence_corner_tr")
+    assert rows[1] == rows[2] == named("fence_left", None, None, None, None, "fence_right")
+    assert rows[3] == named(
+        "fence_corner_bl",
+        "fence_horizontal",
+        "fence_end_right",
+        None,
+        "fence_end_left",
+        "fence_corner_br",
+    )
+    animals = {
+        (x, y - drawing.shift): t
+        for y, row in enumerate(drawing.decor)
+        for x, t in enumerate(row)
+        if t is not None
+    }
+    assert animals == {(2, 2): ids["sheep"], (5, 3): ids["cow"]}
+
+
+def test_kits_without_gate_posts_or_animals_draw_a_plain_fence_and_skip_animals():
+    kit = load_tileset().kits["dungeon"]
+    assert not kit.gate_posts and not kit.animals
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    drawing = draw(_pen_map(), "dungeon")
+    bottom = ids[kit.walls["bottom"]]
+    assert drawing.walls[drawing.shift + 4][2:6] == [bottom, bottom, None, bottom]
+    # The dungeon's top wall is two cells tall, too tall for a fence's top row.
+    assert drawing.walls[drawing.shift + 1][2:6] == [bottom] * 4
+    assert all(t is None for row in drawing.decor for t in row)

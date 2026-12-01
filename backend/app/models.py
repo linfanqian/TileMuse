@@ -46,22 +46,47 @@ class Zone(BaseModel):
     height: int = Field(ge=1)
 
 
-class Building(BaseModel):
-    """A house: a rectangle from its top-left cell that blocks movement, except for its door, on
-    its bottom row `door` cells from the left."""
+AnimalKind = Literal["sheep", "cow", "chicken"]
 
-    kind: str = "house"
+
+class Animal(BaseModel):
+    """An animal in a pen, `dx` and `dy` cells from the pen's top-left, so it moves with the pen.
+    Animals don't block movement."""
+
+    kind: AnimalKind
+    dx: int
+    dy: int
+
+
+class Building(BaseModel):
+    """A rectangle from its top-left cell, with a door on its bottom row `door` cells from the
+    left. A house blocks movement all over but at its door. A pen is a fence around a yard: only
+    its edge blocks, the door is its gate, and its animals are in the yard."""
+
+    kind: Literal["house", "pen"] = "house"
     x: int
     y: int
     width: int = Field(ge=1)
     height: int = Field(ge=1)
     door: int = Field(ge=0)
+    animals: list[Animal] = Field(default=[], max_length=MAX_OBJECTS)
 
     @model_validator(mode="after")
     def check_door(self) -> Self:
         if self.door >= self.width:
             raise ValueError(f"door {self.door} is past the {self.width}-cell-wide {self.kind}")
+        if self.kind == "pen" and not (self.height >= 3 and 0 < self.door < self.width - 1):
+            raise ValueError("a pen needs a yard, and its gate off the fence's corners")
+        for a in self.animals:
+            if self.kind != "pen" or not self.in_yard(self.x + a.dx, self.y + a.dy):
+                raise ValueError(f"{a.kind} at ({a.dx}, {a.dy}) is not in the {self.kind}'s yard")
         return self
+
+    def in_yard(self, x: int, y: int) -> bool:
+        """Inside a pen's fence."""
+        if self.kind != "pen":
+            return False
+        return self.x < x < self.x + self.width - 1 and self.y < y < self.y + self.height - 1
 
     def door_cell(self) -> tuple[int, int]:
         return self.x + self.door, self.y + self.height - 1

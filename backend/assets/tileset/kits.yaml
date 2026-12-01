@@ -103,6 +103,13 @@ town:
     tomato: [tomato_crop_stage1, tomato_crop_stage2, tomato_crop_stage3]
     cabbage: [cabbage_crop_stage1, cabbage_crop_stage2, cabbage_crop_stage3]
     wheat: [wheat_crop_stage1, wheat_crop_stage2, wheat_crop_stage3]
+  gate_posts:  # a run of fence ends in a post: fence_end_right closes the run left of the gate
+    left: fence_end_right
+    right: fence_end_left
+  animals:
+    sheep: sheep
+    cow: cow
+    chicken: chicken
   objects:
     player_spawn: adventurer_a
     chest: chest_closed
@@ -182,6 +189,13 @@ farm:
     tomato: [tomato_crop_stage1, tomato_crop_stage2, tomato_crop_stage3]
     cabbage: [cabbage_crop_stage1, cabbage_crop_stage2, cabbage_crop_stage3]
     wheat: [wheat_crop_stage1, wheat_crop_stage2, wheat_crop_stage3]
+  gate_posts:  # a run of fence ends in a post: fence_end_right closes the run left of the gate
+    left: fence_end_right
+    right: fence_end_left
+  animals:
+    sheep: sheep
+    cow: cow
+    chicken: chicken
   objects:
     player_spawn: farmer
     chest: wheat_crate

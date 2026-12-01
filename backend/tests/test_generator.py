@@ -6,7 +6,15 @@ import pytest
 from app.generator import _grow, generate
 from app.models import GameMap, Ground, Tile
 from app.validator import validate
-from app.walkable import BLOCKING_KINDS, Cell, exits, neighbors, outside_sides, reachable
+from app.walkable import (
+    BLOCKING_KINDS,
+    Cell,
+    building_walls,
+    exits,
+    neighbors,
+    outside_sides,
+    reachable,
+)
 
 SEEDS = range(40)
 
@@ -753,3 +761,74 @@ def test_a_plot_one_cell_thick_gets_one_row_along_it():
             (2 + dx, 3 + dy) for dy in range(height) for dx in range(width)
         )
         assert len({c.plant for c in crops}) <= 1
+
+
+def _pen_spec(make_spec, shape):
+    return make_spec(
+        kit="farm",
+        width=30,
+        height=20,
+        shape=shape,
+        doors=2,
+        zones=[{"kind": "pen", "count": 2}, {"kind": "house", "count": 1}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}],
+    )
+
+
+def _fence(pen):
+    return {cell for cell in _rect_cells(pen) if not pen.in_yard(*cell)} - {pen.door_cell()}
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(6))
+def test_each_pen_zone_holds_a_fenced_pen_whose_gate_a_path_reaches(make_spec, shape, seed):
+    spec = _pen_spec(make_spec, shape)
+    game_map = generate(spec, Random(seed))
+    pen_zones = [z for z in game_map.zones if z.kind == "pen"]
+    pens = [b for b in game_map.buildings if b.kind == "pen"]
+    assert len(pens) == len(pen_zones) == 2
+    dirt = _dirt(game_map)
+    start = next((o.x, o.y) for o in game_map.objects if o.kind == "player_spawn")
+    covers = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
+    walkable = reachable(game_map.tiles, building_walls(game_map.buildings) | covers, start)
+    for zone, pen in zip(pen_zones, pens, strict=True):
+        assert _rect_cells(pen) <= _rect_cells(zone)
+        assert 0 < pen.door < pen.width - 1
+        x, y = pen.door_cell()
+        assert (x, y + 1) in dirt
+        assert 1 <= len(pen.animals) <= 4 and len({a.kind for a in pen.animals}) == 1
+        yard = {(pen.x + a.dx, pen.y + a.dy) for a in pen.animals}
+        assert yard <= walkable  # Through the gate, past the animals, which don't block.
+        assert _fence(pen).isdisjoint(dirt)
+        assert _fence(pen).isdisjoint((o.x, o.y) for o in game_map.objects)
+    assert [v for v in validate(game_map, spec) if v.blocking] == []
+
+
+def test_fixed_seed_pens(make_spec):
+    spec = _pen_spec(make_spec, "organic")
+    first = generate(spec, Random(2))
+    assert first == generate(spec, Random(2))
+    pens = [
+        (b.x, b.y, b.width, b.height, b.door, [(a.kind, a.dx, a.dy) for a in b.animals])
+        for b in first.buildings
+        if b.kind == "pen"
+    ]
+    assert pens == GOLDEN_PENS
+
+
+GOLDEN_PENS = [
+    (14, 5, 5, 3, 2, [("chicken", 1, 1), ("chicken", 2, 1), ("chicken", 3, 1)]),
+    (6, 13, 5, 3, 2, [("sheep", 1, 1), ("sheep", 2, 1), ("sheep", 3, 1)]),
+]
+
+
+def test_a_pen_zone_too_small_for_a_yard_gets_none():
+    from app.generator import _pen
+    from app.models import Zone
+
+    for width, height in [(2, 5), (5, 3)]:
+        assert _pen(Zone(kind="pen", x=2, y=3, width=width, height=height), Random(0)) is None
+    pen = _pen(Zone(kind="pen", x=2, y=3, width=3, height=4), Random(0))
+    assert pen is not None
+    assert (pen.kind, pen.width, pen.height, pen.door) == ("pen", 3, 3, 1)
+    assert [(a.dx, a.dy) for a in pen.animals] == [(1, 1)]

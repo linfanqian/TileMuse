@@ -17,6 +17,8 @@ from typing import get_args
 
 from app.models import (
     CROP_STAGES,
+    Animal,
+    AnimalKind,
     Building,
     Crop,
     CropPlant,
@@ -56,6 +58,7 @@ DIAGONAL = 1.5  # A diagonal step costs this much more than a straight one.
 HOUSE_WIDTHS = (3, 5)  # Seeded between these, and no wider than its zone.
 HOUSE_HEIGHT = 3  # Two rows of roof over a row of wall.
 CROP_CHANCE = 0.85  # How often a tilled cell has a crop on it.
+PEN_ANIMALS = 4  # The most animals in a pen, and no more than one a yard cell.
 OUTLINE_TRIES = 5  # Organic outlines to try per layout before falling back to a rectangle.
 
 
@@ -112,7 +115,14 @@ def _furnish(
     zone_cells = {cell for zone in zones for cell in _cells(zone)}
     free = [cell for cell in free if cell not in zone_cells]  # Zones fill in their own content.
     rng.shuffle(free)
-    homes = [_house(zone, rng) if zone.kind == ZoneKind.HOUSE else None for zone in zones]
+    homes = [
+        _house(zone, rng)
+        if zone.kind == ZoneKind.HOUSE
+        else _pen(zone, rng)
+        if zone.kind == ZoneKind.PEN
+        else None
+        for zone in zones
+    ]
     houses = [house for house in homes if house]
     walls = building_walls(houses)
     interior -= walls
@@ -322,6 +332,23 @@ def _till(zone: Zone, rng: Random) -> tuple[list[Cell], list[Crop]]:
             if rng.random() < CROP_CHANCE:
                 crops.append(Crop(plant=plant, stage=rng.randint(1, CROP_STAGES), x=x, y=y))
     return tilled, crops
+
+
+def _pen(zone: Zone, rng: Random) -> Building | None:
+    """A fence around the zone but its last row, which is left in front of the gate. The gate is
+    on the fence's bottom row, at a seeded place with a post on each side, and a seeded kind of
+    animal stands about the yard. None if the zone is too small for a yard and its front row."""
+    if zone.width < 3 or zone.height < 4:
+        return None
+    width, height = zone.width, zone.height - 1
+    door = rng.randint(2, width - 3) if width >= 5 else 1
+    yard = [(dx, dy) for dy in range(1, height - 1) for dx in range(1, width - 1)]
+    kind = rng.choice(get_args(AnimalKind))
+    herd = rng.sample(yard, rng.randint(1, min(PEN_ANIMALS, len(yard))))
+    animals = [Animal(kind=kind, dx=dx, dy=dy) for dx, dy in sorted(herd)]
+    return Building(
+        kind="pen", x=zone.x, y=zone.y, width=width, height=height, door=door, animals=animals
+    )
 
 
 def _front(house: Building) -> Cell:

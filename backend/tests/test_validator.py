@@ -31,7 +31,11 @@ def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=(), zones=()
         tiles=tiles,
         objects=[MapObject(kind=kind, x=x, y=y) for kind, x, y in objects],
         zones=[Zone(kind=kind, x=x, y=y, width=w, height=h) for kind, x, y, w, h in zones],
-        buildings=[Building(x=x, y=y, width=w, height=h, door=d) for x, y, w, h, d in buildings],
+        buildings=[
+            Building(kind=kind, x=x, y=y, width=w, height=h, door=d)
+            for x, y, w, h, d, *rest in buildings
+            for kind in [rest[0] if rest else "house"]
+        ],
     )
 
 
@@ -301,6 +305,30 @@ def test_a_house_is_a_wall_the_player_walks_around(make_spec):
     # As tall as the room, the house cuts the spawn off from the key.
     tall = room(objects=objects, buildings=[(3, 1, 3, 4, 1)], doors=[(1, 0)])
     assert "object_unreachable" in codes(tall, spec)
+
+
+# A pen from (3, 1) to (6, 3), with a yard at (4, 2) to (5, 2) and its gate at (5, 3).
+PEN = (3, 1, 4, 3, 2, "pen")
+
+
+def test_a_pen_with_an_open_gate_passes_and_its_yard_is_reachable(make_spec):
+    spec = make_spec(objects=[SPAWN_SPEC, {"kind": "key", "count": 1}])
+    game_map = room(objects=[SPAWN, ("key", 4, 2)], buildings=[PEN], doors=[(1, 0)], height=6)
+    assert validate(game_map, spec) == []
+
+
+def test_a_pen_gate_shut_in_by_a_cover_is_unreachable(make_spec):
+    game_map = room(objects=[SPAWN, ("cover", 5, 4)], buildings=[PEN], doors=[(1, 0)])
+    violations = validate(game_map, make_spec())
+    assert [(v.code, v.x, v.y, v.details) for v in violations] == [
+        ("house_door_unreachable", 5, 3, {"kind": "pen"})
+    ]
+
+
+def test_an_object_on_a_pen_fence_is_inside_a_wall(make_spec):
+    spec = make_spec(objects=[SPAWN_SPEC, {"kind": "key", "count": 1}])
+    game_map = room(objects=[SPAWN, ("key", 3, 2)], buildings=[PEN], doors=[(1, 0)])
+    assert codes(game_map, spec) == ["object_on_wall"]
 
 
 # A one-cell zone at (5, 3) with void on every side.

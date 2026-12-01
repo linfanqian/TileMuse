@@ -50,3 +50,31 @@ def test_a_crop_must_be_on_the_map_at_a_real_stage():
         GameMap(width=4, height=3, tiles=tiles, crops=[Crop(plant="corn", stage=1, x=4, y=2)])
     with pytest.raises(ValidationError):
         Crop(plant="corn", stage=4, x=0, y=0)
+
+
+def test_animals_must_stand_in_a_pen_yard():
+    from app.models import Animal, Building
+
+    Building(
+        kind="pen", x=0, y=0, width=4, height=3, door=1, animals=[Animal(kind="cow", dx=2, dy=1)]
+    )
+    for kind, dx, dy in [("pen", 0, 1), ("pen", 3, 1), ("pen", 1, 2), ("house", 1, 1)]:
+        with pytest.raises(ValidationError, match="cow at"):
+            Building(
+                kind=kind,
+                x=0,
+                y=0,
+                width=4,
+                height=3,
+                door=1,
+                animals=[Animal(kind="cow", dx=dx, dy=dy)],
+            )
+
+
+def test_a_pen_has_a_yard_and_its_gate_off_the_corners():
+    from app.models import Building
+
+    for width, height, door in [(4, 3, 0), (4, 3, 3), (4, 2, 1)]:
+        with pytest.raises(ValidationError, match="gate off the fence's corners"):
+            Building(kind="pen", x=0, y=0, width=width, height=height, door=door)
+    Building(kind="house", x=0, y=0, width=4, height=2, door=0)

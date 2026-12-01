@@ -164,7 +164,9 @@ const village: GameMap = {
   height: 5,
   tiles: Array.from({ length: 5 }, () => [0, 0, 0, 0, 0, 0]),
   objects: [{ kind: 'player_spawn', x: 0, y: 0 }],
-  buildings: [{ kind: 'house', x: 1, y: 1, width: 3, height: 2, door: 1 }],
+  buildings: [
+    { kind: 'house', x: 1, y: 1, width: 3, height: 2, door: 1, animals: [] },
+  ],
 }
 
 test('selects, moves, and erases a house as one thing', () => {
@@ -194,6 +196,21 @@ test('selects, moves, and erases a house as one thing', () => {
   tool('erase')
   fireEvent.click(cell(4, 3))
   expect(onChange.mock.lastCall?.[0].buildings).toEqual([])
+})
+
+test('an object moves into a pen yard', () => {
+  const farm = {
+    ...village,
+    buildings: [
+      { kind: 'pen', x: 1, y: 1, width: 4, height: 3, door: 1, animals: [] },
+    ],
+  } satisfies GameMap
+  const { onChange, cell } = setup(farm)
+  fireEvent.click(cell(0, 0))
+  fireEvent.click(cell(2, 2))
+  expect(onChange.mock.lastCall?.[0].objects).toEqual([
+    { kind: 'player_spawn', x: 2, y: 2 },
+  ])
 })
 
 test('hovering a cell shows its position and contents', () => {

@@ -128,8 +128,11 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
             if tiles[y][x] == Tile.DOOR:
                 _door(walls, kit, entries, tiles, x, y, w, h, shift)
 
-    for house in game_map.buildings:
-        _house(walls, kit, entries, house, shift)
+    for building in game_map.buildings:
+        if building.kind == "pen":
+            _pen(walls, decor, kit, entries, building, shift)
+        else:
+            _house(walls, kit, entries, building, shift)
 
     objects = [
         DrawnObject(
@@ -175,6 +178,47 @@ def _house(
                 walls[y][x] = entries[kit.house[name]].id
             elif name != "door":
                 walls[y][x] = entries[kit.walls["bottom"]].id
+
+
+def _pen(
+    walls: Layer,
+    decor: Layer,
+    kit: ThemeKit,
+    entries: dict[str, TileEntry],
+    pen: Building,
+    shift: int,
+) -> None:
+    """Draws a pen: the kit's walls around its edge, open at the gate with a post on each side,
+    and its animals in the yard."""
+    w, h = pen.width, pen.height
+
+    def piece(col: int, row: int) -> str | None:
+        left, right, top, bottom = col == 0, col == w - 1, row == 0, row == h - 1
+        if top or bottom:
+            side = "t" if top else "b"
+            if left or right:
+                return kit.walls[f"corner_{side}{'l' if left else 'r'}"]
+            if bottom and col == pen.door:
+                return None
+            if bottom and kit.gate_posts and abs(col - pen.door) == 1:
+                return kit.gate_posts["left" if col < pen.door else "right"]
+            return kit.walls["top" if top else "bottom"]
+        if left or right:
+            return kit.walls["left" if left else "right"]
+        return None
+
+    for row in range(h):
+        for col in range(w):
+            if name := piece(col, row):
+                # A fence is one cell tall, so a tall top wall piece gives way to the bottom one.
+                if tuple(entries[name].footprint) != (1, 1):
+                    name = kit.walls["bottom"]
+                walls[pen.y + row + shift][pen.x + col] = entries[name].id
+    for animal in pen.animals:
+        if animal.kind in kit.animals:
+            decor[pen.y + animal.dy + shift][pen.x + animal.dx] = entries[
+                kit.animals[animal.kind]
+            ].id
 
 
 def _ground(kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap, x: int, y: int) -> int:

@@ -2209,21 +2209,21 @@ entries:
 - id: 384
   name: sheep
   kind: character
-  themes: [farm]
+  themes: [town, farm]
   blocking: false
   tags: [animal]
   confidence: high
 - id: 385
   name: cow
   kind: character
-  themes: [farm]
+  themes: [town, farm]
   blocking: false
   tags: [animal]
   confidence: high
 - id: 386
   name: chicken
   kind: character
-  themes: [farm]
+  themes: [town, farm]
   blocking: false
   tags: [animal]
   confidence: high

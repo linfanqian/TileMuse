@@ -20,6 +20,7 @@ import {
 import {
   cellKey,
   eraseObject,
+  inYard,
   indexBuildings,
   indexObjects,
   isDoor,
@@ -317,8 +318,15 @@ export default function MapEditor({
   // moves as a whole, with the clicked cell landing on the target.
   function select(x: number, y: number) {
     const house = buildingOn(x, y)
+    // An object can move into a pen's yard, where the player walks.
+    const intoYard =
+      selected !== null &&
+      selectedHouse === -1 &&
+      house !== -1 &&
+      inYard(map.buildings[house], x, y)
     const here =
-      objectOn(x, y) !== -1 || (house !== -1 && house !== selectedHouse)
+      objectOn(x, y) !== -1 ||
+      (house !== -1 && house !== selectedHouse && !intoYard)
     const same = selected?.x === x && selected.y === y
     if (selected && !here && !same) {
       edit(
@@ -444,11 +452,11 @@ export default function MapEditor({
                       placeItems: 'center',
                       background: !color
                         ? undefined
-                        : house && !isDoor(house, x, y)
-                          ? HOUSE_COLOR
-                          : house
+                        : !house || inYard(house, x, y)
+                          ? TILE_COLORS[tile]
+                          : isDoor(house, x, y)
                             ? TILE_COLORS[TILE_TOOLS.door]
-                            : TILE_COLORS[tile],
+                            : HOUSE_COLOR,
                       outline: isSelected ? '2px solid #2f7de1' : undefined,
                       outlineOffset: -2,
                       // Inside the cell, so it shows next to a selection outline. A small
