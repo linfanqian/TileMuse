@@ -14,17 +14,26 @@ import heapq
 from collections import deque
 from random import Random
 
-from app.models import GameMap, Ground, MapObject, Tile, Zone
+from app.models import Building, GameMap, Ground, MapObject, Tile, Zone
 from app.outline import organic
 from app.spec import (
     MapSpec,
     MaxDensityRule,
     MinDistanceRule,
     ObjectKind,
+    ZoneKind,
     density,
     doors_on_wall,
 )
-from app.walkable import BLOCKING_KINDS, Cell, interior, neighbors, outside_sides, reachable
+from app.walkable import (
+    BLOCKING_KINDS,
+    Cell,
+    building_walls,
+    interior,
+    neighbors,
+    outside_sides,
+    reachable,
+)
 
 ATTEMPTS = 20  # Layouts to try before keeping the one with the fewest misses.
 CANDIDATES = 100  # Cells to compare for each object, once one fits. Bounds the time.
@@ -33,6 +42,8 @@ CANDIDATES = 100  # Cells to compare for each object, once one fits. Bounds the 
 RULE_RETRY_LIMIT = 200_000
 PATH_PATCH = 5  # Cells between the seeded path costs, which blend in between.
 DIAGONAL = 1.5  # A diagonal step costs this much more than a straight one.
+HOUSE_WIDTHS = (3, 5)  # Seeded between these, and no wider than its zone.
+HOUSE_HEIGHT = 3  # Two rows of roof over a row of wall.
 OUTLINE_TRIES = 5  # Organic outlines to try per layout before falling back to a rectangle.
 
 
@@ -89,10 +100,16 @@ def _furnish(
     zone_cells = {cell for zone in zones for cell in _cells(zone)}
     free = [cell for cell in free if cell not in zone_cells]  # Zones fill in their own content.
     rng.shuffle(free)
-    paths, missing_paths = _lay_paths(tiles, entrances, zones, rng) if zones else ([], 0)
+    homes = [_house(zone, rng) if zone.kind == ZoneKind.HOUSE else None for zone in zones]
+    houses = [house for house in homes if house]
+    walls = building_walls(houses)
+    interior -= walls
+    paths, missing_paths = _lay_paths(tiles, entrances, zones, homes, rng) if zones else ([], 0)
     dirt = set(paths)
     blockers = sum(o.count for o in spec.objects if o.kind in BLOCKING_KINDS)
-    if len(free) - len(dirt) < blockers:  # No room left off the paths for blocking objects.
+    if (
+        len(free) - len(dirt.intersection(free)) < blockers
+    ):  # No room left off the paths for blocking objects.
         paths, dirt, missing_paths = [], set(), len(entrances) + len(zones)
 
     counts = {o.kind: o.count for o in spec.objects}
@@ -109,8 +126,8 @@ def _furnish(
         path = _path(cell, network, interior, set(), rng) or _shortest_path(cell, network, interior)
         for step in (cell, *path):
             network[step] = None
-    for zone in zones:  # A path to each zone, so blocking objects can't cut it off.
-        cell = (zone.x + zone.width // 2, zone.y + zone.height // 2)
+    for zone, home in zip(zones, homes, strict=True):  # So blocking objects can't cut one off.
+        cell = _front(home) if home else (zone.x + zone.width // 2, zone.y + zone.height // 2)
         path = _path(cell, network, interior, set(), rng) or _shortest_path(cell, network, interior)
         for step in (cell, *path):
             network[step] = None
@@ -171,7 +188,7 @@ def _furnish(
     for kind in ObjectKind:
         if kind in BLOCKING_KINDS and kind != ObjectKind.CHEST:
             place(kind)
-    walkable.update(reachable(tiles, blocked, entrance))
+    walkable.update(reachable(tiles, blocked | walls, entrance))
     for kind in ObjectKind:
         if kind not in BLOCKING_KINDS and kind != ObjectKind.PLAYER_SPAWN:
             place(kind)
@@ -190,11 +207,12 @@ def _furnish(
         ground=ground,
         boundary=spec.boundary,
         zones=zones,
+        buildings=houses,
     )
     return game_map, (unreachable, missing_zones, missing_paths, too_close)
 
 
-def _cells(zone: Zone) -> list[Cell]:
+def _cells(zone: Zone | Building) -> list[Cell]:
     return [
         (x, y)
         for y in range(zone.y, zone.y + zone.height)
@@ -255,16 +273,42 @@ def _door_positions(length: int, count: int, rng: Random) -> list[int]:
     return [2 + 3 * i + shift for i, shift in enumerate(shifts)]
 
 
+def _house(zone: Zone, rng: Random) -> Building | None:
+    """A house at the top of its zone, at a seeded width and place, with the zone's last row
+    left in front of it. Its door is on its bottom row, away from the corners. None if the
+    zone is too small for a whole house and its front row."""
+    if zone.width < HOUSE_WIDTHS[0] or zone.height <= HOUSE_HEIGHT:
+        return None
+    width = rng.randint(HOUSE_WIDTHS[0], min(HOUSE_WIDTHS[1], zone.width))
+    x = zone.x + rng.randint(0, zone.width - width)
+    door = rng.randint(1, width - 2)
+    return Building(x=x, y=zone.y, width=width, height=HOUSE_HEIGHT, door=door)
+
+
+def _front(house: Building) -> Cell:
+    """The cell in front of a house's door."""
+    x, y = house.door_cell()
+    return x, y + 1
+
+
 def _lay_paths(
-    tiles: list[list[Tile]], entrances: list[Cell], zones: list[Zone], rng: Random
+    tiles: list[list[Tile]],
+    entrances: list[Cell],
+    zones: list[Zone],
+    homes: list[Building | None],
+    rng: Random,
 ) -> tuple[list[Cell], int]:
     """Dirt paths, two cells wide, joining every entrance and zone into one network. A path is a
     run of 2x2 squares, each a step from the last, so it is never thinner than two cells. It
     takes the cheapest route, diagonals included, over costs blended between seeded values
     PATH_PATCH cells apart, so it bends around costly ground in gentle curves instead of an L.
-    It runs on floor outside the zones, and reaches a zone at the floor ring around it. Returns
-    the path cells and how many targets it couldn't reach."""
-    zone_cells = {cell for zone in zones for cell in _cells(zone)}
+    It runs on floor outside the zones, and reaches a zone at the floor ring around it, or a
+    house's zone, `homes[i]` for zone i, at its door. Returns the path cells and how many
+    targets it couldn't reach."""
+    houses = [home for home in homes if home]
+    zone_cells = {
+        cell for zone, home in zip(zones, homes, strict=True) if not home for cell in _cells(zone)
+    } | {cell for house in houses for cell in _cells(house)}
     open_cells = {
         (x, y)
         for y, row in enumerate(tiles)
@@ -286,7 +330,10 @@ def _lay_paths(
     costs = {cell: cost(cell) for cell in squares}
 
     targets = [{c for c in squares if entrance in _square(c)} for entrance in entrances]
-    for zone in zones:
+    for zone, home in zip(zones, homes, strict=True):
+        if home:
+            targets.append({c for c in squares if _front(home) in _square(c)})
+            continue
         ring = {n for cell in _cells(zone) for n in neighbors(cell)} - zone_cells
         targets.append({c for c in squares if not ring.isdisjoint(_square(c))})
     missing = sum(not t for t in targets)

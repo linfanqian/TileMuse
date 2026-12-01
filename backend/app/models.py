@@ -45,6 +45,27 @@ class Zone(BaseModel):
     height: int = Field(ge=1)
 
 
+class Building(BaseModel):
+    """A house: a rectangle from its top-left cell that blocks movement, except for its door, on
+    its bottom row `door` cells from the left."""
+
+    kind: str = "house"
+    x: int
+    y: int
+    width: int = Field(ge=1)
+    height: int = Field(ge=1)
+    door: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def check_door(self) -> Self:
+        if self.door >= self.width:
+            raise ValueError(f"door {self.door} is past the {self.width}-cell-wide {self.kind}")
+        return self
+
+    def door_cell(self) -> tuple[int, int]:
+        return self.x + self.door, self.y + self.height - 1
+
+
 # What surrounds the map: the kit's walls, or a forest of trees on the walls and the void.
 Boundary = Literal["wall", "forest"]
 
@@ -61,6 +82,7 @@ class GameMap(BaseModel):
     )
     boundary: Boundary = "wall"
     zones: list[Zone] = Field(default=[], max_length=MAX_OBJECTS)
+    buildings: list[Building] = Field(default=[], max_length=MAX_OBJECTS)
 
     @model_validator(mode="after")
     def check_shape(self) -> Self:
@@ -81,6 +103,14 @@ class GameMap(BaseModel):
                 and zone.y + zone.height <= self.height
             ):
                 raise ValueError(f"zone {zone.kind!r} at ({zone.x}, {zone.y}) is outside the map")
+        for b in self.buildings:
+            if not (
+                0 <= b.x
+                and 0 <= b.y
+                and b.x + b.width <= self.width
+                and b.y + b.height <= self.height
+            ):
+                raise ValueError(f"{b.kind!r} at ({b.x}, {b.y}) is outside the map")
         return self
 
 

@@ -140,6 +140,28 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Building
+         * @description A house: a rectangle from its top-left cell that blocks movement, except for its door, on
+         *     its bottom row `door` cells from the left.
+         */
+        Building: {
+            /**
+             * Kind
+             * @default house
+             */
+            kind: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Door */
+            door: number;
+        };
         /** ChatMessage */
         ChatMessage: {
             /**
@@ -235,6 +257,11 @@ export interface components {
              * @default []
              */
             zones: components["schemas"]["Zone"][];
+            /**
+             * Buildings
+             * @default []
+             */
+            buildings: components["schemas"]["Building"][];
         };
         /** GenerateRequest */
         GenerateRequest: {

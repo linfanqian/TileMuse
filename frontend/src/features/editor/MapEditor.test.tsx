@@ -25,6 +25,7 @@ const start: GameMap = {
   height: 3,
   boundary: 'wall',
   zones: [],
+  buildings: [],
   tiles: [
     [1, 2, 1, 1],
     [1, 0, 0, 1],
@@ -34,10 +35,10 @@ const start: GameMap = {
 }
 
 // Keeps the edited map, as App does, and records each change.
-function setup() {
+function setup(initial: GameMap = start) {
   const onChange = vi.fn()
   function Host() {
-    const [map, setMap] = useState(start)
+    const [map, setMap] = useState(initial)
     return (
       <MapEditor
         map={map}
@@ -51,7 +52,7 @@ function setup() {
   }
   render(<Host />)
   const cell = (x: number, y: number) =>
-    screen.getAllByRole('gridcell')[y * start.width + x]
+    screen.getAllByRole('gridcell')[y * initial.width + x]
   const tool = (name: string) =>
     fireEvent.click(screen.getByRole('button', { name }))
   return { onChange, cell, tool }
@@ -153,6 +154,45 @@ test('places, moves, and erases objects, one per cell', () => {
   expect(onChange.mock.lastCall?.[0].objects).toEqual([
     { kind: 'player_spawn', x: 1, y: 1 },
   ])
+})
+
+// A 6x5 floor with a 3x2 house at (1, 1), its door at (2, 2).
+const village: GameMap = {
+  ...start,
+  width: 6,
+  height: 5,
+  tiles: Array.from({ length: 5 }, () => [0, 0, 0, 0, 0, 0]),
+  objects: [{ kind: 'player_spawn', x: 0, y: 0 }],
+  buildings: [{ kind: 'house', x: 1, y: 1, width: 3, height: 2, door: 1 }],
+}
+
+test('selects, moves, and erases a house as one thing', () => {
+  const { onChange, cell, tool } = setup(village)
+  expect(cell(1, 1).getAttribute('aria-label')).toBe('(1, 1) · floor · house')
+  expect(cell(2, 2).getAttribute('aria-label')).toBe(
+    '(2, 2) · floor · house door',
+  )
+
+  // Clicking any cell of it selects the whole house.
+  fireEvent.click(cell(3, 1))
+  for (const [x, y] of [
+    [1, 1],
+    [2, 1],
+    [3, 2],
+  ])
+    expect(cell(x, y).getAttribute('aria-selected')).toBe('true')
+  expect(cell(4, 1).getAttribute('aria-selected')).toBe('false')
+
+  // The grabbed cell lands where the house is moved to.
+  fireEvent.click(cell(4, 2))
+  expect(onChange.mock.lastCall?.[0].buildings).toEqual([
+    { ...village.buildings[0], x: 2, y: 2 },
+  ])
+  expect(cell(1, 1).getAttribute('aria-label')).toBe('(1, 1) · floor')
+
+  tool('erase')
+  fireEvent.click(cell(4, 3))
+  expect(onChange.mock.lastCall?.[0].buildings).toEqual([])
 })
 
 test('hovering a cell shows its position and contents', () => {

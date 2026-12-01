@@ -17,6 +17,7 @@ TEMPLATES: dict[str, str] = {
         "Too few {kind} areas: the spec asks for {expected}, but the map has {found}."
     ),
     "zone_unreachable": "The {kind} area at ({x}, {y}) can't be reached.",
+    "house_door_unreachable": "The door of the {kind} at ({x}, {y}) can't be reached.",
     "max_density": (
         "Too many objects ({objects}): the spec allows at most {max} objects per tile inside "
         "the map's edge."

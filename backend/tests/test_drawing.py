@@ -246,3 +246,41 @@ def test_forest_town_matches_golden(make_spec):
     assert hashlib.sha256(drawing.model_dump_json().encode()).hexdigest() == (
         "812af1635fbbbfa3bacdd1cf8ee0704608c0f73b8b6510d027922af0eacdb574"
     )
+
+
+def _house_map() -> GameMap:
+    from app.models import Building
+
+    tiles = [[Tile.FLOOR] * 7 for _ in range(5)]
+    house = Building(x=1, y=1, width=5, height=3, door=2)
+    return GameMap(width=7, height=5, tiles=tiles, buildings=[house])
+
+
+def test_a_house_draws_its_roof_over_a_front_with_its_door_and_windows():
+    tileset = load_tileset()
+    names = {e.id: e.name for e in tileset.catalog.entries if e.name.startswith("house_")}
+    drawing = draw(_house_map(), "town")
+    rows = [[names.get(t) for t in row[1:6]] for row in drawing.walls[drawing.shift + 1 :][:3]]
+    top = rows[0]
+    assert top.count("house_roof_vent") == 1 and top[0] == "house_roof_l"
+    assert top[4] == "house_roof_r"
+    assert rows[1] == ["house_eave_l", "house_eave", "house_eave", "house_eave", "house_eave_r"]
+    assert rows[2] == [
+        "house_wall_l",
+        "house_window",
+        "house_door",
+        "house_window",
+        "house_wall_r",
+    ]
+    assert draw(_house_map(), "town") == drawing
+
+
+def test_kits_without_house_pieces_draw_a_house_as_wall_with_an_open_door():
+    tileset = load_tileset()
+    kit = tileset.kits["dungeon"]
+    assert not kit.house
+    ids = {e.name: e.id for e in tileset.catalog.entries}
+    drawing = draw(_house_map(), "dungeon")
+    front = drawing.walls[drawing.shift + 3][1:6]
+    bottom = ids[kit.walls["bottom"]]
+    assert front == [bottom, bottom, None, bottom, bottom]

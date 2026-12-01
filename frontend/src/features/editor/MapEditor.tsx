@@ -20,7 +20,10 @@ import {
 import {
   cellKey,
   eraseObject,
+  indexBuildings,
   indexObjects,
+  isDoor,
+  moveBuilding,
   moveObject,
   paintTile,
   placeObject,
@@ -61,6 +64,8 @@ const TILE_COLORS: Record<Tile, string> = {
   2: '#b5651d',
   3: 'transparent',
 }
+// A house's walls, colored until its tiles are drawn. Its door takes the door color.
+const HOUSE_COLOR = '#a0522d'
 
 // Every object kind needs a marker; `satisfies` fails typecheck if a kind is missing.
 const MARKERS = {
@@ -141,6 +146,7 @@ export default function MapEditor({
     }
   }, [kit, map])
   const artIndex = useMemo(() => art && indexObjects(art.map), [art])
+  const artBuildings = useMemo(() => art && indexBuildings(art.map), [art])
 
   // The zoom, as the size of a cell in pixels. Whole pixels, so cells line up with the tile
   // canvas.
@@ -249,7 +255,7 @@ export default function MapEditor({
   // True when the canvas doesn't show this cell as the map has it: an edit not drawn yet, or
   // a door inside the room, which the kit draws as floor. Such cells are drawn in color.
   function needsColor(x: number, y: number): boolean {
-    if (!art || !artIndex) return true
+    if (!art || !artIndex || !artBuildings) return true
     const tile = map.tiles[y][x]
     // Off the grid, or void.
     const outside = (cx: number, cy: number) =>
@@ -263,7 +269,14 @@ export default function MapEditor({
     if (tile === TILE_TOOLS.door && inside) return true
     const shownKind = art.map.objects[artIndex.get(cellKey(x, y)) ?? -1]?.kind
     const kind = map.objects[objectOn(x, y)]?.kind
-    return art.map.tiles[y]?.[x] !== tile || shownKind !== kind
+    const shownHouse =
+      art.map.buildings?.[artBuildings.get(cellKey(x, y)) ?? -1]
+    const house = map.buildings?.[buildingOn(x, y)]
+    return (
+      art.map.tiles[y]?.[x] !== tile ||
+      shownKind !== kind ||
+      JSON.stringify(shownHouse) !== JSON.stringify(house)
+    )
   }
   // The status line owns the hovered cell, so hovering redraws only that line, not the grid.
   const setHover = useRef<SetHover>(null)
@@ -281,6 +294,9 @@ export default function MapEditor({
   const objectIndex = useMemo(() => indexObjects(map), [map])
   const objectOn = (x: number, y: number) =>
     objectIndex.get(cellKey(x, y)) ?? -1
+  const buildingIndex = useMemo(() => indexBuildings(map), [map])
+  const buildingOn = (x: number, y: number) =>
+    buildingIndex.get(cellKey(x, y)) ?? -1
 
   function chooseTool(next: Tool) {
     setTool(next)
@@ -291,13 +307,27 @@ export default function MapEditor({
     if (next !== map) onChange(next)
   }
 
-  // Select: click an object, then an empty cell to move it there.
+  // The building the selection holds: one clicked on away from any object.
+  const selectedHouse =
+    selected && objectOn(selected.x, selected.y) === -1
+      ? buildingOn(selected.x, selected.y)
+      : -1
+
+  // Select: click an object or a building, then an empty cell to move it there. A building
+  // moves as a whole, with the clicked cell landing on the target.
   function select(x: number, y: number) {
-    const here = objectOn(x, y) !== -1
-    if (selected && !here) {
-      edit(moveObject(map, selected, x, y))
+    const house = buildingOn(x, y)
+    const here =
+      objectOn(x, y) !== -1 || (house !== -1 && house !== selectedHouse)
+    const same = selected?.x === x && selected.y === y
+    if (selected && !here && !same) {
+      edit(
+        selectedHouse === -1
+          ? moveObject(map, selected, x, y)
+          : moveBuilding(map, selected, x, y),
+      )
       setSelected(null)
-    } else if (here && !(selected?.x === x && selected.y === y)) {
+    } else if (here && !same) {
       setSelected({ x, y })
     } else {
       setSelected(null)
@@ -318,7 +348,11 @@ export default function MapEditor({
       (z) => z.x <= x && x < z.x + z.width && z.y <= y && y < z.y + z.height,
     )
     const area = zone ? ` · ${plain(zone.kind)} area` : ''
-    return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${obj}${area}`
+    const b = map.buildings?.[buildingOn(x, y)]
+    const house = b
+      ? ` · ${plain(b.kind)}${isDoor(b, x, y) ? ' door' : ''}`
+      : ''
+    return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${obj}${house}${area}`
   }
 
   const toolButton = (name: Tool, content: ReactNode) => (
@@ -389,7 +423,10 @@ export default function MapEditor({
             {map.tiles.flatMap((row, y) =>
               row.map((tile, x) => {
                 const i = objectOn(x, y)
-                const isSelected = selected?.x === x && selected.y === y
+                const house = map.buildings?.[buildingOn(x, y)]
+                const isSelected =
+                  (selected?.x === x && selected.y === y) ||
+                  (selectedHouse !== -1 && buildingOn(x, y) === selectedHouse)
                 const isShown = highlight?.x === x && highlight.y === y
                 const color = needsColor(x, y)
                 return (
@@ -405,7 +442,13 @@ export default function MapEditor({
                       height: cell,
                       display: 'grid',
                       placeItems: 'center',
-                      background: color ? TILE_COLORS[tile] : undefined,
+                      background: !color
+                        ? undefined
+                        : house && !isDoor(house, x, y)
+                          ? HOUSE_COLOR
+                          : house
+                            ? TILE_COLORS[TILE_TOOLS.door]
+                            : TILE_COLORS[tile],
                       outline: isSelected ? '2px solid #2f7de1' : undefined,
                       outlineOffset: -2,
                       // Inside the cell, so it shows next to a selection outline. A small

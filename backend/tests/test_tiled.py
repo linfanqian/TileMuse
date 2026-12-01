@@ -240,3 +240,22 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
     for obj in drawing.objects:
         assert tools[obj.kind] == [obj.tile]
     assert set(tools) == {"floor", "wall", "door", *(kind.value for kind in ObjectKind)}
+
+
+def test_a_house_exports_its_blocking_tiles_and_its_door():
+    from app.models import Building
+
+    tiles = [[Tile.FLOOR] * 7 for _ in range(5)]
+    house = Building(x=1, y=1, width=4, height=3, door=1)
+    out = to_tiled(GameMap(width=7, height=5, tiles=tiles, buildings=[house]), "town")
+    shift = out["height"] - 5
+    (tileset,) = out["tilesets"]
+    blocking = {tileset["firstgid"] + tile["id"] for tile in tileset["tiles"]}
+    walls = layer(out, "walls")
+    for y in range(1, 4):
+        for x in range(1, 5):
+            gid = walls[y + shift][x]
+            assert gid
+            assert (gid in blocking) == ((x, y) != (2, 3)), (x, y)
+    (door,) = group(out, "doors")["objects"]
+    assert (door["type"], door["x"], door["y"]) == ("house_door", 2 * SIZE, (3 + shift) * SIZE)

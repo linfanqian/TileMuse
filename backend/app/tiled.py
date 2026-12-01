@@ -75,9 +75,11 @@ def to_tiled(game_map: GameMap, kit: str) -> dict[str, Any]:
             placed |= {"gid": FIRST_GID + obj.tile, "y": (obj.y + 1) * size}
         objects.append(placed)
     # Object ids are unique across the whole map, so the doors count on from the objects.
+    door_cells = [("door", cell) for cell in exits(game_map.tiles)]
+    door_cells += [(f"{b.kind}_door", b.door_cell()) for b in game_map.buildings]
     doors = [
-        plain_object(i, "door", x, y + drawing.shift)
-        for i, (x, y) in enumerate(exits(game_map.tiles), start=len(objects) + 1)
+        plain_object(i, kind, x, y + drawing.shift)
+        for i, (kind, (x, y)) in enumerate(door_cells, start=len(objects) + 1)
     ]
 
     return {

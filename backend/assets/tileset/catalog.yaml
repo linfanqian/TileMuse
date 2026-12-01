@@ -3006,3 +3006,99 @@ entries:
   tags: [nature, boundary, 'set:forest_orange']
   confidence: high
   note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 184
+  name: house_roof_l
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: left end of the red roof, its upper rows
+- id: 185
+  name: house_roof
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: middle of the red roof; repeat it to widen the house
+- id: 186
+  name: house_roof_r
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: right end of the red roof
+- id: 187
+  name: house_roof_vent
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: red roof with a grey attic vent, for one cell of the top row
+- id: 196
+  name: house_eave_l
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: left end of the bottom roof row, its eave over the wall
+- id: 197
+  name: house_eave
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: middle of the bottom roof row
+- id: 198
+  name: house_eave_r
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: right end of the bottom roof row
+- id: 204
+  name: house_wall_l
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: left corner of the wooden front wall
+- id: 205
+  name: house_wall
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: plain wooden front wall
+- id: 207
+  name: house_wall_r
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: right corner of the wooden front wall
+- id: 216
+  name: house_window
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: wooden front wall with a window
+- id: 217
+  name: house_door
+  kind: door
+  themes: [town, farm]
+  blocking: false
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: wooden front wall with a closed door, for the bottom row

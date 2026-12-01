@@ -15,3 +15,27 @@ def test_ground_must_match_the_map_size():
         GameMap(width=2, height=1, tiles=tiles, ground=[[Ground.GRASS]])
     with pytest.raises(ValidationError, match="ground must be 1 rows of 2"):
         GameMap(width=2, height=1, tiles=tiles, ground=[])
+
+
+def test_a_building_door_must_be_on_the_building():
+    from app.models import Building
+
+    assert Building(x=0, y=0, width=3, height=2, door=2).door_cell() == (2, 1)
+    with pytest.raises(ValidationError, match="door 3 is past"):
+        Building(x=0, y=0, width=3, height=2, door=3)
+
+
+def test_a_building_must_be_on_the_map():
+    from app.models import Building
+
+    tiles = [[Tile.FLOOR] * 4 for _ in range(3)]
+    GameMap(
+        width=4, height=3, tiles=tiles, buildings=[Building(x=1, y=1, width=3, height=2, door=0)]
+    )
+    with pytest.raises(ValidationError, match="outside the map"):
+        GameMap(
+            width=4,
+            height=3,
+            tiles=tiles,
+            buildings=[Building(x=2, y=1, width=3, height=2, door=0)],
+        )

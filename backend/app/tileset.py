@@ -83,6 +83,12 @@ DirtPiece = Literal[
 # of the mass, and "lone" a tree standing by itself.
 ForestPiece = Literal["tl", "t", "tr", "l", "c", "r", "bl", "b", "br", "lone"]
 
+# House pieces: rows of roof over a row of eaves over a row of wall, with the door and windows.
+HousePiece = Literal[
+    "roof_l", "roof", "roof_r", "roof_vent", "eave_l", "eave", "eave_r",
+    "wall_l", "wall", "wall_r", "window", "door",
+]  # fmt: skip
+
 
 class ThemeKit(BaseModel):
     description: str = Field(min_length=1)  # shown to the LLM to choose a kit
@@ -96,6 +102,8 @@ class ThemeKit(BaseModel):
     dirt_edges: dict[DirtPiece, str] = {}
     # Tree clump pieces, for a map whose boundary is forest.
     forest: dict[ForestPiece, str] = {}
+    # Pieces to draw houses with. Without them a house draws as the kit's bottom wall.
+    house: dict[HousePiece, str] = {}
     walls: dict[WallPiece, str]
     face_end_left: str | None = None  # ends of the lower row of a two-row top wall
     face_end_right: str | None = None
@@ -116,6 +124,11 @@ class ThemeKit(BaseModel):
     @classmethod
     def check_forest(cls, forest: dict[ForestPiece, str]) -> dict[ForestPiece, str]:
         return _require_all(forest, get_args(ForestPiece), "forest piece") if forest else forest
+
+    @field_validator("house")
+    @classmethod
+    def check_house(cls, house: dict[HousePiece, str]) -> dict[HousePiece, str]:
+        return _require_all(house, get_args(HousePiece), "house piece") if house else house
 
     @model_validator(mode="after")
     def check_forest_grass(self) -> Self:
@@ -149,6 +162,7 @@ class ThemeKit(BaseModel):
                 for piece, name in self.forest.items()
             ),
             *((name, "door") for name in self.doors.values()),
+            *((name, "door" if piece == "door" else "wall") for piece, name in self.house.items()),
             *((name, OBJECT_TILE_KINDS[kind]) for kind, name in self.objects.items()),
         ]
         return [(name, kind) for name, kind in slots if name is not None]
@@ -170,7 +184,7 @@ class Tileset(BaseModel):
                 if entries[name].kind != kind:
                     raise ValueError(f"{theme} kit: {name} is {entries[name].kind}, not {kind}")
             # A MapObject fills one cell, so a larger tile would cover cells that look free.
-            for kind, name in kit.objects.items():
+            for kind, name in (*kit.objects.items(), *kit.house.items()):
                 if entries[name].footprint != (1, 1):
                     raise ValueError(f"{theme} kit: {kind} tile {name} must fill one cell")
             _check_blocking(theme, kit, entries)
@@ -206,6 +220,8 @@ def _tile_use(kit: ThemeKit, entries: dict[str, TileEntry]) -> tuple[set[int], s
         blocking.update(part for i, part in enumerate(parts) if i != middle)
     for name in kit.objects.values():
         (blocking if entries[name].blocking else walkable).update(tiles(name))
+    for piece, name in kit.house.items():  # A house blocks, except at its door.
+        (walkable if piece == "door" else blocking).update(tiles(name))
     return blocking, walkable
 
 
@@ -220,6 +236,11 @@ def _check_blocking(theme: str, kit: ThemeKit, entries: dict[str, TileEntry]) ->
         for name in names:
             if name and entries[name].blocking != blocks:
                 raise ValueError(f"{theme} kit: {name} is a {role}, so blocking must be {blocks}")
+    for piece, name in kit.house.items():
+        if entries[name].blocking != (piece != "door"):
+            raise ValueError(
+                f"{theme} kit: house {piece} {name} must have blocking {piece != 'door'}"
+            )
     for kind, name in kit.objects.items():
         blocks = kind in BLOCKING_KINDS
         if entries[name].blocking != blocks:

@@ -537,15 +537,25 @@ def test_paths_join_every_entrance_and_zone(make_spec, shape, seed):
     for door in doors:
         assert not dirt.isdisjoint(neighbors(door))
     for zone in game_map.zones:
-        cells = {
-            (x, y)
-            for y in range(zone.y, zone.y + zone.height)
-            for x in range(zone.x, zone.x + zone.width)
-        }
+        cells = _rect_cells(zone)
+        if zone.kind == "house":  # The path comes to the house's door, inside its zone.
+            house = next(b for b in game_map.buildings if _rect_cells(b) <= cells)
+            x, y = house.door_cell()
+            assert (x, y + 1) in dirt
+            assert dirt.isdisjoint(_rect_cells(house))
+            continue
         assert not dirt.isdisjoint({n for c in cells for n in neighbors(c)} - cells)
         assert dirt.isdisjoint(cells)
     blockers = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
     assert dirt.isdisjoint(blockers)
+
+
+def _rect_cells(rect):
+    return {
+        (x, y)
+        for y in range(rect.y, rect.y + rect.height)
+        for x in range(rect.x, rect.x + rect.width)
+    }
 
 
 def reachable_cells(cells, start):
@@ -566,7 +576,7 @@ def test_fixed_seed_paths(make_spec):
     assert (len(dirt), dirt[0], dirt[-1]) == GOLDEN_PATH
 
 
-GOLDEN_PATH = (86, (1, 4), (28, 6))
+GOLDEN_PATH = (93, (1, 4), (28, 6))
 
 
 def test_a_zone_free_map_places_objects_as_before(make_spec):
@@ -593,7 +603,7 @@ def test_lay_paths_counts_a_target_it_cannot_reach():
     zone = Zone(kind="plaza", x=6, y=1, width=2, height=1)
     for open_row in (1, 3):
         tiles[open_row][4] = Tile.WALL
-    cells, missing = _lay_paths(tiles, [(1, 2)], [zone], Random(0))
+    cells, missing = _lay_paths(tiles, [(1, 2)], [zone], [None], Random(0))
     assert missing == 1
     assert all(x < 4 for x, _ in cells)
 
@@ -606,3 +616,61 @@ def test_walking_objects_may_stand_on_the_paths(make_spec):
     game_map = generate(spec, Random(0))
     assert len(game_map.objects) == 61
     assert _dirt(game_map)
+
+
+def _house_spec(make_spec, shape):
+    return make_spec(
+        kit="town",
+        width=32,
+        height=22,
+        shape=shape,
+        doors=2,
+        zones=[{"kind": "house", "count": 3}, {"kind": "plaza", "count": 1}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 8}],
+    )
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(6))
+def test_each_house_zone_holds_a_house_whose_door_a_path_reaches(make_spec, shape, seed):
+    spec = _house_spec(make_spec, shape)
+    game_map = generate(spec, Random(seed))
+    house_zones = [z for z in game_map.zones if z.kind == "house"]
+    assert len(game_map.buildings) == len(house_zones) == 3
+    dirt = _dirt(game_map)
+    walls = {cell for b in game_map.buildings for cell in _rect_cells(b) if cell != b.door_cell()}
+    for zone, house in zip(house_zones, game_map.buildings, strict=True):
+        assert _rect_cells(house) <= _rect_cells(zone)
+        assert 3 <= house.width <= 5
+        assert 0 < house.door < house.width - 1  # Off the corners.
+        x, y = house.door_cell()
+        assert (x, y + 1) in dirt
+    assert walls.isdisjoint((o.x, o.y) for o in game_map.objects)
+    assert walls.isdisjoint(dirt)
+    assert [v for v in validate(game_map, spec) if v.blocking] == []
+
+
+def test_fixed_seed_houses(make_spec):
+    spec = _house_spec(make_spec, "organic")
+    first = generate(spec, Random(4))
+    assert first == generate(spec, Random(4))
+    assert [(b.x, b.y, b.width, b.height, b.door) for b in first.buildings] == GOLDEN_HOUSES
+
+
+GOLDEN_HOUSES = [(20, 4, 3, 3, 1), (5, 9, 5, 3, 2), (17, 12, 5, 3, 2)]
+
+
+def test_only_house_zones_get_houses(make_spec):
+    spec = make_spec(kit="town", width=24, height=16, zones=[{"kind": "plaza", "count": 2}])
+    assert generate(spec, Random(0)).buildings == []
+
+
+def test_a_house_zone_too_small_for_a_whole_house_gets_none():
+    from app.generator import _house
+    from app.models import Zone
+
+    for width, height in [(1, 1), (2, 4), (5, 3)]:
+        assert _house(Zone(kind="house", x=2, y=3, width=width, height=height), Random(0)) is None
+    house = _house(Zone(kind="house", x=2, y=3, width=3, height=4), Random(0))
+    assert house is not None
+    assert (house.x, house.y, house.width, house.height, house.door) == (2, 3, 3, 3, 1)

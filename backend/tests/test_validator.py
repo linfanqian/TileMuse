@@ -4,15 +4,16 @@ import pytest
 
 from app.explainer import FALLBACK_TEMPLATE, TEMPLATES, explain
 from app.generator import generate
-from app.models import GameMap, MapObject, Tile, Zone
+from app.models import Building, GameMap, MapObject, Tile, Zone
 from app.validator import validate
 
 SPAWN = ("player_spawn", 1, 1)
 SPAWN_SPEC = {"kind": "player_spawn", "count": 1}
 
 
-def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=(), zones=()):
-    """A walled room with doors on the walls, objects as (kind, x, y), and void cells."""
+def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=(), zones=(), buildings=()):
+    """A walled room with doors on the walls, objects as (kind, x, y), void cells, and
+    buildings as (x, y, width, height, door)."""
     tiles = [
         [
             Tile.WALL if x in (0, width - 1) or y in (0, height - 1) else Tile.FLOOR
@@ -30,6 +31,7 @@ def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=(), zones=()
         tiles=tiles,
         objects=[MapObject(kind=kind, x=x, y=y) for kind, x, y in objects],
         zones=[Zone(kind=kind, x=x, y=y, width=w, height=h) for kind, x, y, w, h in zones],
+        buildings=[Building(x=x, y=y, width=w, height=h, door=d) for x, y, w, h, d in buildings],
     )
 
 
@@ -268,6 +270,39 @@ def test_min_distance(make_spec, a, b, first, second):
     }
 
 
+# A house from (4, 1) to (6, 2), with its door at (5, 2).
+HOUSE = (4, 1, 3, 2, 1)
+
+
+def test_a_house_with_an_open_door_passes(make_spec):
+    assert validate(room(buildings=[HOUSE]), make_spec()) == []
+
+
+def test_a_house_door_shut_in_by_a_cover_is_unreachable(make_spec):
+    game_map = room(objects=[SPAWN, ("cover", 5, 3)], buildings=[HOUSE])
+    violations = validate(game_map, make_spec())
+    assert [(v.code, v.x, v.y, v.blocking) for v in violations] == [
+        ("house_door_unreachable", 5, 2, True)
+    ]
+
+
+def test_an_object_in_a_house_wall_is_inside_a_wall(make_spec):
+    spec = make_spec(objects=[SPAWN_SPEC, {"kind": "key", "count": 1}])
+    assert codes(room(objects=[SPAWN, ("key", 4, 2)], buildings=[HOUSE]), spec) == [
+        "object_on_wall"
+    ]
+    assert codes(room(objects=[SPAWN, ("key", 5, 2)], buildings=[HOUSE]), spec) == []
+
+
+def test_a_house_is_a_wall_the_player_walks_around(make_spec):
+    spec = make_spec(objects=[SPAWN_SPEC, {"kind": "key", "count": 1}])
+    objects = [SPAWN, ("key", 6, 2)]
+    assert codes(room(objects=objects, buildings=[(3, 1, 3, 3, 1)], doors=[(1, 0)]), spec) == []
+    # As tall as the room, the house cuts the spawn off from the key.
+    tall = room(objects=objects, buildings=[(3, 1, 3, 4, 1)], doors=[(1, 0)])
+    assert "object_unreachable" in codes(tall, spec)
+
+
 # A one-cell zone at (5, 3) with void on every side.
 ISLAND_ZONE = ("plaza", 5, 3, 1, 1)
 ISLAND_MOAT = [(4, 3), (6, 3), (5, 2), (5, 4)]
@@ -294,6 +329,7 @@ def every_violation(make_spec):
         room(objects=[SPAWN, ("cover", 1, 1), ("cover", 3, 1)]),
         room(objects=[SPAWN, ("key", 2, 2)], void=[(2, 2)]),
         room(zones=[ISLAND_ZONE], void=ISLAND_MOAT),
+        room(objects=[SPAWN, ("cover", 5, 3)], buildings=[HOUSE]),
     ]
     violations = [v for game_map in broken for v in validate(game_map, spec)]
     assert {v.code for v in violations} == set(TEMPLATES)
@@ -316,6 +352,7 @@ HARD_CODES = {
     "door_unreachable",
     "object_unreachable",
     "zone_unreachable",
+    "house_door_unreachable",
 }
 
 

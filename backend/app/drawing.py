@@ -34,7 +34,7 @@ from typing import cast
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import GameMap, Ground, Tile
+from app.models import Building, GameMap, Ground, Tile
 from app.spec import ObjectKind
 from app.tileset import ForestPiece, Side, ThemeKit, TileEntry, WallPiece, load_tileset
 from app.walkable import is_outside, outside_sides
@@ -108,6 +108,9 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
             if tiles[y][x] == Tile.DOOR:
                 _door(walls, kit, entries, tiles, x, y, w, h, shift)
 
+    for house in game_map.buildings:
+        _house(walls, kit, entries, house, shift)
+
     objects = [
         DrawnObject(
             kind=obj.kind,
@@ -118,6 +121,38 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
         for obj in game_map.objects
     ]
     return Drawing(width=w, height=height, shift=shift, floor=floor, walls=walls, objects=objects)
+
+
+def _house(
+    walls: Layer, kit: ThemeKit, entries: dict[str, TileEntry], house: Building, shift: int
+) -> None:
+    """Draws a house: rows of roof, with a vent in its top row, over a row of eaves, over a
+    front wall with the door and, every other cell out from it, a window."""
+    w, h = house.width, house.height
+    vent = 1 + _cell_hash(house.x, house.y) % (w - 2) if w > 2 else None
+
+    def piece(col: int, row: int) -> str:
+        left, right = col == 0, col == w - 1
+        if row == h - 1:
+            if col == house.door:
+                return "door"
+            if left or right:
+                return "wall_l" if left else "wall_r"
+            return "window" if (col - house.door) % 2 else "wall"
+        if row == h - 2:
+            return "eave_l" if left else "eave_r" if right else "eave"
+        if row == 0 and col == vent:
+            return "roof_vent"
+        return "roof_l" if left else "roof_r" if right else "roof"
+
+    for row in range(h):
+        for col in range(w):
+            x, y = house.x + col, house.y + row + shift
+            name = piece(col, row)
+            if kit.house:
+                walls[y][x] = entries[kit.house[name]].id
+            elif name != "door":
+                walls[y][x] = entries[kit.walls["bottom"]].id
 
 
 def _ground(kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap, x: int, y: int) -> int:

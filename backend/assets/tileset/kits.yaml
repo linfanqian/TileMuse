@@ -75,6 +75,19 @@ town:
     bottom: fence_opening_horizontal
     left: fence_opening_vertical
     right: fence_opening_vertical
+  house:
+    roof_l: house_roof_l
+    roof: house_roof
+    roof_r: house_roof_r
+    roof_vent: house_roof_vent
+    eave_l: house_eave_l
+    eave: house_eave
+    eave_r: house_eave_r
+    wall_l: house_wall_l
+    wall: house_wall
+    wall_r: house_wall_r
+    window: house_window
+    door: house_door
   objects:
     player_spawn: adventurer_a
     chest: chest_closed
@@ -126,6 +139,19 @@ farm:
     bottom: fence_opening_horizontal
     left: fence_opening_vertical
     right: fence_opening_vertical
+  house:
+    roof_l: house_roof_l
+    roof: house_roof
+    roof_r: house_roof_r
+    roof_vent: house_roof_vent
+    eave_l: house_eave_l
+    eave: house_eave
+    eave_r: house_eave_r
+    wall_l: house_wall_l
+    wall: house_wall
+    wall_r: house_wall_r
+    window: house_window
+    door: house_door
   objects:
     player_spawn: farmer
     chest: wheat_crate

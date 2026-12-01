@@ -218,3 +218,32 @@ def test_blocking_tiles_follow_how_the_kit_uses_them():
     tileset = Tileset(catalog=catalog(*tiles(), end, opening), kits={"dungeon": kit(doors=doors)})
     # Wall (1) and object (3) block; the opening's middle (floor, 0) and the door (2) don't.
     assert tileset.blocking_tiles("dungeon") == [1, 3]
+
+
+HOUSE_PIECES = (
+    "roof_l", "roof", "roof_r", "roof_vent", "eave_l", "eave", "eave_r",
+    "wall_l", "wall", "wall_r", "window",
+)  # fmt: skip
+
+
+def test_kit_rejects_missing_house_piece():
+    with pytest.raises(ValidationError, match="missing house piece: roof_l"):
+        ThemeKit.model_validate(kit(house={"roof": "wall"}))
+
+
+def test_house_walls_block_and_its_door_does_not():
+    house = {**dict.fromkeys(HOUSE_PIECES, "wall"), "door": "door"}
+    tileset = Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(house=house)})
+    assert tileset.blocking_tiles("dungeon") == [1, 3]
+    shut = entry("shut", kind="door", id=2, blocking=True)
+    with pytest.raises(ValidationError, match="house door shut must have blocking False"):
+        Tileset(
+            catalog=catalog(*tiles(), shut), kits={"dungeon": kit(house={**house, "door": "shut"})}
+        )
+
+
+def test_tileset_rejects_multi_cell_house_piece():
+    wide = entry("wide", kind="wall", blocking=True, footprint=(2, 1), parts=[1, 1])
+    house = {**dict.fromkeys(HOUSE_PIECES, "wall"), "roof": "wide", "door": "door"}
+    with pytest.raises(ValidationError, match="roof tile wide must fill one cell"):
+        Tileset(catalog=catalog(*tiles(), wide), kits={"dungeon": kit(house=house)})

@@ -4,13 +4,24 @@ and the Tiled export."""
 from collections import deque
 from collections.abc import Collection, Sequence
 
-from app.models import Tile
+from app.models import Building, Tile
 from app.spec import ObjectKind
 
 Cell = tuple[int, int]  # x, y
 
 BLOCKING_KINDS = {ObjectKind.COVER, ObjectKind.CHEST, ObjectKind.LIGHT}
 WALKABLE = {Tile.FLOOR, Tile.DOOR}
+
+
+def building_walls(buildings: Collection[Building]) -> set[Cell]:
+    """The cells buildings block: all of each one but its door."""
+    return {
+        (b.x + dx, b.y + dy)
+        for b in buildings
+        for dy in range(b.height)
+        for dx in range(b.width)
+        if (b.x + dx, b.y + dy) != b.door_cell()
+    }
 
 
 def neighbors(cell: Cell) -> tuple[Cell, Cell, Cell, Cell]:

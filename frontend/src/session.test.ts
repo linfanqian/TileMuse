@@ -42,6 +42,7 @@ const SESSION: Session = {
       objects: [],
       boundary: 'wall',
       zones: [],
+      buildings: [],
     },
     violations: [],
     explanations: [],

@@ -48,6 +48,7 @@ beforeEach(() => {
       height: 4,
       boundary: 'wall',
       zones: [],
+      buildings: [],
       tiles: [
         [1, 2, 1, 1],
         [1, 0, 0, 1],
@@ -163,6 +164,7 @@ test('a map that arrives after start over is dropped', async () => {
         objects: [],
         boundary: 'wall',
         zones: [],
+        buildings: [],
       },
       violations: [],
       explanations: [],
@@ -181,6 +183,7 @@ test('a new, smaller map starts the editor fresh', async () => {
       height: 3,
       boundary: 'wall',
       zones: [],
+      buildings: [],
       tiles: [
         [1, 2, 1],
         [1, 0, 1],
