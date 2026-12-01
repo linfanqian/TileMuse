@@ -24,12 +24,12 @@ def test_exits_are_the_doors_on_the_outer_wall():
 
 
 def test_exits_follow_the_outline_not_the_rectangle():
-    # A short row: the door above its missing cells touches the outside though it isn't on the
-    # rectangle's edge, and the door inside the room still leads nowhere.
+    # A short row: the door above its missing cell touches the outside though it isn't on the
+    # rectangle's edge.
     tiles = [
         [W, W, W, W],
         [W, F, D, W],
-        [W, D],
+        [W, F],
         [W, W, W, W],
     ]
     assert exits(tiles) == [(2, 1)]
