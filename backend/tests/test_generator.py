@@ -3,7 +3,7 @@ from random import Random
 
 import pytest
 
-from app.generator import generate
+from app.generator import _grow, generate
 from app.models import GameMap, Tile
 from app.validator import validate
 from app.walkable import BLOCKING_KINDS, Cell, exits, outside_sides, reachable
@@ -401,3 +401,92 @@ def test_organic_outline_skips_a_blob_that_fills_its_box(make_spec):
     outline = _organic_outline(spec, Random(137))
     assert outline is not None
     assert any(Tile.VOID in row for row in outline[0])
+
+
+ZONES = [
+    {"kind": "house", "count": 2},
+    {"kind": "farm_plot", "count": 1},
+    {"kind": "plaza", "count": 1},
+]
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(8))
+def test_zones_sit_on_floor_apart_and_off_the_boundary(make_spec, shape, seed):
+    spec = make_spec(
+        kit="town",
+        width=30,
+        height=20,
+        shape=shape,
+        doors=2,
+        zones=ZONES,
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}],
+    )
+    game_map = generate(spec, Random(seed))
+    assert sorted(z.kind for z in game_map.zones) == ["farm_plot", "house", "house", "plaza"]
+    taken: set[tuple[int, int]] = set()
+    for zone in game_map.zones:
+        ring = {
+            (x, y)
+            for y in range(zone.y - 1, zone.y + zone.height + 1)
+            for x in range(zone.x - 1, zone.x + zone.width + 1)
+        }
+        assert all(game_map.tiles[y][x] == Tile.FLOOR for x, y in ring)
+        cells = {
+            (x, y)
+            for y in range(zone.y, zone.y + zone.height)
+            for x in range(zone.x, zone.x + zone.width)
+        }
+        assert taken.isdisjoint(cells)
+        taken |= ring
+        assert cells.isdisjoint((o.x, o.y) for o in game_map.objects)
+
+
+def test_fixed_seed_zones(make_spec):
+    spec = make_spec(
+        kit="town",
+        width=30,
+        height=20,
+        shape="organic",
+        doors=2,
+        zones=ZONES,
+        objects=[{"kind": "player_spawn", "count": 1}],
+    )
+    first, second = generate(spec, Random(7)), generate(spec, Random(7))
+    assert first == second
+    assert [(z.kind, z.x, z.y, z.width, z.height) for z in first.zones] == GOLDEN_ZONES
+
+
+def test_a_spec_without_zones_keeps_its_map(make_spec):
+    spec = make_spec(objects=[{"kind": "player_spawn", "count": 1}])
+    assert generate(spec, Random(3)) == generate(spec.model_copy(update={"zones": []}), Random(3))
+    assert generate(spec, Random(3)).zones == []
+
+
+GOLDEN_ZONES = [
+    ("farm_plot", 6, 5, 6, 4),
+    ("house", 11, 10, 5, 4),
+    ("house", 20, 8, 5, 4),
+    ("plaza", 13, 3, 4, 4),
+]
+
+
+def test_zones_leave_a_cell_for_every_object(make_spec):
+    # The organic outline holds the objects, but not the objects and the plaza together.
+    objects = [
+        {"kind": "player_spawn", "count": 1},
+        {"kind": "cover", "count": 50},
+        {"kind": "guard", "count": 13},
+    ]
+    zones = [{"kind": "plaza", "count": 1, "width": 4, "height": 4}]
+    spec = make_spec(kit="town", width=12, height=10, shape="organic", objects=objects, zones=zones)
+    game_map = generate(spec, Random(0))
+    assert len(game_map.objects) == 64
+    assert len(game_map.zones) == 1  # From the rectangle fallback, which has room for both.
+
+
+def test_grow_does_not_count_uncounted_cells():
+    interior = {(x, 0) for x in range(6)}
+    network = {(0, 0): None, (1, 0): None}
+    _grow(network, 3, interior, set(), Random(0), {(1, 0), (2, 0)})
+    assert list(network) == [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)]

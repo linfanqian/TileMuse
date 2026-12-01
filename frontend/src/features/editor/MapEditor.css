@@ -72,6 +72,16 @@
   color: var(--text-muted);
 }
 
+.zone-label {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 0 2px #000;
+}
+
 .status-strip [role='status'] {
   display: flex;
   gap: 16px;

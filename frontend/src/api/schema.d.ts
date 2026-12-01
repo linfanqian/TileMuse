@@ -230,6 +230,11 @@ export interface components {
              * @enum {string}
              */
             boundary: "wall" | "forest";
+            /**
+             * Zones
+             * @default []
+             */
+            zones: components["schemas"]["Zone"][];
         };
         /** GenerateRequest */
         GenerateRequest: {
@@ -354,6 +359,11 @@ export interface components {
              */
             objects: components["schemas"]["ObjectRequirement"][];
             /**
+             * Zones
+             * @default []
+             */
+            zones: components["schemas"]["ZoneRequirement"][];
+            /**
              * Rules
              * @default []
              */
@@ -410,7 +420,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "theme" | "mood" | "kit" | "width" | "height" | "shape" | "boundary" | "doors" | "objects" | "rules";
+            field: "theme" | "mood" | "kit" | "width" | "height" | "shape" | "boundary" | "doors" | "objects" | "zones" | "rules";
             /** Reason */
             reason: string;
             /** Suggestions */
@@ -441,6 +451,8 @@ export interface components {
             doors?: number | null;
             /** Objects */
             objects?: components["schemas"]["ObjectRequirement"][] | null;
+            /** Zones */
+            zones?: components["schemas"]["ZoneRequirement"][] | null;
             /** Rules */
             rules?: (components["schemas"]["MaxDensityRule"] | components["schemas"]["MinDistanceRule"])[] | null;
         };
@@ -494,6 +506,39 @@ export interface components {
              * @default false
              */
             blocking: boolean;
+        };
+        /**
+         * Zone
+         * @description An area with a purpose, like a house lot or a farm plot: a rectangle of floor, from its
+         *     top-left cell.
+         */
+        Zone: {
+            /** Kind */
+            kind: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /**
+         * ZoneKind
+         * @description Areas of a scene. Each draws as plain ground until its own feature fills it in.
+         * @enum {string}
+         */
+        ZoneKind: "house" | "farm_plot" | "pen" | "grove" | "plaza";
+        /** ZoneRequirement */
+        ZoneRequirement: {
+            kind: components["schemas"]["ZoneKind"];
+            /** Count */
+            count: number;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
         };
     };
     responses: never;

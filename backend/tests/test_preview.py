@@ -5,7 +5,17 @@ from PIL import Image
 
 from app.drawing import draw
 from app.generator import generate
-from app.preview import BACKGROUND, contact_sheet, main, parse_seeds, render
+from app.models import Zone
+from app.preview import (
+    BACKGROUND,
+    ZONE_OUTLINE,
+    contact_sheet,
+    main,
+    outline_zones,
+    parse_seeds,
+    parse_zones,
+    render,
+)
 
 
 def test_parse_seeds_reads_ranges_and_lists():
@@ -59,3 +69,17 @@ def test_main_writes_a_png_per_seed_and_a_sheet(tmp_path):
         "town-organic-forest-sheet.png",
     ]
     assert all(p.is_file() for p in paths)
+
+
+def test_parse_zones():
+    zones = parse_zones("house:2, plaza")
+    assert [(z.kind, z.count) for z in zones] == [("house", 2), ("plaza", 1)]
+    assert parse_zones("") == []
+
+
+def test_zone_outline_marks_its_edge():
+    image = Image.new("RGBA", (128, 128), BACKGROUND)
+    outline_zones(image, [Zone(kind="plaza", x=1, y=0, width=2, height=2)], shift=1, scale=2)
+    assert image.getpixel((32, 32)) == ZONE_OUTLINE  # Top-left corner, one row down.
+    assert image.getpixel((48, 48)) == BACKGROUND  # Inside.
+    assert image.getpixel((8, 8)) == BACKGROUND

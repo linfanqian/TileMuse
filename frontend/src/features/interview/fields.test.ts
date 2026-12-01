@@ -40,11 +40,16 @@ test('objects and rules read as plain words', () => {
         { type: 'min_distance', a: 'guard', b: 'guard', tiles: 4 },
         { type: 'min_distance', a: 'guard', b: 'player_spawn', tiles: 5 },
       ],
+      zones: [
+        { kind: 'house', count: 2 },
+        { kind: 'farm_plot', count: 1, width: 6, height: 4 },
+      ],
     },
     null,
   )
   const value = (label: string) => rows.find((r) => r.label === label)!.value
   expect(value('Objects')).toBe('player spawn ×1, guard ×2')
+  expect(value('Zones')).toBe('house ×2, farm plot ×1')
   expect(value('Layout rules')).toBe(
     'at most 25% of the floor filled; guards ≥ 4 tiles apart; guard ≥ 5 tiles from player spawn',
   )
@@ -81,6 +86,7 @@ test('a half-set size does not count as every field set', () => {
     height: 14,
     shape: 'rect',
     boundary: 'wall',
+    zones: [],
     doors: 1,
     objects: [],
     rules: [],

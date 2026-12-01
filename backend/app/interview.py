@@ -21,6 +21,7 @@ from app.spec import (
     Size,
     SpecDraft,
     SpecField,
+    Zones,
 )
 from app.tileset import load_tileset
 
@@ -45,6 +46,9 @@ clearing in the woods. Only the town and farm kits draw a forest; others draw th
 4x4 room has none.
 - objects lists each kind at most once, and the counts must fit in the interior.
 - Include one player_spawn.
+- zones are areas of an outdoor scene: house, farm_plot, pen, grove, or plaza. Each kind at \
+most once, with a count; width and height are optional. "zones": [] means none, as for an \
+indoor room. A zone keeps a tile of floor around it, so it fits in (width - 4) x (height - 4).
 - Every rule needs its type field: "type": "max_density" or "type": "min_distance".
 - rules are optional. At most one max_density: objects / interior tiles <= max. \
 At most one min_distance per pair of kinds: both kinds are in objects, a pair of the same kind \
@@ -107,6 +111,7 @@ class _SubmittedDraft(SpecDraft):
     boundary: Boundary | None
     doors: Doors | None
     objects: Objects | None
+    zones: Zones | None
     rules: Rules | None
 
 

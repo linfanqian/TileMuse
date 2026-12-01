@@ -31,6 +31,37 @@ class ObjectRequirement(BaseModel):
     count: int = Field(ge=1, le=64)
 
 
+class ZoneKind(StrEnum):
+    """Areas of a scene. Each draws as plain ground until its own feature fills it in."""
+
+    HOUSE = "house"
+    FARM_PLOT = "farm_plot"
+    PEN = "pen"
+    GROVE = "grove"
+    PLAZA = "plaza"
+
+
+# Width and height of each zone kind when the spec doesn't give one.
+ZONE_SIZES: dict[ZoneKind, tuple[int, int]] = {
+    ZoneKind.HOUSE: (5, 4),
+    ZoneKind.FARM_PLOT: (6, 4),
+    ZoneKind.PEN: (5, 4),
+    ZoneKind.GROVE: (4, 4),
+    ZoneKind.PLAZA: (4, 4),
+}
+
+
+class ZoneRequirement(BaseModel):
+    kind: ZoneKind
+    count: int = Field(ge=1, le=8)
+    width: int | None = Field(default=None, ge=1, le=32)
+    height: int | None = Field(default=None, ge=1, le=32)
+
+    def size(self) -> tuple[int, int]:
+        default_w, default_h = ZONE_SIZES[self.kind]
+        return self.width or default_w, self.height or default_h
+
+
 def _rule_type(name: str) -> Any:
     """A required `type` tag. Pydantic emits a one-value Literal as `const`, which the schema
     sent to Claude drops to a description, so `enum` is added to keep the value constrained."""
@@ -71,6 +102,7 @@ Doors = Annotated[int, Field(ge=1, le=8)]
 # Each kind once. Rules: one max_density, and one min_distance per unordered pair of kinds,
 # a kind with itself included. These also bound a draft, which isn't checked for repeats.
 Objects = Annotated[list[ObjectRequirement], Field(max_length=len(ObjectKind))]
+Zones = Annotated[list[ZoneRequirement], Field(max_length=len(ZoneKind))]
 Rules = Annotated[
     list[LayoutRule], Field(max_length=1 + len(ObjectKind) * (len(ObjectKind) + 1) // 2)
 ]
@@ -80,7 +112,17 @@ Rules = Annotated[
 Kit = Literal[tuple(read_kits())]
 
 SpecField = Literal[
-    "theme", "mood", "kit", "width", "height", "shape", "boundary", "doors", "objects", "rules"
+    "theme",
+    "mood",
+    "kit",
+    "width",
+    "height",
+    "shape",
+    "boundary",
+    "doors",
+    "objects",
+    "zones",
+    "rules",
 ]
 
 
@@ -119,6 +161,7 @@ class MapSpec(BaseModel):
     boundary: Boundary = "wall"
     doors: Doors = 1
     objects: Objects = []
+    zones: Zones = []
     rules: Rules = []
 
     @model_validator(mode="after")
@@ -136,6 +179,23 @@ class MapSpec(BaseModel):
         total = sum(o.count for o in self.objects)
         if total > interior:
             raise ValueError(f"{total} objects do not fit in {interior} interior tiles")
+        zone_dupes = [kind for kind, n in Counter(z.kind for z in self.zones).items() if n > 1]
+        if zone_dupes:
+            raise ValueError(f"each zone kind may appear once in zones: {', '.join(zone_dupes)}")
+        for zone in self.zones:
+            zone_w, zone_h = zone.size()
+            # A zone keeps a cell of floor around it, between it and the walls.
+            if zone_w > self.width - 4 or zone_h > self.height - 4:
+                raise ValueError(
+                    f"a {zone_w}x{zone_h} {zone.kind} does not fit in a "
+                    f"{self.width}x{self.height} map"
+                )
+        zone_area = sum(z.count * z.size()[0] * z.size()[1] for z in self.zones)
+        if total + zone_area > interior:
+            raise ValueError(
+                f"{total} objects and {zone_area} zone tiles do not fit in {interior} interior "
+                "tiles"
+            )
         counts = {o.kind: o.count for o in self.objects}
         # One max_density, and one min_distance per unordered pair of kinds.
         keys = [
@@ -184,6 +244,7 @@ class SpecDraft(BaseModel):
     boundary: Boundary | None = None
     doors: Doors | None = None
     objects: Objects | None = None
+    zones: Zones | None = None
     rules: Rules | None = None
 
     def missing(self) -> list[SpecField]:

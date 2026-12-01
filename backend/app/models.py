@@ -34,6 +34,17 @@ class MapObject(BaseModel):
     y: int
 
 
+class Zone(BaseModel):
+    """An area with a purpose, like a house lot or a farm plot: a rectangle of floor, from its
+    top-left cell."""
+
+    kind: str
+    x: int
+    y: int
+    width: int = Field(ge=1)
+    height: int = Field(ge=1)
+
+
 # What surrounds the map: the kit's walls, or a forest of trees on the walls and the void.
 Boundary = Literal["wall", "forest"]
 
@@ -49,6 +60,7 @@ class GameMap(BaseModel):
         default=None, max_length=MAX_SIZE
     )
     boundary: Boundary = "wall"
+    zones: list[Zone] = Field(default=[], max_length=MAX_OBJECTS)
 
     @model_validator(mode="after")
     def check_shape(self) -> Self:
@@ -61,6 +73,14 @@ class GameMap(BaseModel):
         for obj in self.objects:
             if not (0 <= obj.x < self.width and 0 <= obj.y < self.height):
                 raise ValueError(f"object {obj.kind!r} at ({obj.x}, {obj.y}) is outside the map")
+        for zone in self.zones:
+            if not (
+                0 <= zone.x
+                and 0 <= zone.y
+                and zone.x + zone.width <= self.width
+                and zone.y + zone.height <= self.height
+            ):
+                raise ValueError(f"zone {zone.kind!r} at ({zone.x}, {zone.y}) is outside the map")
         return self
 
 

@@ -24,6 +24,7 @@ const start: GameMap = {
   width: 4,
   height: 3,
   boundary: 'wall',
+  zones: [],
   tiles: [
     [1, 2, 1, 1],
     [1, 0, 0, 1],
@@ -62,6 +63,32 @@ test('shows each object on its cell', () => {
     '(1, 1) · floor · player spawn',
   )
   expect(cell(1, 1).textContent).toBe('P')
+})
+
+test('outlines each zone over its cells, leaving them clickable', () => {
+  const { container } = render(
+    <MapEditor
+      map={{
+        ...start,
+        zones: [{ kind: 'farm_plot', x: 1, y: 1, width: 2, height: 1 }],
+      }}
+      kit="dungeon"
+      onChange={vi.fn()}
+    />,
+  )
+  const zone = container.querySelector<HTMLElement>('[data-zone="farm_plot"]')!
+  expect(zone.textContent).toBe('farm plot')
+  expect(zone.style).toMatchObject({
+    left: '32px',
+    top: '32px',
+    width: '64px',
+    height: '32px',
+    pointerEvents: 'none',
+  })
+  const cells = screen.getAllByRole('gridcell')
+  expect(cells[1 * start.width + 2].getAttribute('aria-label')).toBe(
+    '(2, 1) · floor · farm plot area',
+  )
 })
 
 test('the palette has select, erase, three tiles, and every object kind', () => {

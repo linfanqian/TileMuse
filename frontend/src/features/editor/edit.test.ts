@@ -12,6 +12,7 @@ const map: GameMap = {
   width: 3,
   height: 3,
   boundary: 'wall',
+  zones: [],
   tiles: [
     [1, 2, 1],
     [1, 0, 1],

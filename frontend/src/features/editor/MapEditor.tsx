@@ -79,6 +79,15 @@ type Cell = { x: number; y: number }
 type Drawn = { map: GameMap; drawing: Drawing }
 type SetHover = (cell: Cell | null) => void
 
+// Outline colors for the zone overlay, one per zone kind.
+const ZONE_COLORS: Record<string, string> = {
+  house: '#d9822b',
+  farm_plot: '#8a5a2b',
+  pen: '#c94f7c',
+  grove: '#2e8b57',
+  plaza: '#3b6fd6',
+}
+
 const isTileTool = (tool: Tool): tool is TileTool => tool in TILE_TOOLS
 
 const clampCell = (cell: number) => Math.min(MAX_CELL, Math.max(MIN_CELL, cell))
@@ -305,7 +314,11 @@ export default function MapEditor({
   function describe({ x, y }: Cell): string {
     const i = objectOn(x, y)
     const obj = i === -1 ? '' : ` · ${plain(map.objects[i].kind)}`
-    return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${obj}`
+    const zone = map.zones?.find(
+      (z) => z.x <= x && x < z.x + z.width && z.y <= y && y < z.y + z.height,
+    )
+    const area = zone ? ` · ${plain(zone.kind)} area` : ''
+    return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${obj}${area}`
   }
 
   const toolButton = (name: Tool, content: ReactNode) => (
@@ -419,6 +432,29 @@ export default function MapEditor({
                 )
               }),
             )}
+            {map.zones?.map((zone) => (
+              <div
+                key={`${zone.kind}@${zone.x},${zone.y}`}
+                className="zone"
+                data-zone={zone.kind}
+                title={`${plain(zone.kind)} area`}
+                aria-hidden
+                style={{
+                  position: 'absolute',
+                  left: zone.x * CELL,
+                  top: zone.y * CELL,
+                  width: zone.width * CELL,
+                  height: zone.height * CELL,
+                  border: `2px dashed ${ZONE_COLORS[zone.kind] ?? '#555'}`,
+                  background: `${ZONE_COLORS[zone.kind] ?? '#555'}22`,
+                  boxSizing: 'border-box',
+                  // The cells under a zone stay clickable.
+                  pointerEvents: 'none',
+                }}
+              >
+                <span className="zone-label">{plain(zone.kind)}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

@@ -4,14 +4,14 @@ import pytest
 
 from app.explainer import FALLBACK_TEMPLATE, TEMPLATES, explain
 from app.generator import generate
-from app.models import GameMap, MapObject, Tile
+from app.models import GameMap, MapObject, Tile, Zone
 from app.validator import validate
 
 SPAWN = ("player_spawn", 1, 1)
 SPAWN_SPEC = {"kind": "player_spawn", "count": 1}
 
 
-def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=()):
+def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=(), zones=()):
     """A walled room with doors on the walls, objects as (kind, x, y), and void cells."""
     tiles = [
         [
@@ -29,6 +29,7 @@ def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=()):
         height=height,
         tiles=tiles,
         objects=[MapObject(kind=kind, x=x, y=y) for kind, x, y in objects],
+        zones=[Zone(kind=kind, x=x, y=y, width=w, height=h) for kind, x, y, w, h in zones],
     )
 
 
@@ -267,10 +268,16 @@ def test_min_distance(make_spec, a, b, first, second):
     }
 
 
+# A one-cell zone at (5, 3) with void on every side.
+ISLAND_ZONE = ("plaza", 5, 3, 1, 1)
+ISLAND_MOAT = [(4, 3), (6, 3), (5, 2), (5, 4)]
+
+
 def every_violation(make_spec):
     """Maps that between them break every rule, checked against one spec."""
     spec = make_spec(
         objects=[{"kind": "player_spawn", "count": 2}, {"kind": "guard", "count": 2}],
+        zones=[{"kind": "plaza", "count": 1, "width": 2, "height": 2}],
         rules=[
             {"type": "max_density", "max": 0.05},
             {"type": "min_distance", "a": "guard", "b": "guard", "tiles": 4},
@@ -286,6 +293,7 @@ def every_violation(make_spec):
         # Nowhere to start: the spawn is under a cover and the door is walled in.
         room(objects=[SPAWN, ("cover", 1, 1), ("cover", 3, 1)]),
         room(objects=[SPAWN, ("key", 2, 2)], void=[(2, 2)]),
+        room(zones=[ISLAND_ZONE], void=ISLAND_MOAT),
     ]
     violations = [v for game_map in broken for v in validate(game_map, spec)]
     assert {v.code for v in violations} == set(TEMPLATES)
@@ -307,6 +315,7 @@ HARD_CODES = {
     "object_off_map",
     "door_unreachable",
     "object_unreachable",
+    "zone_unreachable",
 }
 
 
@@ -371,3 +380,39 @@ def test_generated_maps_keep_the_hard_rules_when_the_room_has_space(make_spec, f
     for seed in range(40):
         blocking = [v for v in validate(generate(spec, Random(seed)), spec) if v.blocking]
         assert blocking == [], seed
+
+
+def test_missing_zone(make_spec):
+    spec = make_spec(zones=[{"kind": "house", "count": 2, "width": 2, "height": 2}])
+    one = room(zones=[("house", 2, 2, 2, 2)])
+    two = room(zones=[("house", 1, 1, 2, 2), ("house", 4, 2, 2, 2)])
+    assert [(v.code, v.details) for v in validate(one, spec)] == [
+        ("missing_zone", {"kind": "house", "expected": 2, "found": 1})
+    ]
+    assert validate(two, spec) == []
+
+
+def test_zone_unreachable(make_spec):
+    spec = make_spec(zones=[{"kind": "plaza", "count": 1, "width": 1, "height": 1}])
+    assert codes(room(zones=[ISLAND_ZONE]), spec) == []
+    violations = validate(room(zones=[ISLAND_ZONE], void=ISLAND_MOAT), spec)
+    assert [(v.code, v.x, v.y, v.blocking) for v in violations] == [
+        ("zone_unreachable", 5, 3, True)
+    ]
+
+
+def test_zone_next_to_the_player_counts_as_reachable(make_spec):
+    spec = make_spec(zones=[{"kind": "grove", "count": 1, "width": 1, "height": 1}])
+    # The zone cell itself is covered, but the player can stand beside it.
+    assert codes(room(objects=[SPAWN, ("cover", 5, 3)], zones=[("grove", 5, 3, 1, 1)]), spec) == []
+
+
+def test_generated_zones_pass(make_spec):
+    zones = [{"kind": "house", "count": 2}, {"kind": "farm_plot", "count": 1}]
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}]
+    for shape in ("rect", "organic"):
+        spec = make_spec(
+            kit="town", width=30, height=20, shape=shape, doors=2, objects=objects, zones=zones
+        )
+        for seed in range(10):
+            assert validate(generate(spec, Random(seed)), spec) == [], (shape, seed)
