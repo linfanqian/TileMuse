@@ -127,6 +127,117 @@ test('paints tiles and skips edits that change nothing', () => {
   expect(onChange).toHaveBeenCalledTimes(1)
 })
 
+// A mouse move with the button down.
+const held = { buttons: 1 }
+
+const wide: GameMap = {
+  ...start,
+  width: 6,
+  height: 4,
+  tiles: [
+    [1, 2, 1, 1, 1, 1],
+    [1, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 1],
+    [1, 1, 1, 1, 1, 1],
+  ],
+}
+
+test('a drag paints every cell it crosses as one edit', () => {
+  const { onChange, cell, tool } = setup(wide)
+  tool('wall')
+  fireEvent.mouseDown(cell(1, 2))
+  fireEvent.mouseEnter(cell(2, 2), held)
+  // A fast drag skips cells; they are painted too.
+  fireEvent.mouseEnter(cell(4, 2), held)
+  expect(onChange).not.toHaveBeenCalled()
+  expect(cell(3, 2).getAttribute('aria-label')).toBe('(3, 2) · wall')
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(4, 2))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(onChange.mock.lastCall?.[0].tiles[2]).toEqual([1, 1, 1, 1, 1, 1])
+})
+
+test('a drag that leaves the map and comes back skips the cells it went around', () => {
+  const { onChange, cell, tool } = setup(wide)
+  tool('wall')
+  fireEvent.mouseDown(cell(1, 1))
+  fireEvent.mouseLeave(screen.getByRole('grid'))
+  fireEvent.mouseEnter(cell(4, 1), held)
+  fireEvent.mouseUp(window)
+  expect(onChange.mock.lastCall?.[0].tiles[1]).toEqual([1, 1, 0, 0, 1, 1])
+})
+
+test('a drag is dropped if the map changes under it', () => {
+  const onChange = vi.fn()
+  const { rerender } = render(
+    <MapEditor map={wide} kit="dungeon" onChange={onChange} />,
+  )
+  const cell = (x: number, y: number) =>
+    screen.getAllByRole('gridcell')[y * wide.width + x]
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.mouseDown(cell(1, 1))
+  // As when App undoes the edit before this drag.
+  const undone = { ...wide, tiles: wide.tiles.map((row) => [...row]) }
+  rerender(<MapEditor map={undone} kit="dungeon" onChange={onChange} />)
+  expect(cell(1, 1).getAttribute('aria-label')).toBe(
+    '(1, 1) · floor · player spawn',
+  )
+  fireEvent.mouseEnter(cell(2, 1), held)
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+test('a drag that changes nothing makes no edit', () => {
+  const { onChange, cell, tool } = setup(wide)
+  tool('floor')
+  fireEvent.mouseDown(cell(2, 1))
+  fireEvent.mouseEnter(cell(3, 1), held)
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+test('an erase drag takes one thing off each cell it crosses', () => {
+  const { onChange, cell, tool } = setup({
+    ...wide,
+    objects: [
+      { kind: 'guard', x: 1, y: 1 },
+      { kind: 'chest', x: 3, y: 1 },
+      { kind: 'key', x: 4, y: 2 },
+    ],
+  })
+  tool('erase')
+  fireEvent.mouseDown(cell(1, 1))
+  fireEvent.mouseEnter(cell(3, 1), held)
+  // Back over a cell already erased, which stays as it is.
+  fireEvent.mouseEnter(cell(1, 1), held)
+  fireEvent.mouseUp(window)
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(onChange.mock.lastCall?.[0].objects).toEqual([
+    { kind: 'key', x: 4, y: 2 },
+  ])
+})
+
+test('dragging with the select tool paints nothing', () => {
+  const { onChange, cell } = setup(wide)
+  fireEvent.mouseDown(cell(2, 1))
+  fireEvent.mouseEnter(cell(3, 1), held)
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+test('a drag released outside the window ends when the pointer comes back', () => {
+  const { onChange, cell, tool } = setup(wide)
+  tool('wall')
+  fireEvent.mouseDown(cell(1, 1))
+  fireEvent.mouseEnter(cell(2, 1), held)
+  fireEvent.mouseLeave(screen.getByRole('grid'))
+  // Back with no button down: the release was missed.
+  fireEvent.mouseEnter(cell(3, 1))
+  fireEvent.mouseEnter(cell(4, 1))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(onChange.mock.lastCall?.[0].tiles[1]).toEqual([1, 1, 1, 0, 0, 1])
+})
+
 test('places, moves, and erases objects, one per cell', () => {
   const { onChange, cell, tool } = setup()
   tool('guard')

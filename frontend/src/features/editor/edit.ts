@@ -122,3 +122,16 @@ export function moveBuilding(
     }
   return { ...map, buildings: map.buildings.with(i, moved) }
 }
+
+// The cells on a straight line from one cell to another, both ends included, so a fast drag
+// that skips cells still paints them.
+export function line(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): { x: number; y: number }[] {
+  const steps = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y))
+  return Array.from({ length: steps + 1 }, (_, i) => ({
+    x: Math.round(from.x + ((to.x - from.x) * i) / (steps || 1)),
+    y: Math.round(from.y + ((to.y - from.y) * i) / (steps || 1)),
+  }))
+}

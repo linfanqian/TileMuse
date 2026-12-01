@@ -4,6 +4,7 @@ import {
   buildingAt,
   eraseObject,
   inYard,
+  line,
   moveBuilding,
   moveObject,
   objectAt,
@@ -135,4 +136,15 @@ test('a pen yard is the cells inside its fence, and a house has none', () => {
   expect(inYard(pen, 1, 2)).toBe(false)
   expect(inYard(pen, 2, 3)).toBe(false)
   expect(inYard({ ...pen, kind: 'house' }, 2, 2)).toBe(false)
+})
+
+test('line holds every cell between two cells, ends included', () => {
+  expect(line({ x: 1, y: 1 }, { x: 4, y: 1 })).toEqual([
+    { x: 1, y: 1 },
+    { x: 2, y: 1 },
+    { x: 3, y: 1 },
+    { x: 4, y: 1 },
+  ])
+  expect(line({ x: 0, y: 0 }, { x: 2, y: 4 })).toHaveLength(5)
+  expect(line({ x: 2, y: 2 }, { x: 2, y: 2 })).toEqual([{ x: 2, y: 2 }])
 })

@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
   type Ref,
 } from 'react'
@@ -24,6 +25,7 @@ import {
   indexBuildings,
   indexObjects,
   isDoor,
+  line,
   moveBuilding,
   moveObject,
   paintTile,
@@ -124,7 +126,7 @@ type Props = {
 }
 
 export default function MapEditor({
-  map,
+  map: saved,
   kit,
   onChange,
   highlight = null,
@@ -136,16 +138,25 @@ export default function MapEditor({
   // What the canvas shows right now, set by the canvas once it has painted. Null until then,
   // or if it can't paint, and then every cell is drawn in color.
   const [art, setArt] = useState<Drawn | null>(null)
+  // The map while a drag paints it. The drag reaches onChange as one edit, on release.
+  const [stroke, setStroke] = useState<GameMap | null>(null)
+  // The same map, read by pointer events that come before React redraws.
+  const stroking = useRef<GameMap | null>(null)
+  // The map the drag began on. If App changes the map under it, as when it undoes the edit
+  // before, the drag is dropped: it holds that edit's tiles too.
+  const [base, setBase] = useState<GameMap | null>(null)
+  const live = stroke !== null && base === saved
+  const map = live ? stroke : saved
   useEffect(() => {
     let current = true
-    drawMap(kit, map).then(
-      (drawing) => current && setDrawn({ map, drawing }),
+    drawMap(kit, saved).then(
+      (drawing) => current && setDrawn({ map: saved, drawing }),
       () => {},
     )
     return () => {
       current = false
     }
-  }, [kit, map])
+  }, [kit, saved])
   const artIndex = useMemo(() => art && indexObjects(art.map), [art])
   const artBuildings = useMemo(() => art && indexBuildings(art.map), [art])
 
@@ -308,6 +319,73 @@ export default function MapEditor({
     if (next !== map) onChange(next)
   }
 
+  // The cells a drag has painted, each once, and the last one the pointer was on.
+  const painted = useRef(new Set<string>())
+  const last = useRef<Cell | null>(null)
+  // Set when a drag ends, so the click that follows its release doesn't paint again.
+  const stroked = useRef(false)
+  const strokes = tool === 'erase' || isTileTool(tool)
+
+  function brush(on: GameMap, cells: Cell[]): GameMap {
+    for (const { x, y } of cells) {
+      const key = cellKey(x, y)
+      if (painted.current.has(key)) continue
+      painted.current.add(key)
+      on =
+        tool === 'erase'
+          ? eraseObject(on, x, y)
+          : isTileTool(tool)
+            ? paintTile(on, x, y, TILE_TOOLS[tool])
+            : on
+    }
+    return on
+  }
+
+  function press(event: MouseEvent, x: number, y: number) {
+    stroked.current = false
+    if (event.button !== 0 || !strokes) return
+    // Keeps the drag from selecting text.
+    event.preventDefault()
+    painted.current = new Set()
+    last.current = { x, y }
+    stroking.current = brush(saved, [{ x, y }])
+    setBase(saved)
+    setStroke(stroking.current)
+  }
+
+  // Ends the drag, set while one runs.
+  const endStroke = useRef<(() => void) | null>(null)
+
+  function cross(event: MouseEvent, x: number, y: number) {
+    if (!stroking.current || !live) return
+    // Released outside the window, where the release isn't seen: the drag ended there.
+    if ((event.buttons & 1) === 0) return endStroke.current?.()
+    // Back on the map after leaving it, the drag goes on from here.
+    const from = last.current ?? { x, y }
+    stroking.current = brush(stroking.current, line(from, { x, y }))
+    last.current = { x, y }
+    setStroke(stroking.current)
+  }
+
+  // Released anywhere, even off the map, the drag ends.
+  useEffect(() => {
+    if (!stroke) return
+    const end = () => {
+      const done = stroking.current
+      stroking.current = null
+      stroked.current = true
+      last.current = null
+      setStroke(null)
+      if (done && live && done !== saved) onChange(done)
+    }
+    endStroke.current = end
+    window.addEventListener('mouseup', end)
+    return () => {
+      endStroke.current = null
+      window.removeEventListener('mouseup', end)
+    }
+  }, [stroke, live, saved, onChange])
+
   // The building the selection holds: one clicked on away from any object.
   const selectedHouse =
     selected && objectOn(selected.x, selected.y) === -1
@@ -343,6 +421,10 @@ export default function MapEditor({
   }
 
   function click(x: number, y: number) {
+    if (stroked.current) {
+      stroked.current = false
+      return
+    }
     if (tool === 'select') select(x, y)
     else if (tool === 'erase') edit(eraseObject(map, x, y))
     else if (isTileTool(tool)) edit(paintTile(map, x, y, TILE_TOOLS[tool]))
@@ -421,7 +503,10 @@ export default function MapEditor({
           <div
             ref={grid}
             role="grid"
-            onMouseLeave={() => setHover.current?.(null)}
+            onMouseLeave={() => {
+              setHover.current?.(null)
+              last.current = null
+            }}
             style={{
               position: 'relative',
               display: 'grid',
@@ -444,7 +529,11 @@ export default function MapEditor({
                     aria-label={describe({ x, y })}
                     aria-selected={isSelected}
                     onClick={() => click(x, y)}
-                    onMouseEnter={() => setHover.current?.({ x, y })}
+                    onMouseDown={(event) => press(event, x, y)}
+                    onMouseEnter={(event) => {
+                      setHover.current?.({ x, y })
+                      cross(event, x, y)
+                    }}
                     style={{
                       width: cell,
                       height: cell,
