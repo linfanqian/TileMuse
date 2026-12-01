@@ -76,7 +76,7 @@ def test_edited_drawing_matches_golden(kit, make_spec):
 
 
 def test_floor_next_to_the_void_casts_no_shadow():
-    # A notch of void above floor: no wall there, so no shadow under it.
+    # A notch of void above floor at (2, 2): no wall there, so no shadow under it at (2, 3).
     tiles = [
         [Tile.WALL] * 6,
         *([Tile.WALL, *[Tile.FLOOR] * 4, Tile.WALL] for _ in range(4)),
@@ -87,5 +87,5 @@ def test_floor_next_to_the_void_casts_no_shadow():
     drawing = draw(game_map, "dungeon")
     kit = load_tileset().kits["dungeon"]
     shadow = {e.name: e.id for e in load_tileset().catalog.entries}[kit.floor_shadow_top]
-    assert drawing.floor[2 + drawing.shift][2] != shadow
+    assert drawing.floor[3 + drawing.shift][2] != shadow
     assert drawing.floor[1 + drawing.shift][4] == shadow
