@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   exportMap,
   generate,
@@ -8,7 +8,8 @@ import {
   type MapSpec,
   type Violation,
 } from './api/client'
-import Interview from './features/interview/Interview'
+import ConfirmDialog from './features/confirm/ConfirmDialog'
+import Interview, { type InterviewState } from './features/interview/Interview'
 import SpecView from './features/interview/SpecView'
 import Transcript, { type Turn } from './features/interview/Transcript'
 import MapEditor from './features/editor/MapEditor'
@@ -16,9 +17,21 @@ import SideRail from './features/rail/SideRail'
 import SeedDialog from './features/seed/SeedDialog'
 import { randomSeed } from './features/seed/seed'
 import ViolationList from './features/violations/ViolationList'
+import {
+  EMPTY_SESSION,
+  loadSession,
+  saveSession,
+  type EditorState,
+  type Session,
+} from './session'
 import './App.css'
 
-type Screen = 'interview' | 'editor'
+type Screen = Session['screen']
+
+// What the confirm dialog asks about: Start over, or a new map over an edited one.
+type Confirming =
+  | { action: 'start-over' }
+  | { action: 'generate'; spec: MapSpec; turns: Turn[] }
 
 const REVOKE_AFTER_MS = 60_000
 
@@ -29,23 +42,41 @@ const sameProblem = (v: Violation) =>
 
 // Composes the features. Features never import each other; shared state lives here.
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('interview')
+  // The work saved before the page was last closed or reloaded. Read once, on the first render.
+  const [restored] = useState(loadSession)
+  const [screen, setScreen] = useState<Screen>(restored.screen)
   // Start over remounts the interview with this key, so its chat and draft start empty.
   const [session, setSession] = useState(0)
-  const [spec, setSpec] = useState<MapSpec | null>(null)
-  const [map, setMap] = useState<GameMap | null>(null)
-  const [seed, setSeed] = useState<number | null>(null)
+  // The interview's chat and draft, kept here only to be saved.
+  const [interviewState, setInterviewState] = useState<InterviewState>(
+    restored.interview,
+  )
+  // True while an interview message waits for its reply. It isn't saved, but Start over
+  // would still lose it.
+  const [interviewPending, setInterviewPending] = useState(false)
+  const [spec, setSpec] = useState<MapSpec | null>(
+    restored.editor?.spec ?? null,
+  )
+  const [map, setMap] = useState<GameMap | null>(restored.editor?.map ?? null)
+  const [seed, setSeed] = useState<number | null>(restored.editor?.seed ?? null)
+  // True once an edit to the map on screen is kept. A new map from the interview asks first.
+  const [edited, setEdited] = useState(restored.editor?.edited ?? false)
   // True while the seed dialog is open, to regenerate the map with a chosen seed.
   const [seedOpen, setSeedOpen] = useState(false)
+  const [confirming, setConfirming] = useState<Confirming | null>(null)
   // The interview chat that led to the map, shown in the editor's Chat tab.
-  const [chat, setChat] = useState<Turn[]>([])
+  const [chat, setChat] = useState<Turn[]>(restored.editor?.chat ?? [])
   // The cell an issue's "Show on map" points at. Cleared when the issues change.
   const [shown, setShown] = useState<{ x: number; y: number } | null>(null)
   // Counts generated maps. A new map remounts the editor, so no hover or selection carries over.
   const [generation, setGeneration] = useState(0)
   // The issues of the map on screen. An edit is checked against its violations.
-  const [violations, setViolations] = useState<Violation[]>([])
-  const [explanations, setExplanations] = useState<Explanation[]>([])
+  const [violations, setViolations] = useState<Violation[]>(
+    restored.editor?.violations ?? [],
+  )
+  const [explanations, setExplanations] = useState<Explanation[]>(
+    restored.editor?.explanations ?? [],
+  )
   // Why the last edit was undone. Cleared by the next edit or a new map.
   const [undone, setUndone] = useState<string | null>(null)
   // Two kinds of error, so neither can hide or clear the other. A validation error belongs to
@@ -64,6 +95,37 @@ export default function App() {
   const latest = useRef(0)
   // Bumped by Start over, so a map still being made for the old session is dropped.
   const current = useRef(0)
+
+  // The editor as it last stood with no edit being checked and no map being made. Until then
+  // the map on screen may still be undone or replaced, so this is what gets saved.
+  const committedEditor = useRef<EditorState | null>(restored.editor)
+
+  // Saves after every change, so a reload or a closed tab loses nothing. The interview is
+  // saved even while the map is busy, so a reply that finishes then isn't lost.
+  useEffect(() => {
+    if (!busy && !checking)
+      committedEditor.current =
+        map && spec && seed !== null
+          ? { spec, seed, map, violations, explanations, chat, edited }
+          : null
+    saveSession({
+      screen,
+      interview: interviewState,
+      editor: committedEditor.current,
+    })
+  }, [
+    busy,
+    checking,
+    screen,
+    interviewState,
+    map,
+    spec,
+    seed,
+    violations,
+    explanations,
+    chat,
+    edited,
+  ])
 
   // From the interview, with its chat and a random seed. The seed dialog passes its seed and
   // no chat, so the old chat stays.
@@ -85,6 +147,7 @@ export default function App() {
       setSpec(nextSpec)
       setSeed(nextSeed)
       setMap(result.map)
+      setEdited(false)
       if (turns) setChat(turns)
       setShown(null)
       setGeneration((n) => n + 1)
@@ -102,6 +165,31 @@ export default function App() {
     }
   }
 
+  // Stable, since the interview reports again whenever this changes.
+  const handleInterviewChange = useCallback(
+    (state: InterviewState, pending: boolean) => {
+      setInterviewState(state)
+      setInterviewPending(pending)
+    },
+    [],
+  )
+
+  // From the interview. A map with kept edits is replaced only once the user says so. An edit
+  // still being checked counts too: it may be kept before the new map arrives.
+  function requestGenerate(nextSpec: MapSpec, turns: Turn[]) {
+    if (busy) return
+    if (map && (edited || checking))
+      setConfirming({ action: 'generate', spec: nextSpec, turns })
+    else void handleGenerate(nextSpec, { turns })
+  }
+
+  // Asks first when there is a chat or a map to lose.
+  function requestStartOver() {
+    if (interviewState.turns.length > 0 || interviewPending || map)
+      setConfirming({ action: 'start-over' })
+    else startOver()
+  }
+
   function startOver() {
     current.current += 1
     latest.current += 1 // Drops replies for the old map's edits.
@@ -111,7 +199,11 @@ export default function App() {
     setSpec(null)
     setMap(null)
     setSeed(null)
+    setEdited(false)
     setSeedOpen(false)
+    setConfirming(null)
+    setInterviewState(EMPTY_SESSION.interview)
+    setInterviewPending(false)
     setChat([])
     setShown(null)
     setViolations([])
@@ -147,6 +239,7 @@ export default function App() {
       } else {
         setViolations(result.violations)
         setExplanations(result.explanations)
+        setEdited(true)
         setShown(null) // The issue it pointed at may be gone.
       }
       setValidateError(null)
@@ -221,7 +314,7 @@ export default function App() {
             </button>
           </div>
         )}
-        <button className="start-over" onClick={startOver}>
+        <button className="start-over" onClick={requestStartOver}>
           Start over
         </button>
       </header>
@@ -231,7 +324,10 @@ export default function App() {
       <div className="screen" hidden={screen !== 'interview'}>
         <Interview
           key={session}
-          onGenerate={(ready, turns) => void handleGenerate(ready, { turns })}
+          // Only the first interview picks up the saved chat. Start over begins an empty one.
+          initial={session === 0 ? restored.interview : undefined}
+          onChange={handleInterviewChange}
+          onGenerate={requestGenerate}
           generating={busy}
         />
       </div>
@@ -266,6 +362,27 @@ export default function App() {
             />
           </aside>
         </div>
+      )}
+      {confirming?.action === 'start-over' && (
+        <ConfirmDialog
+          title="Start over?"
+          message="The chat, the spec, and the map are cleared. This can't be undone."
+          confirm="Start over"
+          onCancel={() => setConfirming(null)}
+          onConfirm={startOver}
+        />
+      )}
+      {confirming?.action === 'generate' && (
+        <ConfirmDialog
+          title="Replace the edited map?"
+          message="A new map is made from the spec, and your edits to this map are lost."
+          confirm="Replace map"
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            setConfirming(null)
+            void handleGenerate(confirming.spec, { turns: confirming.turns })
+          }}
+        />
       )}
       {seedOpen && spec && seed !== null && (
         <SeedDialog
