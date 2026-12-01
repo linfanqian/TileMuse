@@ -77,6 +77,10 @@ class ThemeKit(BaseModel):
     description: str = Field(min_length=1)  # shown to the LLM to choose a kit
     floor: str
     floor_shadow_top: str | None = None  # floor row under a two-row top wall
+    # Outdoor kits draw the map's ground instead of the floor: grass, picked per cell from this
+    # list (repeat a name to weight it), and dirt.
+    grass: list[str] = []
+    dirt: str | None = None
     walls: dict[WallPiece, str]
     face_end_left: str | None = None  # ends of the lower row of a two-row top wall
     face_end_right: str | None = None
@@ -103,6 +107,8 @@ class ThemeKit(BaseModel):
         slots: list[tuple[str | None, Kind]] = [
             (self.floor, "floor"),
             (self.floor_shadow_top, "floor"),
+            *((name, "floor") for name in self.grass),
+            (self.dirt, "floor"),
             (self.face_end_left, "wall"),
             (self.face_end_right, "wall"),
             *((name, "wall") for name in self.walls.values()),
@@ -154,7 +160,7 @@ def _tile_use(kit: ThemeKit, entries: dict[str, TileEntry]) -> tuple[set[int], s
     for name in (*kit.walls.values(), kit.face_end_left, kit.face_end_right):
         if name:
             blocking.update(tiles(name))
-    for name in (kit.floor, kit.floor_shadow_top):
+    for name in (kit.floor, kit.floor_shadow_top, *kit.grass, kit.dirt):
         if name:
             walkable.update(tiles(name))
     for name in kit.doors.values():
@@ -172,7 +178,7 @@ def _check_blocking(theme: str, kit: ThemeKit, entries: dict[str, TileEntry]) ->
     and validator treat each object. A tile can't both block and be walked on in one kit, since
     the export gives each tile one `blocking` property."""
     walls = (*kit.walls.values(), kit.face_end_left, kit.face_end_right)
-    open_ground = (kit.floor, kit.floor_shadow_top, *kit.doors.values())
+    open_ground = (kit.floor, kit.floor_shadow_top, *kit.grass, kit.dirt, *kit.doors.values())
     for names, blocks, role in ((walls, True, "wall"), (open_ground, False, "floor or door")):
         for name in names:
             if name and entries[name].blocking != blocks:

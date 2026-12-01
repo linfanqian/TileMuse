@@ -6,7 +6,7 @@ import pytest
 from app.drawing import draw
 from app.generator import generate
 from app.kits import read_kits
-from app.models import GameMap, Tile
+from app.models import GameMap, Ground, Tile
 from app.tileset import load_tileset
 
 # Golden drawings of generated maps, one per kit and size. Update only on an intended change to
@@ -18,12 +18,12 @@ GOLDEN: dict[tuple[str, int, int], str] = {
     ("factory", 8, 6): "2ec8611e851b82a446b6f3e40684462371074f1113bc1b3450ba14d2f2f405f3",
     ("factory", 16, 12): "3aa967b1f85648d3027b3cc152b12578e0a9c8eb2bdc06f68076b42326292987",
     ("factory", 5, 9): "fef68a7773af1884dd427f02a9e88d6d76e06430914b15350345a2692a073b9d",
-    ("farm", 8, 6): "6969ef9191e6949dc485720c5cccaf7e26dff072b52238681de0f366ef1fcaaf",
-    ("farm", 16, 12): "b1956bf027ade3c5b2a88e2f1d73624aa96f26d78c3be438ce800ea6cda60b01",
-    ("farm", 5, 9): "c7dd3b37c1eb8fe361b65788fc727bc44ae06fbb654033e633d252d7a9cd562a",
-    ("town", 8, 6): "012ec7a0089fb185b01ffe15220064b57eb167ee0a72af9f02941e146cd66a33",
-    ("town", 16, 12): "4432d0e2d7dd27bc37b637475e2d66c07e16c274c43b42b249d03604c0e9ad65",
-    ("town", 5, 9): "f69e42f378365a724ec309e79207b5343e3751404f4e8b1bbd15540d797cadfd",
+    ("farm", 8, 6): "dfcec79e5a3708e229e6a9216a1bf4c979a9202af8ff48c8e9107a19165aece0",
+    ("farm", 16, 12): "4d04220c1ca9347fb5e04c67fd770328102ae8c5f5f2086829bb0011b968ba30",
+    ("farm", 5, 9): "ecbec1075399ddd787c3dfc3d485d3d2537439dc23700dff634dc41221fc63d7",
+    ("town", 8, 6): "21420a04f9c702c00e416d76a9d2f0f49a0986ef257fd9946a1c3e4bef2caf84",
+    ("town", 16, 12): "dca21d5f72a6013a2b2bfdb533be43ba8ecd24e235043f7e2c844195fe22ede7",
+    ("town", 5, 9): "410bba71c5137458e1713603dba7b57f1b465e4d732ccb6953a65c3e7d6f2257",
 }
 
 
@@ -65,8 +65,8 @@ def test_drawing_matches_golden(kit, size, make_spec):
 EDITED_GOLDEN: dict[str, str] = {
     "dungeon": "a12b379e2aee8268edad506dc841e0479160fe8c196b93898f1fa4b650bd3845",
     "factory": "56b5a93fe9b8fcd9a2fae59db199d8210f73e56b4792f5bbb41b29f3d0ac280f",
-    "farm": "fb8544837633356c925bc927b646cb4580ebacfab31301c1a150d26eeb3ce01f",
-    "town": "dc4d88d95528bea76976296094775931a9fbb5a70a6140c8a6c3c2f000079295",
+    "farm": "855046d85159bdb19e72844c026f092649dcaad3f139c6f385590ec8edff8d9d",
+    "town": "ae25d2ed532c2bd8c3cf3e5d512234573b27756c05526d5e0c801a235c17552a",
 }
 
 
@@ -89,3 +89,24 @@ def test_floor_next_to_the_void_casts_no_shadow():
     shadow = {e.name: e.id for e in load_tileset().catalog.entries}[kit.floor_shadow_top]
     assert drawing.floor[3 + drawing.shift][2] != shadow
     assert drawing.floor[1 + drawing.shift][4] == shadow
+
+
+def test_outdoor_kits_vary_the_grass_and_draw_dirt():
+    tiles = [[Tile.FLOOR] * 12 for _ in range(12)]
+    ground = [[Ground.GRASS] * 12 for _ in range(12)]
+    ground[5][5] = Ground.DIRT
+    game_map = GameMap(width=12, height=12, tiles=tiles, ground=ground)
+    kit = load_tileset().kits["town"]
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    floor = draw(game_map, "town").floor
+    assert floor[5][5] == ids[kit.dirt]
+    grass = {floor[y][x] for y in range(12) for x in range(12) if (x, y) != (5, 5)}
+    assert grass == {ids[name] for name in kit.grass}
+    assert draw(game_map, "town") == draw(game_map, "town")
+
+
+def test_kits_without_ground_tiles_draw_their_floor_on_dirt():
+    ground = [[Ground.DIRT] * 4 for _ in range(4)]
+    game_map = GameMap(width=4, height=4, tiles=[[Tile.FLOOR] * 4 for _ in range(4)], ground=ground)
+    floor_id = {e.name: e.id for e in load_tileset().catalog.entries}["sand_floor_a"]
+    assert all(t == floor_id for row in draw(game_map, "dungeon").floor for t in row)

@@ -201,6 +201,15 @@ def test_tileset_rejects_tile_that_both_blocks_and_is_walked_on():
         Tileset(catalog=catalog(*tiles(), opening), kits={"dungeon": kit(doors=doors)})
 
 
+@pytest.mark.parametrize("slot", ["grass", "dirt"])
+def test_tileset_rejects_ground_that_shares_a_wall_tile(slot):
+    wall_id = get_args(Kind).index("wall")
+    meadow = entry("meadow", id=wall_id)
+    ground = {"grass": ["meadow"]} if slot == "grass" else {"dirt": "meadow"}
+    with pytest.raises(ValidationError, match=rf"tiles \[{wall_id}\] both block"):
+        Tileset(catalog=catalog(*tiles(), meadow), kits={"dungeon": kit(**ground)})
+
+
 def test_blocking_tiles_follow_how_the_kit_uses_them():
     # Tile 1 is a wall here, though a walkable entry elsewhere shares it.
     end = entry("end", kind="decor", id=1)

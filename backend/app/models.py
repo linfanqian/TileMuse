@@ -20,6 +20,14 @@ class Tile(IntEnum):
     VOID = 3
 
 
+class Ground(IntEnum):
+    """What the ground looks like on a cell, apart from whether it can be walked on. Only kits
+    with ground tiles draw it; the rest draw their floor everywhere."""
+
+    GRASS = 0
+    DIRT = 1
+
+
 class MapObject(BaseModel):
     kind: str
     x: int
@@ -32,11 +40,19 @@ class GameMap(BaseModel):
     # tiles[y][x]. Bounded here too, so an oversized list is refused before each tile is checked.
     tiles: list[Annotated[list[Tile], Field(max_length=MAX_SIZE)]] = Field(max_length=MAX_SIZE)
     objects: list[MapObject] = Field(default=[], max_length=MAX_OBJECTS)
+    # ground[y][x], laid under the tiles. None is grass everywhere.
+    ground: list[Annotated[list[Ground], Field(max_length=MAX_SIZE)]] | None = Field(
+        default=None, max_length=MAX_SIZE
+    )
 
     @model_validator(mode="after")
     def check_shape(self) -> Self:
-        if len(self.tiles) != self.height or any(len(row) != self.width for row in self.tiles):
-            raise ValueError(f"tiles must be {self.height} rows of {self.width}")
+        for name, grid in (
+            ("tiles", self.tiles),
+            ("ground", self.tiles if self.ground is None else self.ground),
+        ):
+            if len(grid) != self.height or any(len(row) != self.width for row in grid):
+                raise ValueError(f"{name} must be {self.height} rows of {self.width}")
         for obj in self.objects:
             if not (0 <= obj.x < self.width and 0 <= obj.y < self.height):
                 raise ValueError(f"object {obj.kind!r} at ({obj.x}, {obj.y}) is outside the map")

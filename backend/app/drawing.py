@@ -8,7 +8,9 @@ and map row y is drawn at row y + shift, where shift is 1 for those kits and 0 f
 `tool_tiles` gives the tiles each editor tool paints, so the editor's palette shows the kit.
 
 Rules, from the tileset README:
-- The floor fills the whole drawing first, since some walls are see-through. Void cells have no
+- The floor fills the whole drawing first, since some walls are see-through. A kit with ground
+  tiles draws each cell's ground there instead: dirt, or grass varied by a hash of the cell, so
+  the same map always looks the same. Void cells have no
   floor, except where a tall top wall rises over them.
 - Openings are three cells wide: a wall end, the floor, and a wall end. The middle stays empty
   on the walls layer, so the floor shows through.
@@ -21,7 +23,7 @@ Rules, from the tileset README:
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import GameMap, Tile
+from app.models import GameMap, Ground, Tile
 from app.spec import ObjectKind
 from app.tileset import Side, ThemeKit, TileEntry, WallPiece, load_tileset
 from app.walkable import is_outside, outside_sides
@@ -60,6 +62,10 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
     tiles = game_map.tiles
 
     floor: Layer = [[entries[kit.floor].id] * w for _ in range(height)]
+    if kit.grass:
+        for y in range(h):
+            for x in range(w):
+                floor[y + shift][x] = _ground(kit, entries, game_map, x, y)
     for y in range(h):
         for x in range(w):
             if tiles[y][x] == Tile.VOID:
@@ -98,6 +104,21 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
         for obj in game_map.objects
     ]
     return Drawing(width=w, height=height, shift=shift, floor=floor, walls=walls, objects=objects)
+
+
+def _ground(kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap, x: int, y: int) -> int:
+    if game_map.ground and game_map.ground[y][x] == Ground.DIRT and kit.dirt:
+        return entries[kit.dirt].id
+    return entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
+
+
+def _cell_hash(x: int, y: int) -> int:
+    """A well-mixed number for a cell, the same on every run: no RNG, so drawing stays a pure
+    function of the map."""
+    h = (x * 0x9E3779B1 ^ y * 0x85EBCA77) & 0xFFFFFFFF
+    h = ((h ^ (h >> 16)) * 0x85EBCA6B) & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF
+    return h ^ (h >> 16)
 
 
 def tool_tiles(kit_name: str) -> dict[str, list[int]]:

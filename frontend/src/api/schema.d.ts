@@ -222,6 +222,8 @@ export interface components {
              * @default []
              */
             objects: components["schemas"]["MapObject"][];
+            /** Ground */
+            ground?: components["schemas"]["Ground"][][] | null;
         };
         /** GenerateRequest */
         GenerateRequest: {
@@ -237,6 +239,13 @@ export interface components {
             explanations: components["schemas"]["Explanation"][];
             map: components["schemas"]["GameMap"];
         };
+        /**
+         * Ground
+         * @description What the ground looks like on a cell, apart from whether it can be walked on. Only kits
+         *     with ground tiles draw it; the rest draw their floor everywhere.
+         * @enum {integer}
+         */
+        Ground: 0 | 1;
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */

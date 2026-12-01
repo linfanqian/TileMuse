@@ -61,8 +61,12 @@ def test_every_kit_draws_each_cell_with_its_tiles(kit_name):
     for y, row in enumerate(floor):
         shadow = kit.floor_shadow_top and y == 1 + shift
         for x, gid in enumerate(row):
-            expected = gids(kit.floor_shadow_top)[0] if shadow and 0 < x < W - 1 else floor_gid
-            assert gid == expected, (x, y)
+            if shadow and 0 < x < W - 1:
+                assert gid == gids(kit.floor_shadow_top)[0], (x, y)
+            elif kit.grass:
+                assert gid in {FIRST_GID + ENTRIES[name].id for name in kit.grass}, (x, y)
+            else:
+                assert gid == floor_gid, (x, y)
 
     def column(x: int, y: int, count: int) -> list[int]:
         return [walls[y + i][x] for i in range(count)]

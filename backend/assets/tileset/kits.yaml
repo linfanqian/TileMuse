@@ -35,6 +35,8 @@ dungeon:
 town:
   description: fenced outdoor yards
   floor: grass
+  grass: [grass, grass, grass, grass, grass, grass, grass, grass, grass, grass_tufts, grass_tufts, grass_flowers]
+  dirt: dirt_path
   walls:
     top: fence_top
     bottom: fence_horizontal
@@ -60,6 +62,8 @@ town:
 farm:
   description: fenced yards with crops or animals
   floor: grass
+  grass: [grass, grass, grass, grass, grass, grass, grass, grass, grass, grass_tufts, grass_tufts, grass_flowers]
+  dirt: dirt_path
   walls:
     top: fence_top
     bottom: fence_horizontal
