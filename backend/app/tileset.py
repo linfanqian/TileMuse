@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.kits import ASSETS, read_kits
 from app.models import BLOCKING_DECOR, CROP_STAGES, AnimalKind, CropPlant, DecorKind
-from app.spec import ObjectKind
+from app.spec import ObjectKind, ZoneKind
 from app.walkable import BLOCKING_KINDS
 
 Kind = Literal["floor", "wall", "door", "object", "decor", "character", "item"]
@@ -166,6 +166,18 @@ class ThemeKit(BaseModel):
             if len(stages) != CROP_STAGES:
                 raise ValueError(f"{plant} needs {CROP_STAGES} growth stages, not {len(stages)}")
         return crops
+
+    @property
+    def zone_kinds(self) -> list[ZoneKind]:
+        """The zones this kit fills in. Others still take up room, but draw as plain ground."""
+        fills = {
+            ZoneKind.HOUSE: self.house,
+            ZoneKind.FARM_PLOT: self.tilled,
+            ZoneKind.PEN: self.animals,
+            ZoneKind.GROVE: self.decor,
+            ZoneKind.PLAZA: self.decor,
+        }
+        return [kind for kind, pieces in fills.items() if pieces]
 
     @model_validator(mode="after")
     def check_forest_grass(self) -> Self:

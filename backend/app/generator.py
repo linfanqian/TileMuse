@@ -111,12 +111,13 @@ def _layout(spec: MapSpec, rng: Random) -> tuple[GameMap, tuple[int, int, int, i
 
 def _decorate(spec: MapSpec, rng: Random, game_map: GameMap) -> list[Decor]:
     """Decor on the open grass: off paths, farm rows, objects, buildings, and zones but groves,
-    which fill with trees and bushes, and plazas, which get a landmark. How often a cell gets any
-    follows seeded clumps, rises toward the map's edge, and falls toward paths. Blocking decor
+    which fill with trees and bushes, and plazas, which get a landmark, whatever the density. How
+    often a cell gets any follows seeded clumps, rises toward the map's edge, and falls toward
+    paths. Blocking decor
     keeps off the cells around zones, objects, doors, and building fronts, and is then cleared
     from wherever it cut off a cell the player could reach."""
     kinds = load_tileset().kits[spec.kit].decor
-    if spec.decor == "none" or not kinds:
+    if not kinds:
         return []
     tiles, ground = game_map.tiles, game_map.ground
     w, h = game_map.width, game_map.height

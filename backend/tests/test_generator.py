@@ -923,7 +923,7 @@ def test_fixed_seed_decor(make_spec):
     assert (len(decor), decor[0], decor[-1]) == GOLDEN_DECOR
     # Decor comes last, so the rest of the map is the same as without it.
     plain = generate(_decor_spec(make_spec, "organic", "none"), Random(3))
-    assert first.model_copy(update={"decor": []}) == plain
+    assert first.model_copy(update={"decor": []}) == plain.model_copy(update={"decor": []})
 
 
 GOLDEN_DECOR = (70, ("sprout", 8, 1), ("berry_bush", 10, 18))
@@ -935,7 +935,12 @@ def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make
         for d in ("sparse", "normal", "lush")
     ]
     assert counts == sorted(counts) and counts[0] < counts[-1]
-    assert generate(_decor_spec(make_spec, "organic", "none"), Random(1)).decor == []
+    # With none, only groves and plazas fill in.
+    plain = generate(_decor_spec(make_spec, "organic", "none"), Random(1))
+    filled = [set(_cells(z)) for z in plain.zones if z.kind in ("grove", "plaza")]
+    cells = {(d.x, d.y) for d in plain.decor}
+    assert len(filled) == 2 and all(zone & cells for zone in filled)
+    assert cells <= set().union(*filled)
     dungeon = _decor_spec(make_spec, "organic", "lush", kit="dungeon", boundary="wall")
     assert generate(dungeon, Random(1)).decor == []
 
