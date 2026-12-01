@@ -110,3 +110,56 @@ def test_kits_without_ground_tiles_draw_their_floor_on_dirt():
     game_map = GameMap(width=4, height=4, tiles=[[Tile.FLOOR] * 4 for _ in range(4)], ground=ground)
     floor_id = {e.name: e.id for e in load_tileset().catalog.entries}["sand_floor_a"]
     assert all(t == floor_id for row in draw(game_map, "dungeon").floor for t in row)
+
+
+def dirt_floor(rows: list[str], kit: str = "town") -> list[list[str]]:
+    """Draw a map whose ground is `#` for dirt and `.` for grass, `~` cells being void, and give
+    back the name of each dirt cell's floor tile ("" for grass and void)."""
+    tiles = [[Tile.VOID if c == "~" else Tile.FLOOR for c in row] for row in rows]
+    ground = [[Ground.DIRT if c == "#" else Ground.GRASS for c in row] for row in rows]
+    game_map = GameMap(width=len(rows[0]), height=len(rows), tiles=tiles, ground=ground)
+    names = {e.id: e.name for e in load_tileset().catalog.entries}
+    drawing = draw(game_map, kit)
+    return [
+        [names[drawing.floor[y + drawing.shift][x]] if c == "#" else "" for x, c in enumerate(row)]
+        for y, row in enumerate(rows)
+    ]
+
+
+@pytest.mark.parametrize("kit", ["town", "farm"])
+def test_a_dirt_patch_gets_edges_where_it_meets_grass(kit):
+    floor = dirt_floor([".....", ".###.", ".###.", ".###.", "....."], kit)
+    assert [row[1:4] for row in floor[1:4]] == [
+        ["dirt_patch_tl", "dirt_patch_t", "dirt_patch_tr"],
+        ["dirt_patch_l", "dirt_path", "dirt_patch_r"],
+        ["dirt_patch_bl", "dirt_patch_b", "dirt_patch_br"],
+    ]
+
+
+def test_dirt_with_grass_only_at_a_corner_gets_an_inner_corner():
+    floor = dirt_floor(["#####", "#.#.#", "#####", "#.#.#", "#####"])
+    assert floor[0][0] == "dirt_patch_inner_br"  # grass at (1, 1), down-right of it
+    assert floor[2][2] == "dirt_patch_inner_tl"  # four grass corners: the first wins
+    assert floor[0][4] == "dirt_patch_inner_bl"
+    assert floor[4][0] == "dirt_patch_inner_tr"
+    assert floor[4][4] == "dirt_patch_inner_tl"
+
+
+def test_dirt_draws_no_edge_along_the_map_or_the_void():
+    floor = dirt_floor(["~###", "~###", "~###"])
+    assert {name for row in floor for name in row if name} == {"dirt_path"}
+
+
+def test_a_dirt_strip_one_cell_wide_stays_plain():
+    floor = dirt_floor([".....", "#####", "....."])
+    assert set(floor[1]) == {"dirt_path"}
+    floor = dirt_floor([".#.", ".#.", ".#."])
+    assert {row[1] for row in floor} == {"dirt_path"}
+
+
+def test_kits_need_every_dirt_piece_or_none():
+    from app.tileset import ThemeKit
+
+    town = load_tileset().kits["town"].model_dump()
+    with pytest.raises(ValueError, match="dirt piece"):
+        ThemeKit.model_validate({**town, "dirt_edges": {"t": "dirt_patch_t"}})

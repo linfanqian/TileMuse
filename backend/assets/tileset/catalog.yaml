@@ -959,7 +959,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 145
   name: dirt_patch_t
@@ -967,7 +967,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 146
   name: dirt_patch_tr
@@ -975,7 +975,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 156
   name: dirt_patch_l
@@ -983,7 +983,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 158
   name: dirt_patch_r
@@ -991,7 +991,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 168
   name: dirt_patch_bl
@@ -999,7 +999,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 169
   name: dirt_patch_b
@@ -1007,7 +1007,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 170
   name: dirt_patch_br
@@ -1015,40 +1015,40 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 171
-  name: dirt_grass_inner_a
+  name: dirt_patch_inner_tl
   kind: floor
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: low
-  note: dirt with a small grass corner; probably inner corners of the dirt patch, orientation unverified
+  confidence: high
+  note: dirt with grass in one corner, for a dirt cell whose diagonal neighbour is grass
 - id: 172
-  name: dirt_grass_inner_b
+  name: dirt_patch_inner_tr
   kind: floor
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: low
-  note: dirt with a small grass corner; probably inner corners of the dirt patch, orientation unverified
+  confidence: high
+  note: dirt with grass in one corner, for a dirt cell whose diagonal neighbour is grass
 - id: 173
-  name: dirt_grass_inner_c
+  name: dirt_patch_inner_br
   kind: floor
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: low
-  note: dirt with a small grass corner; probably inner corners of the dirt patch, orientation unverified
+  confidence: high
+  note: dirt with grass in one corner, for a dirt cell whose diagonal neighbour is grass
 - id: 174
-  name: dirt_grass_inner_d
+  name: dirt_patch_inner_bl
   kind: floor
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: low
-  note: dirt with a small grass corner; probably inner corners of the dirt patch, orientation unverified
+  confidence: high
+  note: dirt with grass in one corner, for a dirt cell whose diagonal neighbour is grass
 - id: 177
   name: fence_top
   kind: wall

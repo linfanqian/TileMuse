@@ -9,9 +9,11 @@ and map row y is drawn at row y + shift, where shift is 1 for those kits and 0 f
 
 Rules, from the tileset README:
 - The floor fills the whole drawing first, since some walls are see-through. A kit with ground
-  tiles draws each cell's ground there instead: dirt, or grass varied by a hash of the cell, so
-  the same map always looks the same. Void cells have no
-  floor, except where a tall top wall rises over them.
+  tiles draws each cell's ground there instead: grass varied by a hash of the cell, so the same
+  map always looks the same, or dirt. A dirt cell next to grass takes the edge piece for its
+  grass sides; one with grass only at a corner takes an inner corner. Off-map and void neighbors
+  count as dirt, so no edge is drawn along the map's edge. A dirt strip one cell wide has no
+  piece and stays plain. Void cells have no floor, except where a tall top wall rises over them.
 - Openings are three cells wide: a wall end, the floor, and a wall end. The middle stays empty
   on the walls layer, so the floor shows through.
 - A top door goes on the lowest row of the top wall.
@@ -107,9 +109,32 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
 
 
 def _ground(kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap, x: int, y: int) -> int:
-    if game_map.ground and game_map.ground[y][x] == Ground.DIRT and kit.dirt:
-        return entries[kit.dirt].id
+    ground = game_map.ground
+    if ground and ground[y][x] == Ground.DIRT and kit.dirt:
+        return entries[kit.dirt_edges.get(_dirt_piece(game_map, x, y), kit.dirt)].id
     return entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
+
+
+def _dirt_piece(game_map: GameMap, x: int, y: int) -> str | None:
+    """The dirt piece for a dirt cell, or None for plain dirt."""
+
+    def grass(dx: int, dy: int) -> bool:
+        nx, ny = x + dx, y + dy
+        if is_outside(game_map.tiles, (nx, ny)):
+            return False
+        return game_map.ground is not None and game_map.ground[ny][nx] == Ground.GRASS
+
+    up, down, left, right = grass(0, -1), grass(0, 1), grass(-1, 0), grass(1, 0)
+    if (up and down) or (left and right):
+        return None
+    vertical = "t" if up else "b" if down else ""
+    side = "l" if left else "r" if right else ""
+    if vertical or side:
+        return vertical + side
+    for (dx, dy), corner in (((-1, -1), "tl"), ((1, -1), "tr"), ((-1, 1), "bl"), ((1, 1), "br")):
+        if grass(dx, dy):
+            return f"inner_{corner}"
+    return None
 
 
 def _cell_hash(x: int, y: int) -> int:

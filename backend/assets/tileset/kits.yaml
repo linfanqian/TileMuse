@@ -37,6 +37,19 @@ town:
   floor: grass
   grass: [grass, grass, grass, grass, grass, grass, grass, grass, grass, grass_tufts, grass_tufts, grass_flowers]
   dirt: dirt_path
+  dirt_edges:
+    tl: dirt_patch_tl
+    t: dirt_patch_t
+    tr: dirt_patch_tr
+    l: dirt_patch_l
+    r: dirt_patch_r
+    bl: dirt_patch_bl
+    b: dirt_patch_b
+    br: dirt_patch_br
+    inner_tl: dirt_patch_inner_tl
+    inner_tr: dirt_patch_inner_tr
+    inner_bl: dirt_patch_inner_bl
+    inner_br: dirt_patch_inner_br
   walls:
     top: fence_top
     bottom: fence_horizontal
@@ -64,6 +77,19 @@ farm:
   floor: grass
   grass: [grass, grass, grass, grass, grass, grass, grass, grass, grass, grass_tufts, grass_tufts, grass_flowers]
   dirt: dirt_path
+  dirt_edges:
+    tl: dirt_patch_tl
+    t: dirt_patch_t
+    tr: dirt_patch_tr
+    l: dirt_patch_l
+    r: dirt_patch_r
+    bl: dirt_patch_bl
+    b: dirt_patch_b
+    br: dirt_patch_br
+    inner_tl: dirt_patch_inner_tl
+    inner_tr: dirt_patch_inner_tr
+    inner_bl: dirt_patch_inner_bl
+    inner_br: dirt_patch_inner_br
   walls:
     top: fence_top
     bottom: fence_horizontal

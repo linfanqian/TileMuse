@@ -73,6 +73,12 @@ class Catalog(BaseModel):
         return self
 
 
+# A dirt piece names the sides or, for inner corners, the one corner where grass shows.
+DirtPiece = Literal[
+    "tl", "t", "tr", "l", "r", "bl", "b", "br", "inner_tl", "inner_tr", "inner_bl", "inner_br"
+]
+
+
 class ThemeKit(BaseModel):
     description: str = Field(min_length=1)  # shown to the LLM to choose a kit
     floor: str
@@ -81,6 +87,8 @@ class ThemeKit(BaseModel):
     # list (repeat a name to weight it), and dirt.
     grass: list[str] = []
     dirt: str | None = None
+    # Dirt pieces with grass along their edges, picked from which neighbors are grass.
+    dirt_edges: dict[DirtPiece, str] = {}
     walls: dict[WallPiece, str]
     face_end_left: str | None = None  # ends of the lower row of a two-row top wall
     face_end_right: str | None = None
@@ -91,6 +99,11 @@ class ThemeKit(BaseModel):
     @classmethod
     def check_walls(cls, walls: dict[WallPiece, str]) -> dict[WallPiece, str]:
         return _require_all(walls, get_args(WallPiece), "wall piece")
+
+    @field_validator("dirt_edges")
+    @classmethod
+    def check_dirt_edges(cls, edges: dict[DirtPiece, str]) -> dict[DirtPiece, str]:
+        return _require_all(edges, get_args(DirtPiece), "dirt piece") if edges else edges
 
     @field_validator("doors")
     @classmethod
@@ -109,6 +122,7 @@ class ThemeKit(BaseModel):
             (self.floor_shadow_top, "floor"),
             *((name, "floor") for name in self.grass),
             (self.dirt, "floor"),
+            *((name, "floor") for name in self.dirt_edges.values()),
             (self.face_end_left, "wall"),
             (self.face_end_right, "wall"),
             *((name, "wall") for name in self.walls.values()),
@@ -160,7 +174,7 @@ def _tile_use(kit: ThemeKit, entries: dict[str, TileEntry]) -> tuple[set[int], s
     for name in (*kit.walls.values(), kit.face_end_left, kit.face_end_right):
         if name:
             blocking.update(tiles(name))
-    for name in (kit.floor, kit.floor_shadow_top, *kit.grass, kit.dirt):
+    for name in (kit.floor, kit.floor_shadow_top, *kit.grass, kit.dirt, *kit.dirt_edges.values()):
         if name:
             walkable.update(tiles(name))
     for name in kit.doors.values():
@@ -179,6 +193,7 @@ def _check_blocking(theme: str, kit: ThemeKit, entries: dict[str, TileEntry]) ->
     the export gives each tile one `blocking` property."""
     walls = (*kit.walls.values(), kit.face_end_left, kit.face_end_right)
     open_ground = (kit.floor, kit.floor_shadow_top, *kit.grass, kit.dirt, *kit.doors.values())
+    open_ground = (*open_ground, *kit.dirt_edges.values())
     for names, blocks, role in ((walls, True, "wall"), (open_ground, False, "floor or door")):
         for name in names:
             if name and entries[name].blocking != blocks:
