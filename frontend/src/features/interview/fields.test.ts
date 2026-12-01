@@ -79,6 +79,7 @@ test('a half-set size does not count as every field set', () => {
     kit: 'dungeon',
     width: 20,
     height: 14,
+    shape: 'rect',
     doors: 1,
     objects: [],
     rules: [],

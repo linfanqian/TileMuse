@@ -20,6 +20,7 @@ const SPEC: client.MapSpec = {
   kit: 'dungeon',
   width: 4,
   height: 4,
+  shape: 'rect',
   doors: 1,
   objects: [],
   rules: [],

@@ -79,7 +79,7 @@ Rules = Annotated[
 # schema sent to Claude still lists the allowed values. `theme` stays free text.
 Kit = Literal[tuple(read_kits())]
 
-SpecField = Literal["theme", "mood", "kit", "width", "height", "doors", "objects", "rules"]
+SpecField = Literal["theme", "mood", "kit", "width", "height", "shape", "doors", "objects", "rules"]
 
 
 def doors_on_wall(length: int) -> int:
@@ -101,12 +101,19 @@ def density(objects: int, interior: int) -> float:
     return objects / interior
 
 
+# The map's outline: its whole bounding rectangle, or a seeded blob inside it. An organic map
+# has less room than its rectangle, so its spec is checked against the rectangle, the most it
+# could hold; a blob too small for the spec falls back to the rectangle.
+Shape = Literal["rect", "organic"]
+
+
 class MapSpec(BaseModel):
     theme: Label
     mood: Label
     kit: Kit
     width: Size
     height: Size
+    shape: Shape = "rect"
     doors: Doors = 1
     objects: Objects = []
     rules: Rules = []
@@ -170,6 +177,7 @@ class SpecDraft(BaseModel):
     kit: Kit | None = None
     width: Size | None = None
     height: Size | None = None
+    shape: Shape | None = None
     doors: Doors | None = None
     objects: Objects | None = None
     rules: Rules | None = None

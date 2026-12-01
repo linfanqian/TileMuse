@@ -12,6 +12,7 @@ FULL_SPEC = {
     "kit": "dungeon",
     "width": 20,
     "height": 14,
+    "shape": "rect",
     "doors": 2,
     "objects": [
         {"kind": "player_spawn", "count": 1},

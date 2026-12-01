@@ -3,21 +3,27 @@
 Every map has a one-row top wall. A kit with a taller wall adds the rest when it is drawn, so the
 spec's interior stays true for every kit.
 
+An organic spec gets a seeded outline (see outline.py), with doors on its straight runs of wall.
+If no outline fits the spec, the map is a rectangle.
+
 Each layout starts with a network: connected cells that join every door, spawn, and chest.
 Other blocking objects stay off it, so they can't cut the player off.
 """
 
+from collections import deque
 from random import Random
 
 from app.models import GameMap, MapObject, Tile
-from app.spec import MapSpec, MinDistanceRule, ObjectKind, doors_on_wall
-from app.walkable import BLOCKING_KINDS, Cell, neighbors, reachable
+from app.outline import organic
+from app.spec import MapSpec, MaxDensityRule, MinDistanceRule, ObjectKind, density, doors_on_wall
+from app.walkable import BLOCKING_KINDS, Cell, interior, neighbors, outside_sides, reachable
 
 ATTEMPTS = 20  # Layouts to try before keeping the one with the fewest misses.
 CANDIDATES = 100  # Cells to compare for each object, once one fits. Bounds the time.
 # Distance rules may be impossible to meet, so retry those misses only while
 # (tries * objects^2) stays below this. Walkable misses always get every attempt.
 RULE_RETRY_LIMIT = 200_000
+OUTLINE_TRIES = 5  # Organic outlines to try per layout before falling back to a rectangle.
 
 
 def generate(spec: MapSpec, rng: Random) -> GameMap:
@@ -35,17 +41,36 @@ def generate(spec: MapSpec, rng: Random) -> GameMap:
 
 
 def _layout(spec: MapSpec, rng: Random) -> tuple[GameMap, tuple[int, int]]:
-    """One map, and its misses: objects the player can't reach, then distance rule breaks."""
+    """One map, and its misses: objects the player can't reach, then distance rule breaks. An
+    organic outline that leaves something unreachable is weighed against a rectangle, which
+    has more room off the paths between doors."""
+    outline = _organic_outline(spec, rng) if spec.shape == "organic" else None
+    if outline is None:
+        return _furnish(spec, rng, *_rectangle(spec, rng))
+    organic_layout = _furnish(spec, rng, *outline)
+    if organic_layout[1][0] == 0:
+        return organic_layout
+    return min(organic_layout, _furnish(spec, rng, *_rectangle(spec, rng)), key=lambda r: r[1])
+
+
+def _rectangle(spec: MapSpec, rng: Random) -> tuple[list[list[Tile]], list[Cell]]:
     w, h = spec.width, spec.height
     tiles = [
         [Tile.WALL if x in (0, w - 1) or y in (0, h - 1) else Tile.FLOOR for x in range(w)]
         for y in range(h)
     ]
-    doors = _place_doors(spec, rng)
+    return tiles, _place_doors(spec, rng)
+
+
+def _furnish(
+    spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Cell]
+) -> tuple[GameMap, tuple[int, int]]:
+    """Put the doors and objects on an outline, and count the misses."""
+    w, h = spec.width, spec.height
     for x, y in doors:
         tiles[y][x] = Tile.DOOR
 
-    free = [(x, y) for y in range(1, h - 1) for x in range(1, w - 1)]
+    free = [(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.FLOOR]
     interior = set(free)
     rng.shuffle(free)
 
@@ -56,11 +81,12 @@ def _layout(spec: MapSpec, rng: Random) -> tuple[GameMap, tuple[int, int]]:
     room = len(interior) - blockers  # The most cells the network can take.
 
     # Insertion-ordered, so ties never depend on how a set hashes.
-    entrance = _inside(doors[0], w, h)
+    entrance = _inside(tiles, doors[0])
     network: dict[Cell, None] = {entrance: None}
     for door in doors[1:]:
-        cell = _inside(door, w, h)
-        for step in (cell, *(_path(cell, network, set(), rng) or ())):
+        cell = _inside(tiles, door)
+        path = _path(cell, network, interior, set(), rng) or _shortest_path(cell, network, interior)
+        for step in (cell, *path):
             network[step] = None
 
     blocked: set[Cell] = set()
@@ -80,7 +106,7 @@ def _layout(spec: MapSpec, rng: Random) -> tuple[GameMap, tuple[int, int]]:
             return []
         if len(network) >= room:  # Skips the slow path search once nothing more can join.
             return None
-        path = _path(cell, network, blocked, rng)
+        path = _path(cell, network, interior, blocked, rng)
         if path is None:
             return None
         steps = [cell, *path] if kind == ObjectKind.PLAYER_SPAWN else path
@@ -146,16 +172,71 @@ def _door_positions(length: int, count: int, rng: Random) -> list[int]:
     return [2 + 3 * i + shift for i, shift in enumerate(shifts)]
 
 
-def _inside(door: Cell, width: int, height: int) -> Cell:
-    """The interior cell next to a door."""
+def _inside(tiles: list[list[Tile]], door: Cell) -> Cell:
+    """The cell a door opens into: across from its first side outside."""
     x, y = door
-    return min(max(x, 1), width - 2), min(max(y, 1), height - 2)
+    top, bottom, left, _ = outside_sides(tiles, door)
+    if top or bottom:
+        return x, y + (1 if top else -1)
+    return x + (1 if left else -1), y
+
+
+def _organic_outline(spec: MapSpec, rng: Random) -> tuple[list[list[Tile]], list[Cell]] | None:
+    """A seeded organic outline and its doors, or None if none of a few tries fits the spec:
+    room for the objects, and a spot for each door."""
+    total = sum(o.count for o in spec.objects)
+    cap = next((r.max for r in spec.rules if isinstance(r, MaxDensityRule)), None)
+    for _ in range(OUTLINE_TRIES):
+        tiles = organic(spec.width, spec.height, rng)
+        if not any(Tile.VOID in row for row in tiles):
+            continue  # The blob filled its box: that's a rectangle, so try another.
+        floor = sum(row.count(Tile.FLOOR) for row in tiles)
+        doors = _outline_doors(tiles, spec.doors, rng)
+        # Room for every object, and for the cell inside each door, which stays walkable.
+        fits = floor >= total + spec.doors
+        if cap is not None:
+            fits = fits and density(total, interior(tiles)) <= cap
+        if doors is not None and fits:
+            return tiles, doors
+    return None
+
+
+def _outline_doors(tiles: list[list[Tile]], count: int, rng: Random) -> list[Cell] | None:
+    """Door spots on straight runs of wall, spread out: the first at random, each next one as
+    far as it can be from those chosen. A spot needs wall on both sides along the run, for the
+    door's ends, and floor across from the outside. Spots stay 3 apart, so doors never share
+    a wall end. None if there aren't enough."""
+    spots = []
+    for y, row in enumerate(tiles):
+        for x, tile in enumerate(row):
+            sides = outside_sides(tiles, (x, y))
+            if tile != Tile.WALL or sum(sides) != 1:
+                continue
+            along = ((x - 1, y), (x + 1, y)) if sides[0] or sides[1] else ((x, y - 1), (x, y + 1))
+            ix, iy = _inside(tiles, (x, y))
+            if tiles[iy][ix] == Tile.FLOOR and all(tiles[b][a] == Tile.WALL for a, b in along):
+                spots.append((x, y))
+    if not spots:
+        return None
+    chosen = [rng.choice(spots)]
+    while len(chosen) < count:
+
+        def gap(spot: Cell) -> int:
+            return min(abs(spot[0] - x) + abs(spot[1] - y) for x, y in chosen)
+
+        far = max(spots, key=gap)
+        if gap(far) < 3:
+            return None
+        chosen.append(far)
+    return chosen
 
 
 def _path(
-    cell: Cell, network: dict[Cell, None], blocked: set[Cell], rng: Random
+    cell: Cell, network: dict[Cell, None], interior: set[Cell], blocked: set[Cell], rng: Random
 ) -> list[Cell] | None:
-    """The cells between `cell` and the nearest network cell, or None if blocked on the way."""
+    """The cells between `cell` and the nearest network cell, stepping straight toward it, or
+    None if blocked on the way. A step must stay on the floor: in a rectangle it always does,
+    but an organic outline can bend in between."""
     x, y = cell
     target_x, target_y = min(network, key=lambda c: abs(c[0] - x) + abs(c[1] - y))
     path = []
@@ -165,12 +246,33 @@ def _path(
             steps.append((x + (1 if target_x > x else -1), y))
         if y != target_y:
             steps.append((x, y + (1 if target_y > y else -1)))
-        steps = [step for step in steps if step not in blocked]
+        steps = [step for step in steps if step not in blocked and step in interior]
         if not steps:
             return None
         x, y = rng.choice(steps)
         path.append((x, y))
     return path[:-1]  # The last step is already in the network.
+
+
+def _shortest_path(cell: Cell, network: dict[Cell, None], interior: set[Cell]) -> list[Cell]:
+    """The cells between `cell` and the network along a shortest walk on the floor, for when the
+    straight path is cut by the outline. Empty if `cell` is in the network or can't reach it."""
+    came: dict[Cell, Cell | None] = {cell: None}
+    queue = deque([cell])
+    while queue:
+        current = queue.popleft()
+        if current in network:
+            path = []
+            step = came[current]
+            while step is not None and step != cell:
+                path.append(step)
+                step = came[step]
+            return path
+        for step in neighbors(current):
+            if step in interior and step not in came:
+                came[step] = current
+                queue.append(step)
+    return []
 
 
 def _grow(

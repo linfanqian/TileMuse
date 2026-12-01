@@ -22,6 +22,7 @@ const ROWS: { label: string; fields: Field[] }[] = [
   { label: 'Mood', fields: ['mood'] },
   { label: 'Tile kit', fields: ['kit'] },
   { label: 'Size', fields: ['width', 'height'] },
+  { label: 'Shape', fields: ['shape'] },
   { label: 'Doors', fields: ['doors'] },
   { label: 'Objects', fields: ['objects'] },
   { label: 'Layout rules', fields: ['rules'] },

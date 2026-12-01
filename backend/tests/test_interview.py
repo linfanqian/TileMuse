@@ -93,7 +93,7 @@ def test_interview_retries_a_finish_with_missing_fields(fake_llm):
     assert result.message == "How big should the room be?"
     assert result.question == Question.model_validate(QUESTION)
     feedback = fake_llm.requests[1]["messages"][-1]["content"][0]["content"]
-    assert "missing: mood, kit, width, height, doors, objects, rules" in feedback
+    assert "missing: mood, kit, width, height, shape, doors, objects, rules" in feedback
 
 
 def test_interview_retries_a_complete_draft_that_does_not_fit(fake_llm, make_spec):

@@ -5,7 +5,8 @@ import pytest
 
 from app.generator import generate
 from app.models import GameMap, Tile
-from app.walkable import BLOCKING_KINDS, Cell, reachable
+from app.validator import validate
+from app.walkable import BLOCKING_KINDS, Cell, exits, outside_sides, reachable
 
 SEEDS = range(40)
 
@@ -284,3 +285,119 @@ def test_walking_objects_keep_a_reachable_cell_in_a_packed_room(make_spec):
         ((spawn),) = cells_of(game_map, "player_spawn")
         cells = {(o.x, o.y) for o in game_map.objects if o.kind not in BLOCKING_KINDS}
         assert cells | set(doors_of(game_map)) <= walkable_from(game_map, spawn)
+
+
+def organic_spec(make_spec, **overrides):
+    fields = {
+        "kit": "town",
+        "width": 20,
+        "height": 14,
+        "shape": "organic",
+        "doors": 2,
+        "objects": [
+            {"kind": "player_spawn", "count": 1},
+            {"kind": "cover", "count": 8},
+            {"kind": "chest", "count": 2},
+        ],
+    }
+    return make_spec(**{**fields, **overrides})
+
+
+def test_fixed_seed_golden_organic_map(make_spec):
+    spec = organic_spec(
+        make_spec,
+        width=14,
+        height=10,
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 3}],
+    )
+    game_map = generate(spec, Random(42))
+    assert game_map.tiles == [
+        [3, 3, 3, 3, 3, 3, 1, 1, 1, 1, 1, 1, 2, 1],
+        [3, 3, 3, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+        [3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 3],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3],
+    ]
+    assert [(o.kind, o.x, o.y) for o in game_map.objects] == [
+        ("player_spawn", 10, 6),
+        ("cover", 6, 2),
+        ("cover", 5, 5),
+        ("cover", 7, 1),
+    ]
+
+
+def test_rect_is_the_default_shape(make_spec):
+    spec = make_spec(objects=[{"kind": "player_spawn", "count": 1}])
+    assert spec.shape == "rect"
+    assert generate(spec, Random(1)) == generate(
+        spec.model_copy(update={"shape": "rect"}), Random(1)
+    )
+
+
+@pytest.mark.parametrize(("width", "height", "doors"), [(12, 9, 1), (20, 14, 3), (40, 30, 4)])
+@pytest.mark.parametrize("seed", range(10))
+def test_organic_map_has_an_outline_and_valid_doors(make_spec, width, height, doors, seed):
+    spec = organic_spec(make_spec, width=width, height=height, doors=doors)
+    game_map = generate(spec, Random(seed))
+    assert any(Tile.VOID in row for row in game_map.tiles)
+    assert sorted(exits(game_map.tiles)) == sorted(doors_of(game_map))
+    assert len(doors_of(game_map)) == doors
+    for x, y in doors_of(game_map):
+        top, bottom, left, right = outside_sides(game_map.tiles, (x, y))
+        assert top + bottom + left + right == 1
+        along = [(x - 1, y), (x + 1, y)] if top or bottom else [(x, y - 1), (x, y + 1)]
+        assert all(game_map.tiles[b][a] == Tile.WALL for a, b in along)
+    assert validate(game_map, spec) == []
+
+
+def test_organic_objects_sit_on_floor(make_spec):
+    game_map = generate(organic_spec(make_spec), Random(5))
+    assert all(game_map.tiles[o.y][o.x] == Tile.FLOOR for o in game_map.objects)
+
+
+def test_organic_map_too_small_for_its_spec_falls_back_to_a_rectangle(make_spec):
+    # A 6x6 blob has fewer floor cells than its 4x4 inside rectangle, which 16 covers fill.
+    spec = organic_spec(
+        make_spec, width=6, height=6, doors=1, objects=[{"kind": "cover", "count": 16}]
+    )
+    game_map = generate(spec, Random(0))
+    assert not any(Tile.VOID in row for row in game_map.tiles)
+
+
+def test_organic_map_keeps_the_density_cap(make_spec):
+    spec = organic_spec(make_spec, rules=[{"type": "max_density", "max": 0.06}])
+    for seed in range(10):
+        game_map = generate(spec, Random(seed))
+        assert not [v for v in validate(game_map, spec) if v.code == "max_density"]
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_organic_paths_stay_on_the_floor(make_spec, seed):
+    spec = organic_spec(make_spec, width=30, height=20, doors=4)
+    game_map = generate(spec, Random(seed))
+    assert validate(game_map, spec) == []
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_crowded_organic_map_keeps_every_exit_reachable(make_spec, seed):
+    # 38 covers fill the 10x8 rectangle's inside except the path between its doors; an organic
+    # blob has no room for that path, so the rectangle wins.
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 38}]
+    spec = organic_spec(make_spec, width=10, height=8, doors=2, objects=objects)
+    game_map = generate(spec, Random(seed))
+    assert not [v for v in validate(game_map, spec) if v.code.endswith("_unreachable")]
+
+
+def test_organic_outline_skips_a_blob_that_fills_its_box(make_spec):
+    from app.generator import _organic_outline
+
+    # Seed 137's first 7x6 blob fills the whole box.
+    spec = make_spec(width=7, height=6, shape="organic", doors=1, objects=[])
+    outline = _organic_outline(spec, Random(137))
+    assert outline is not None
+    assert any(Tile.VOID in row for row in outline[0])

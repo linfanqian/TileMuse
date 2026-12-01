@@ -14,6 +14,7 @@ const SPEC: MapSpec = {
   kit: 'dungeon',
   width: 2,
   height: 1,
+  shape: 'rect',
   doors: 1,
   objects: [],
   rules: [],

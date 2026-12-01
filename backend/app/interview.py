@@ -16,6 +16,7 @@ from app.spec import (
     MapSpec,
     Objects,
     Rules,
+    Shape,
     Size,
     SpecDraft,
     SpecField,
@@ -34,6 +35,8 @@ The spec must be consistent:
 - theme is free text. kit is the tile art, so choose the closest one: {_KITS}.
 - width and height are 4-128 tiles, including the outer walls. Objects go on the \
 (width - 2) * (height - 2) interior tiles.
+- shape is "rect" for a room that fills its width and height, or "organic" for an irregular \
+outline inside them, like a clearing or a cave. An organic map holds less than its rectangle.
 - doors is 1-8. Doors are the way out, so count any exits the user asks for as doors. At most \
 2 * ((width - 2) // 3) + 2 * ((height - 2) // 3) doors fit, rounding each division down, so a \
 4x4 room has none.
@@ -97,6 +100,7 @@ class _SubmittedDraft(SpecDraft):
     kit: Kit | None
     width: Size | None
     height: Size | None
+    shape: Shape | None
     doors: Doors | None
     objects: Objects | None
     rules: Rules | None

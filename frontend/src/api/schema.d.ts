@@ -317,6 +317,12 @@ export interface components {
             /** Height */
             height: number;
             /**
+             * Shape
+             * @default rect
+             * @enum {string}
+             */
+            shape: "rect" | "organic";
+            /**
              * Doors
              * @default 1
              */
@@ -383,7 +389,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "theme" | "mood" | "kit" | "width" | "height" | "doors" | "objects" | "rules";
+            field: "theme" | "mood" | "kit" | "width" | "height" | "shape" | "doors" | "objects" | "rules";
             /** Reason */
             reason: string;
             /** Suggestions */
@@ -406,6 +412,8 @@ export interface components {
             width?: number | null;
             /** Height */
             height?: number | null;
+            /** Shape */
+            shape?: ("rect" | "organic") | null;
             /** Doors */
             doors?: number | null;
             /** Objects */
