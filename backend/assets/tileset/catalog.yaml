@@ -2862,3 +2862,147 @@ entries:
   tags: [entrance, opening, 'on:right', 'set:factory_metal']
   confidence: high
   note: same shape as the dungeon side opening
+- id: 138
+  name: forest_green_tl
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 139
+  name: forest_green_t
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 140
+  name: forest_green_tr
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 150
+  name: forest_green_l
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 151
+  name: forest_green_c
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 152
+  name: forest_green_r
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 162
+  name: forest_green_bl
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 163
+  name: forest_green_b
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 164
+  name: forest_green_br
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 141
+  name: forest_orange_tl
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 142
+  name: forest_orange_t
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 143
+  name: forest_orange_tr
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 153
+  name: forest_orange_l
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 154
+  name: forest_orange_c
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 155
+  name: forest_orange_r
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 165
+  name: forest_orange_bl
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 166
+  name: forest_orange_b
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 167
+  name: forest_orange_br
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass

@@ -1,7 +1,7 @@
 """Shared contracts between pipeline stages. Imports nothing from app."""
 
 from enum import IntEnum
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -34,6 +34,10 @@ class MapObject(BaseModel):
     y: int
 
 
+# What surrounds the map: the kit's walls, or a forest of trees on the walls and the void.
+Boundary = Literal["wall", "forest"]
+
+
 class GameMap(BaseModel):
     width: int = Field(ge=1, le=MAX_SIZE)
     height: int = Field(ge=1, le=MAX_SIZE)
@@ -44,6 +48,7 @@ class GameMap(BaseModel):
     ground: list[Annotated[list[Ground], Field(max_length=MAX_SIZE)]] | None = Field(
         default=None, max_length=MAX_SIZE
     )
+    boundary: Boundary = "wall"
 
     @model_validator(mode="after")
     def check_shape(self) -> Self:

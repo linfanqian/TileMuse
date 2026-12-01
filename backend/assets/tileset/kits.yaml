@@ -50,6 +50,17 @@ town:
     inner_tr: dirt_patch_inner_tr
     inner_bl: dirt_patch_inner_bl
     inner_br: dirt_patch_inner_br
+  forest:
+    tl: forest_green_tl
+    t: forest_green_t
+    tr: forest_green_tr
+    l: forest_green_l
+    c: forest_green_c
+    r: forest_green_r
+    bl: forest_green_bl
+    b: forest_green_b
+    br: forest_green_br
+    lone: tree_small_green
   walls:
     top: fence_top
     bottom: fence_horizontal
@@ -90,6 +101,17 @@ farm:
     inner_tr: dirt_patch_inner_tr
     inner_bl: dirt_patch_inner_bl
     inner_br: dirt_patch_inner_br
+  forest:
+    tl: forest_green_tl
+    t: forest_green_t
+    tr: forest_green_tr
+    l: forest_green_l
+    c: forest_green_c
+    r: forest_green_r
+    bl: forest_green_bl
+    b: forest_green_b
+    br: forest_green_br
+    lone: tree_small_green
   walls:
     top: fence_top
     bottom: fence_horizontal

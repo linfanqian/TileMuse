@@ -23,6 +23,7 @@ beforeEach(() => {
 const start: GameMap = {
   width: 4,
   height: 3,
+  boundary: 'wall',
   tiles: [
     [1, 2, 1, 1],
     [1, 0, 0, 1],

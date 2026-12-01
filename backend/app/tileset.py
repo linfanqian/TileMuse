@@ -79,6 +79,11 @@ DirtPiece = Literal[
 ]
 
 
+# A forest piece names the sides where open ground shows, like a dirt piece; "c" is the inside
+# of the mass, and "lone" a tree standing by itself.
+ForestPiece = Literal["tl", "t", "tr", "l", "c", "r", "bl", "b", "br", "lone"]
+
+
 class ThemeKit(BaseModel):
     description: str = Field(min_length=1)  # shown to the LLM to choose a kit
     floor: str
@@ -89,6 +94,8 @@ class ThemeKit(BaseModel):
     dirt: str | None = None
     # Dirt pieces with grass along their edges, picked from which neighbors are grass.
     dirt_edges: dict[DirtPiece, str] = {}
+    # Tree clump pieces, for a map whose boundary is forest.
+    forest: dict[ForestPiece, str] = {}
     walls: dict[WallPiece, str]
     face_end_left: str | None = None  # ends of the lower row of a two-row top wall
     face_end_right: str | None = None
@@ -104,6 +111,17 @@ class ThemeKit(BaseModel):
     @classmethod
     def check_dirt_edges(cls, edges: dict[DirtPiece, str]) -> dict[DirtPiece, str]:
         return _require_all(edges, get_args(DirtPiece), "dirt piece") if edges else edges
+
+    @field_validator("forest")
+    @classmethod
+    def check_forest(cls, forest: dict[ForestPiece, str]) -> dict[ForestPiece, str]:
+        return _require_all(forest, get_args(ForestPiece), "forest piece") if forest else forest
+
+    @model_validator(mode="after")
+    def check_forest_grass(self) -> Self:
+        if self.forest and not self.grass:
+            raise ValueError("a kit with forest pieces needs grass to draw under the trees")
+        return self
 
     @field_validator("doors")
     @classmethod
@@ -126,6 +144,10 @@ class ThemeKit(BaseModel):
             (self.face_end_left, "wall"),
             (self.face_end_right, "wall"),
             *((name, "wall") for name in self.walls.values()),
+            *(
+                (name, "object" if piece == "lone" else "wall")
+                for piece, name in self.forest.items()
+            ),
             *((name, "door") for name in self.doors.values()),
             *((name, OBJECT_TILE_KINDS[kind]) for kind, name in self.objects.items()),
         ]
@@ -171,7 +193,7 @@ def _tile_use(kit: ThemeKit, entries: dict[str, TileEntry]) -> tuple[set[int], s
 
     blocking: set[int] = set()
     walkable: set[int] = set()
-    for name in (*kit.walls.values(), kit.face_end_left, kit.face_end_right):
+    for name in (*kit.walls.values(), *kit.forest.values(), kit.face_end_left, kit.face_end_right):
         if name:
             blocking.update(tiles(name))
     for name in (kit.floor, kit.floor_shadow_top, *kit.grass, kit.dirt, *kit.dirt_edges.values()):
@@ -191,7 +213,7 @@ def _check_blocking(theme: str, kit: ThemeKit, entries: dict[str, TileEntry]) ->
     """The catalog's `blocking` must match how the kit uses each entry, and how the generator
     and validator treat each object. A tile can't both block and be walked on in one kit, since
     the export gives each tile one `blocking` property."""
-    walls = (*kit.walls.values(), kit.face_end_left, kit.face_end_right)
+    walls = (*kit.walls.values(), *kit.forest.values(), kit.face_end_left, kit.face_end_right)
     open_ground = (kit.floor, kit.floor_shadow_top, *kit.grass, kit.dirt, *kit.doors.values())
     open_ground = (*open_ground, *kit.dirt_edges.values())
     for names, blocks, role in ((walls, True, "wall"), (open_ground, False, "floor or door")):

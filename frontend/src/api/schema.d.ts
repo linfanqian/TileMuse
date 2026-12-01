@@ -224,6 +224,12 @@ export interface components {
             objects: components["schemas"]["MapObject"][];
             /** Ground */
             ground?: components["schemas"]["Ground"][][] | null;
+            /**
+             * Boundary
+             * @default wall
+             * @enum {string}
+             */
+            boundary: "wall" | "forest";
         };
         /** GenerateRequest */
         GenerateRequest: {
@@ -332,6 +338,12 @@ export interface components {
              */
             shape: "rect" | "organic";
             /**
+             * Boundary
+             * @default wall
+             * @enum {string}
+             */
+            boundary: "wall" | "forest";
+            /**
              * Doors
              * @default 1
              */
@@ -398,7 +410,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "theme" | "mood" | "kit" | "width" | "height" | "shape" | "doors" | "objects" | "rules";
+            field: "theme" | "mood" | "kit" | "width" | "height" | "shape" | "boundary" | "doors" | "objects" | "rules";
             /** Reason */
             reason: string;
             /** Suggestions */
@@ -423,6 +435,8 @@ export interface components {
             height?: number | null;
             /** Shape */
             shape?: ("rect" | "organic") | null;
+            /** Boundary */
+            boundary?: ("wall" | "forest") | null;
             /** Doors */
             doors?: number | null;
             /** Objects */

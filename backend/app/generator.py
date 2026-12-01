@@ -149,7 +149,8 @@ def _furnish(
             place(kind)
 
     objects = [MapObject(kind=kind.value, x=x, y=y) for kind, (x, y) in placed]
-    return GameMap(width=w, height=h, tiles=tiles, objects=objects), (unreachable, too_close)
+    game_map = GameMap(width=w, height=h, tiles=tiles, objects=objects, boundary=spec.boundary)
+    return game_map, (unreachable, too_close)
 
 
 def _place_doors(spec: MapSpec, rng: Random) -> list[Cell]:

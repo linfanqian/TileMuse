@@ -15,6 +15,7 @@ const SPEC: MapSpec = {
   width: 2,
   height: 1,
   shape: 'rect',
+  boundary: 'wall',
   doors: 1,
   objects: [],
   rules: [],
@@ -33,7 +34,13 @@ const SESSION: Session = {
   editor: {
     spec: SPEC,
     seed: 7,
-    map: { width: 2, height: 1, tiles: [[1, 2]], objects: [] },
+    map: {
+      width: 2,
+      height: 1,
+      tiles: [[1, 2]],
+      objects: [],
+      boundary: 'wall',
+    },
     violations: [],
     explanations: [],
     chat: [{ role: 'user', content: 'room' }],

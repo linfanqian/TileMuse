@@ -11,6 +11,7 @@ import {
 const map: GameMap = {
   width: 3,
   height: 3,
+  boundary: 'wall',
   tiles: [
     [1, 2, 1],
     [1, 0, 1],

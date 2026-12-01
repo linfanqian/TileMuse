@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal, Self, get_args
 from pydantic import BaseModel, Field, model_validator
 
 from app.kits import read_kits
-from app.models import MAX_SIZE
+from app.models import MAX_SIZE, Boundary
 
 
 class ObjectKind(StrEnum):
@@ -79,7 +79,9 @@ Rules = Annotated[
 # schema sent to Claude still lists the allowed values. `theme` stays free text.
 Kit = Literal[tuple(read_kits())]
 
-SpecField = Literal["theme", "mood", "kit", "width", "height", "shape", "doors", "objects", "rules"]
+SpecField = Literal[
+    "theme", "mood", "kit", "width", "height", "shape", "boundary", "doors", "objects", "rules"
+]
 
 
 def doors_on_wall(length: int) -> int:
@@ -114,6 +116,7 @@ class MapSpec(BaseModel):
     width: Size
     height: Size
     shape: Shape = "rect"
+    boundary: Boundary = "wall"
     doors: Doors = 1
     objects: Objects = []
     rules: Rules = []
@@ -178,6 +181,7 @@ class SpecDraft(BaseModel):
     width: Size | None = None
     height: Size | None = None
     shape: Shape | None = None
+    boundary: Boundary | None = None
     doors: Doors | None = None
     objects: Objects | None = None
     rules: Rules | None = None

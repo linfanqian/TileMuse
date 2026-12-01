@@ -163,3 +163,86 @@ def test_kits_need_every_dirt_piece_or_none():
     town = load_tileset().kits["town"].model_dump()
     with pytest.raises(ValueError, match="dirt piece"):
         ThemeKit.model_validate({**town, "dirt_edges": {"t": "dirt_patch_t"}})
+
+
+def test_kits_with_forest_need_grass():
+    from app.tileset import ThemeKit
+
+    town = load_tileset().kits["town"].model_dump()
+    with pytest.raises(ValueError, match="needs grass"):
+        ThemeKit.model_validate({**town, "grass": []})
+
+
+def forest_walls(rows: list[str]) -> list[list[str]]:
+    """Draw a forest-edged town map from `.` floor, `#` wall, `+` door and `~` void, and give back
+    the name of each cell's walls-layer tile ("" for none)."""
+    codes = {".": Tile.FLOOR, "#": Tile.WALL, "+": Tile.DOOR, "~": Tile.VOID}
+    tiles = [[codes[c] for c in row] for row in rows]
+    game_map = GameMap(width=len(rows[0]), height=len(rows), tiles=tiles, boundary="forest")
+    names = {e.id: e.name for e in load_tileset().catalog.entries if e.kind != "object"}
+    names[{e.name: e.id for e in load_tileset().catalog.entries}["tree_small_green"]] = "lone"
+    drawing = draw(game_map, "town")
+    assert drawing.shift == 0
+    return [["" if t is None else names[t] for t in row] for row in drawing.walls]
+
+
+def test_forest_masses_take_clump_pieces_facing_the_floor():
+    walls = forest_walls(["~~~~~~~", "~#####~", "~#...#~", "~#...#~", "~#####~", "~~~~~~~"])
+    assert walls[0][3] == "forest_green_c"  # beyond the outline: inside the mass
+    # A lone tree beside a cell opens that side too, turning an edge into a corner.
+    assert walls[1][3] in ("forest_green_b", "forest_green_bl", "forest_green_br", "lone")
+    assert walls[2][1] in ("forest_green_r", "forest_green_tr", "forest_green_br", "lone")
+    assert walls[2][5] in ("forest_green_l", "forest_green_tl", "forest_green_bl", "lone")
+    assert walls[4][3] in ("forest_green_t", "forest_green_tl", "forest_green_tr", "lone")
+    assert all(name == "" for row in walls[2:4] for name in row[2:5])
+
+
+def test_forest_draws_grass_under_the_void():
+    rows = ["~~~~~", "~###~", "~#.#~", "~###~", "~~~~~"]
+    tiles = [[{"~": Tile.VOID, "#": Tile.WALL, ".": Tile.FLOOR}[c] for c in r] for r in rows]
+    game_map = GameMap(width=5, height=5, tiles=tiles, boundary="forest")
+    grass = {e.id for e in load_tileset().catalog.entries if e.name.startswith("grass")}
+    assert all(t in grass for row in draw(game_map, "town").floor for t in row)
+
+
+def test_a_one_cell_forest_strip_is_a_lone_tree():
+    walls = forest_walls([".....", "#####", "....."])
+    assert set(walls[1]) == {"lone"}
+
+
+def test_a_door_opens_a_clearing_out_to_the_edge():
+    walls = forest_walls(["~~~~~~~", "~~~~~~~", "~##+##~", "~#...#~", "~#####~"])
+    assert walls[0][3] == walls[1][3] == walls[2][3] == ""
+    assert walls[1][2] in ("forest_green_r", "forest_green_br", "lone")
+    assert walls[0][2] == "forest_green_r"
+
+
+def test_forest_gives_a_ragged_edge_of_lone_trees():
+    rows = ["~" * 20, "~" + "#" * 18 + "~", *["~#" + "." * 16 + "#~"] * 10, "~" + "#" * 18 + "~"]
+    walls = forest_walls(rows)
+    assert any(name == "lone" for row in walls for name in row)
+
+
+def test_kits_without_forest_pieces_draw_walls_for_a_forest_boundary():
+    tiles = (
+        [[Tile.WALL] * 4] + [[Tile.WALL, Tile.FLOOR, Tile.FLOOR, Tile.WALL]] * 2 + [[Tile.WALL] * 4]
+    )
+    game_map = GameMap(width=4, height=4, tiles=tiles)
+    assert draw(game_map.model_copy(update={"boundary": "forest"}), "dungeon") == draw(
+        game_map, "dungeon"
+    )
+
+
+def test_forest_tiles_block_in_the_export():
+    blocking = set(load_tileset().blocking_tiles("town"))
+    kit = load_tileset().kits["town"]
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    assert {ids[name] for name in kit.forest.values()} <= blocking
+
+
+def test_forest_town_matches_golden(make_spec):
+    spec = make_spec(kit="town", width=24, height=18, shape="organic", boundary="forest", doors=2)
+    drawing = draw(generate(spec, Random(7)), "town")
+    assert hashlib.sha256(drawing.model_dump_json().encode()).hexdigest() == (
+        "812af1635fbbbfa3bacdd1cf8ee0704608c0f73b8b6510d027922af0eacdb574"
+    )

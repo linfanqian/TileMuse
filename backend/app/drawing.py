@@ -19,15 +19,24 @@ Rules, from the tileset README:
 - A top door goes on the lowest row of the top wall.
 - A wall piece and a door's side come from which neighbors are outside the map, not from where
   the cell is, so the same rules draw any outline.
+- A forest boundary, in a kit with forest pieces, draws trees over grass on every wall and void
+  cell instead of walls. Each takes the clump piece for the sides where open ground shows;
+  cells beyond the drawing count as forest, so the mass runs off its edge. A cell with open
+  ground on opposite sides, and a few wall cells along the floor picked by a hash, take a lone
+  tree, which gives the forest a ragged inner edge. A door's void cells out to the drawing's
+  edge are a clearing, so the way out shows.
 - A wall with the room on every side uses the kit's bottom wall piece. A door tile inside the
   room leads nowhere, so it is drawn as floor.
 """
+
+from collections.abc import Callable
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict
 
 from app.models import GameMap, Ground, Tile
 from app.spec import ObjectKind
-from app.tileset import Side, ThemeKit, TileEntry, WallPiece, load_tileset
+from app.tileset import ForestPiece, Side, ThemeKit, TileEntry, WallPiece, load_tileset
 from app.walkable import is_outside, outside_sides
 
 Cell = tuple[int, int]  # x, y
@@ -59,7 +68,8 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
     kit = tileset.kits[kit_name]
     entries = {e.name: e for e in tileset.catalog.entries}
     w, h = game_map.width, game_map.height
-    shift = entries[kit.walls["top"]].footprint[1] - 1
+    forest = game_map.boundary == "forest" and bool(kit.forest)
+    shift = 0 if forest else entries[kit.walls["top"]].footprint[1] - 1
     height = h + shift
     tiles = game_map.tiles
 
@@ -82,7 +92,9 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
                 floor[y + shift][x] = entries[kit.floor_shadow_top].id
 
     walls: Layer = [[None] * w for _ in range(height)]
-    for y in range(h):
+    if forest:
+        _forest(floor, walls, kit, entries, game_map)
+    for y in range(h if not forest else 0):
         for x in range(w):
             # A top door sits on the top wall's lowest row, so the rows above it are still wall.
             if tiles[y][x] == Tile.WALL or (
@@ -91,7 +103,7 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
                 _wall(walls, kit, entries, tiles, x, y, shift)
     if shift:
         _face_ends(walls, kit, entries, tiles, shift)
-    for y in range(h):
+    for y in range(h if not forest else 0):
         for x in range(w):
             if tiles[y][x] == Tile.DOOR:
                 _door(walls, kit, entries, tiles, x, y, w, h, shift)
@@ -135,6 +147,61 @@ def _dirt_piece(game_map: GameMap, x: int, y: int) -> str | None:
         if grass(dx, dy):
             return f"inner_{corner}"
     return None
+
+
+LONE_TREES = 4  # About one wall cell in this many along the floor gets a lone tree.
+
+
+def _forest(
+    floor: Layer, walls: Layer, kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap
+) -> None:
+    tiles = game_map.tiles
+    h, w = len(tiles), len(tiles[0])
+    blocked = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] in (Tile.WALL, Tile.VOID)}
+    clearing: set[Cell] = set()
+    doors = [(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR]
+    for x, y in doors:
+        for (dx, dy), out in zip(SIDE_STEPS, outside_sides(tiles, (x, y)), strict=True):
+            cx, cy = x + dx, y + dy
+            while out and (cx, cy) in blocked and tiles[cy][cx] == Tile.VOID:
+                clearing.add((cx, cy))
+                cx, cy = cx + dx, cy + dy
+    near_door = {(x + dx, y + dy) for x, y in doors for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+    lone = {
+        (x, y)
+        for x, y in blocked
+        if tiles[y][x] == Tile.WALL
+        and (x, y) not in near_door
+        and _cell_hash(x, y) % LONE_TREES == 0
+        and any(
+            0 <= y + dy < h and 0 <= x + dx < w and tiles[y + dy][x + dx] == Tile.FLOOR
+            for dx, dy in SIDE_STEPS
+        )
+    }
+
+    def trees(cell: Cell) -> bool:
+        x, y = cell
+        inside = 0 <= y < h and 0 <= x < w
+        return not inside or (cell in blocked and cell not in clearing and cell not in lone)
+
+    for x, y in sorted(blocked):
+        floor[y][x] = entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
+        if (x, y) in clearing:
+            continue
+        piece = "lone" if (x, y) in lone else _forest_piece(trees, x, y)
+        walls[y][x] = entries[kit.forest[piece]].id
+
+
+SIDE_STEPS = ((0, -1), (0, 1), (-1, 0), (1, 0))  # the order of `outside_sides`
+
+
+def _forest_piece(trees: Callable[[Cell], bool], x: int, y: int) -> ForestPiece:
+    up, down, left, right = (not trees((x + dx, y + dy)) for dx, dy in SIDE_STEPS)
+    if (up and down) or (left and right):
+        return "lone"
+    vertical = "t" if up else "b" if down else ""
+    side = "l" if left else "r" if right else ""
+    return cast(ForestPiece, vertical + side or "c")
 
 
 def _cell_hash(x: int, y: int) -> int:

@@ -13,6 +13,7 @@ FULL_SPEC = {
     "width": 20,
     "height": 14,
     "shape": "rect",
+    "boundary": "wall",
     "doors": 2,
     "objects": [
         {"kind": "player_spawn", "count": 1},
