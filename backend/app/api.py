@@ -166,7 +166,10 @@ async def interview_turn(req: InterviewRequest) -> AsyncIterable[InterviewEvent]
 @router.post("/generate")
 def generate_map(req: GenerateRequest) -> GenerateResult:
     game_map = generate(req.spec, Random(req.seed))
-    return GenerateResult(map=game_map, **check(game_map, req.spec).model_dump())
+    result = check(game_map, req.spec)
+    return GenerateResult(
+        map=game_map, violations=result.violations, explanations=result.explanations
+    )
 
 
 @router.post("/validate")

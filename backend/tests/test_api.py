@@ -7,7 +7,7 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from app import api
+from app import api, explainer
 from app.api import MAX_MESSAGES
 from app.drawing import tool_tiles
 from app.generator import generate
@@ -82,6 +82,19 @@ def test_validate_explains_each_violation(make_spec):
     ]
     assert [e["code"] for e in body["explanations"]] == [v["code"] for v in body["violations"]]
     assert body["explanations"][0]["text"].startswith("Too few of player spawn")
+
+
+def test_validate_keeps_a_violation_whose_template_cannot_be_filled(make_spec, monkeypatch):
+    monkeypatch.setitem(explainer.TEMPLATES, "door_count", "Doors: {no_such_detail}.")
+    spec = make_spec().model_dump(mode="json")
+    room = {"width": 2, "height": 2, "tiles": [[1, 1], [1, 1]], "objects": []}
+    res = client.post("/api/validate", json={"spec": spec, "map": room})
+    assert res.status_code == 200
+    body = res.json()
+    codes = [v["code"] for v in body["violations"]]
+    assert "door_count" in codes
+    assert [e["code"] for e in body["explanations"]] == codes
+    assert "Rule 'door_count' was violated." in [e["text"] for e in body["explanations"]]
 
 
 def test_draw_returns_the_tiles_the_export_uses(make_spec):
