@@ -4,9 +4,9 @@ from random import Random
 import pytest
 
 from app.generator import _grow, generate
-from app.models import GameMap, Tile
+from app.models import GameMap, Ground, Tile
 from app.validator import validate
-from app.walkable import BLOCKING_KINDS, Cell, exits, outside_sides, reachable
+from app.walkable import BLOCKING_KINDS, Cell, exits, neighbors, outside_sides, reachable
 
 SEEDS = range(40)
 
@@ -490,3 +490,119 @@ def test_grow_does_not_count_uncounted_cells():
     network = {(0, 0): None, (1, 0): None}
     _grow(network, 3, interior, set(), Random(0), {(1, 0), (2, 0)})
     assert list(network) == [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)]
+
+
+def _dirt(game_map):
+    return {
+        (x, y)
+        for y, row in enumerate(game_map.ground or [])
+        for x, ground in enumerate(row)
+        if ground == Ground.DIRT
+    }
+
+
+def _path_spec(make_spec, shape):
+    return make_spec(
+        kit="town",
+        width=32,
+        height=22,
+        shape=shape,
+        doors=3,
+        zones=ZONES,
+        objects=[
+            {"kind": "player_spawn", "count": 1},
+            {"kind": "cover", "count": 10},
+            {"kind": "chest", "count": 2},
+        ],
+    )
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(8))
+def test_paths_join_every_entrance_and_zone(make_spec, shape, seed):
+    game_map = generate(_path_spec(make_spec, shape), Random(seed))
+    dirt = _dirt(game_map)
+    start = next(iter(dirt))
+    assert reachable_cells(dirt, start) == dirt  # One network.
+    for x, y in dirt:  # Every cell is in a 2x2 square of dirt.
+        assert any(
+            all((x + dx + ox, y + dy + oy) in dirt for ox in (0, 1) for oy in (0, 1))
+            for dx in (-1, 0)
+            for dy in (-1, 0)
+        )
+    doors = [
+        (x, y) for y, row in enumerate(game_map.tiles) for x, t in enumerate(row) if t == Tile.DOOR
+    ]
+    assert doors
+    for door in doors:
+        assert not dirt.isdisjoint(neighbors(door))
+    for zone in game_map.zones:
+        cells = {
+            (x, y)
+            for y in range(zone.y, zone.y + zone.height)
+            for x in range(zone.x, zone.x + zone.width)
+        }
+        assert not dirt.isdisjoint({n for c in cells for n in neighbors(c)} - cells)
+        assert dirt.isdisjoint(cells)
+    blockers = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
+    assert dirt.isdisjoint(blockers)
+
+
+def reachable_cells(cells, start):
+    seen, todo = {start}, [start]
+    while todo:
+        for n in neighbors(todo.pop()):
+            if n in cells and n not in seen:
+                seen.add(n)
+                todo.append(n)
+    return seen
+
+
+def test_fixed_seed_paths(make_spec):
+    spec = _path_spec(make_spec, "organic")
+    first = generate(spec, Random(4))
+    assert first == generate(spec, Random(4))
+    dirt = sorted(_dirt(first))
+    assert (len(dirt), dirt[0], dirt[-1]) == GOLDEN_PATH
+
+
+GOLDEN_PATH = (86, (1, 4), (28, 6))
+
+
+def test_a_zone_free_map_places_objects_as_before(make_spec):
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 5}]
+    spec = make_spec(width=5, height=5, doors=1, objects=objects)
+    placed = [(o.kind, o.x, o.y) for o in generate(spec, Random(11)).objects]
+    assert placed == [
+        ("player_spawn", 1, 2),
+        ("chest", 3, 1),
+        ("chest", 3, 3),
+        ("chest", 2, 1),
+        ("chest", 2, 3),
+        ("chest", 1, 1),
+    ]
+
+
+def test_lay_paths_counts_a_target_it_cannot_reach():
+    from app.generator import _lay_paths
+    from app.models import Zone
+
+    # Two open rooms joined only by a one-cell gap, too narrow for a two-wide path.
+    rows = ["#########", "#...#...#", "#.......#", "#...#...#", "#########"]
+    tiles = [[Tile.WALL if c == "#" else Tile.FLOOR for c in row] for row in rows]
+    zone = Zone(kind="plaza", x=6, y=1, width=2, height=1)
+    for open_row in (1, 3):
+        tiles[open_row][4] = Tile.WALL
+    cells, missing = _lay_paths(tiles, [(1, 2)], [zone], Random(0))
+    assert missing == 1
+    assert all(x < 4 for x, _ in cells)
+
+
+def test_walking_objects_may_stand_on_the_paths(make_spec):
+    # 61 objects in the 64 cells outside the plaza: only on the paths do they all fit.
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "guard", "count": 60}]
+    zones = [{"kind": "plaza", "count": 1, "width": 4, "height": 4}]
+    spec = make_spec(kit="town", width=12, height=10, doors=1, objects=objects, zones=zones)
+    game_map = generate(spec, Random(0))
+    assert len(game_map.objects) == 61
+    assert _dirt(game_map)

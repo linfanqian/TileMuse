@@ -10,10 +10,11 @@ Each layout starts with a network: connected cells that join every door, spawn, 
 Other blocking objects stay off it, so they can't cut the player off.
 """
 
+import heapq
 from collections import deque
 from random import Random
 
-from app.models import GameMap, MapObject, Tile, Zone
+from app.models import GameMap, Ground, MapObject, Tile, Zone
 from app.outline import organic
 from app.spec import (
     MapSpec,
@@ -30,6 +31,8 @@ CANDIDATES = 100  # Cells to compare for each object, once one fits. Bounds the 
 # Distance rules may be impossible to meet, so retry those misses only while
 # (tries * objects^2) stays below this. Walkable misses always get every attempt.
 RULE_RETRY_LIMIT = 200_000
+PATH_PATCH = 5  # Cells between the seeded path costs, which blend in between.
+DIAGONAL = 1.5  # A diagonal step costs this much more than a straight one.
 OUTLINE_TRIES = 5  # Organic outlines to try per layout before falling back to a rectangle.
 
 
@@ -37,7 +40,7 @@ def generate(spec: MapSpec, rng: Random) -> GameMap:
     total = sum(o.count for o in spec.objects)
     best, best_misses = _layout(spec, rng)
     for attempt in range(2, ATTEMPTS + 1):
-        if best_misses == (0, 0, 0):
+        if not any(best_misses):
             break
         if best_misses[:2] == (0, 0) and attempt * total**2 > RULE_RETRY_LIMIT:
             break
@@ -47,10 +50,11 @@ def generate(spec: MapSpec, rng: Random) -> GameMap:
     return best
 
 
-def _layout(spec: MapSpec, rng: Random) -> tuple[GameMap, tuple[int, int, int]]:
+def _layout(spec: MapSpec, rng: Random) -> tuple[GameMap, tuple[int, int, int, int]]:
     """One map, and its misses: objects the player can't reach, then zones with no room, then
-    distance rule breaks. An organic outline that misses either of the first two is weighed
-    against a rectangle, which has more room off the paths between doors."""
+    doors and zones with no dirt path, then distance rule breaks. An organic outline that misses
+    either of the first two is weighed against a rectangle, which has more room off the paths
+    between doors."""
     outline = _organic_outline(spec, rng) if spec.shape == "organic" else None
     if outline is None:
         return _furnish(spec, rng, *_rectangle(spec, rng))
@@ -71,7 +75,7 @@ def _rectangle(spec: MapSpec, rng: Random) -> tuple[list[list[Tile]], list[Cell]
 
 def _furnish(
     spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Cell]
-) -> tuple[GameMap, tuple[int, int, int]]:
+) -> tuple[GameMap, tuple[int, int, int, int]]:
     """Put the doors and objects on an outline, and count the misses."""
     w, h = spec.width, spec.height
     for x, y in doors:
@@ -85,16 +89,21 @@ def _furnish(
     zone_cells = {cell for zone in zones for cell in _cells(zone)}
     free = [cell for cell in free if cell not in zone_cells]  # Zones fill in their own content.
     rng.shuffle(free)
+    paths, missing_paths = _lay_paths(tiles, entrances, zones, rng) if zones else ([], 0)
+    dirt = set(paths)
+    blockers = sum(o.count for o in spec.objects if o.kind in BLOCKING_KINDS)
+    if len(free) - len(dirt) < blockers:  # No room left off the paths for blocking objects.
+        paths, dirt, missing_paths = [], set(), len(entrances) + len(zones)
 
     counts = {o.kind: o.count for o in spec.objects}
     gaps = _min_distances(spec)
-    blockers = sum(n for kind, n in counts.items() if kind in BLOCKING_KINDS)
     walkers = sum(n for kind, n in counts.items() if kind not in BLOCKING_KINDS)
     room = len(interior) - blockers  # The most cells the network can take.
 
     # Insertion-ordered, so ties never depend on how a set hashes.
     entrance = _inside(tiles, doors[0])
     network: dict[Cell, None] = {entrance: None}
+    network.update(dict.fromkeys(paths))  # Blocking objects never go on the network.
     for door in doors[1:]:
         cell = _inside(tiles, door)
         path = _path(cell, network, interior, set(), rng) or _shortest_path(cell, network, interior)
@@ -145,7 +154,8 @@ def _furnish(
                             break
             if best is None:
                 unreachable += 1
-                best = (_distance_breaks(kind, free[0], placed, gaps), free[0], [])
+                off_path = [cell for cell in free if cell not in dirt] or free
+                best = (_distance_breaks(kind, off_path[0], placed, gaps), off_path[0], [])
             breaks, cell, steps = best
             too_close += breaks
             network.update(dict.fromkeys(steps))
@@ -167,10 +177,21 @@ def _furnish(
             place(kind)
 
     objects = [MapObject(kind=kind.value, x=x, y=y) for kind, (x, y) in placed]
-    game_map = GameMap(
-        width=w, height=h, tiles=tiles, objects=objects, boundary=spec.boundary, zones=zones
+    ground = (
+        [[Ground.DIRT if (x, y) in dirt else Ground.GRASS for x in range(w)] for y in range(h)]
+        if dirt
+        else None
     )
-    return game_map, (unreachable, missing_zones, too_close)
+    game_map = GameMap(
+        width=w,
+        height=h,
+        tiles=tiles,
+        objects=objects,
+        ground=ground,
+        boundary=spec.boundary,
+        zones=zones,
+    )
+    return game_map, (unreachable, missing_zones, missing_paths, too_close)
 
 
 def _cells(zone: Zone) -> list[Cell]:
@@ -232,6 +253,91 @@ def _door_positions(length: int, count: int, rng: Random) -> list[int]:
     slack = length - 2 - 3 * count
     shifts = sorted(rng.randint(0, slack) for _ in range(count))
     return [2 + 3 * i + shift for i, shift in enumerate(shifts)]
+
+
+def _lay_paths(
+    tiles: list[list[Tile]], entrances: list[Cell], zones: list[Zone], rng: Random
+) -> tuple[list[Cell], int]:
+    """Dirt paths, two cells wide, joining every entrance and zone into one network. A path is a
+    run of 2x2 squares, each a step from the last, so it is never thinner than two cells. It
+    takes the cheapest route, diagonals included, over costs blended between seeded values
+    PATH_PATCH cells apart, so it bends around costly ground in gentle curves instead of an L.
+    It runs on floor outside the zones, and reaches a zone at the floor ring around it. Returns
+    the path cells and how many targets it couldn't reach."""
+    zone_cells = {cell for zone in zones for cell in _cells(zone)}
+    open_cells = {
+        (x, y)
+        for y, row in enumerate(tiles)
+        for x, tile in enumerate(row)
+        if tile == Tile.FLOOR and (x, y) not in zone_cells
+    }
+    squares = sorted(c for c in open_cells if all(s in open_cells for s in _square(c)))
+    grid_w, grid_h = len(tiles[0]) // PATH_PATCH + 2, len(tiles) // PATH_PATCH + 2
+    peaks = [[rng.random() for _ in range(grid_w)] for _ in range(grid_h)]
+
+    def cost(cell: Cell) -> float:
+        gx, fx = divmod(cell[0] / PATH_PATCH, 1)
+        gy, fy = divmod(cell[1] / PATH_PATCH, 1)
+        gx, gy = int(gx), int(gy)
+        top = peaks[gy][gx] * (1 - fx) + peaks[gy][gx + 1] * fx
+        bottom = peaks[gy + 1][gx] * (1 - fx) + peaks[gy + 1][gx + 1] * fx
+        return 1 + 4 * (top * (1 - fy) + bottom * fy)
+
+    costs = {cell: cost(cell) for cell in squares}
+
+    targets = [{c for c in squares if entrance in _square(c)} for entrance in entrances]
+    for zone in zones:
+        ring = {n for cell in _cells(zone) for n in neighbors(cell)} - zone_cells
+        targets.append({c for c in squares if not ring.isdisjoint(_square(c))})
+    missing = sum(not t for t in targets)
+    targets = [t for t in targets if t]
+    if not targets:
+        return [], missing
+    route: dict[Cell, None] = {rng.choice(sorted(targets[0])): None}
+    for target in targets[1:]:
+        if target.isdisjoint(route):
+            steps = _cheapest(route, target, costs)
+            missing += not steps
+            route.update(dict.fromkeys(steps))
+    return list(dict.fromkeys(cell for square in route for cell in _square(square))), missing
+
+
+STEPS_8 = [(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1)]
+
+
+def _square(cell: Cell) -> tuple[Cell, Cell, Cell, Cell]:
+    x, y = cell
+    return (x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)
+
+
+def _cheapest(starts: dict[Cell, None], goals: set[Cell], cost: dict[Cell, float]) -> list[Cell]:
+    """The cheapest steps from any start to a goal, over cells with a cost, or [] if none."""
+    queue = [(0.0, i, cell) for i, cell in enumerate(starts)]
+    came: dict[Cell, Cell | None] = dict.fromkeys(starts)
+    best = {cell: 0.0 for cell in starts}
+    order = len(queue)
+    while queue:
+        dist, _, cell = heapq.heappop(queue)
+        if dist > best[cell]:
+            continue
+        if cell in goals:
+            steps = []
+            while (prev := came[cell]) is not None:
+                steps.append(cell)
+                cell = prev
+            return steps[::-1]
+        x, y = cell
+        for dx, dy in STEPS_8:
+            nxt = (x + dx, y + dy)
+            if nxt not in cost:
+                continue
+            step = cost[nxt] * (DIAGONAL if dx and dy else 1)
+            if dist + step < best.get(nxt, float("inf")):
+                best[nxt] = dist + step
+                came[nxt] = cell
+                order += 1
+                heapq.heappush(queue, (best[nxt], order, nxt))
+    return []
 
 
 def _inside(tiles: list[list[Tile]], door: Cell) -> Cell:
