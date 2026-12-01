@@ -12,8 +12,10 @@ Rules, from the tileset README:
 - Openings are three cells wide: a wall end, the floor, and a wall end. The middle stays empty
   on the walls layer, so the floor shows through.
 - A top door goes on the lowest row of the top wall.
-- A wall painted inside the room uses the kit's bottom wall piece. A door tile inside the room
-  leads nowhere, so it is drawn as floor.
+- A wall piece and a door's side come from which neighbors are outside the map, not from where
+  the cell is, so the same rules draw any outline.
+- A wall with the room on every side uses the kit's bottom wall piece. A door tile inside the
+  room leads nowhere, so it is drawn as floor.
 """
 
 from pydantic import BaseModel, ConfigDict
@@ -21,6 +23,7 @@ from pydantic import BaseModel, ConfigDict
 from app.models import GameMap, Tile
 from app.spec import ObjectKind
 from app.tileset import Side, ThemeKit, TileEntry, WallPiece, load_tileset
+from app.walkable import outside_sides
 
 Cell = tuple[int, int]  # x, y
 Layer = list[list[int | None]]  # [y][x] sheet ids; None draws nothing
@@ -64,10 +67,12 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
     for y in range(h):
         for x in range(w):
             # A top door sits on the top wall's lowest row, so the rows above it are still wall.
-            if tiles[y][x] == Tile.WALL or (y == 0 and tiles[y][x] == Tile.DOOR):
-                _wall(walls, kit, entries, x, y, w, h, shift)
+            if tiles[y][x] == Tile.WALL or (
+                tiles[y][x] == Tile.DOOR and _door_side(tiles, x, y) == "top"
+            ):
+                _wall(walls, kit, entries, tiles, x, y, shift)
     if shift:
-        _face_ends(walls, kit, entries, tiles, w)
+        _face_ends(walls, kit, entries, tiles, shift)
     for y in range(h):
         for x in range(w):
             if tiles[y][x] == Tile.DOOR:
@@ -109,19 +114,22 @@ def _place(walls: Layer, x: int, y: int, entry: TileEntry) -> None:
             walls[py][px] = part
 
 
+TOP_PIECES = ("top", "corner_tl", "corner_tr")
+
+
 def _wall(
     walls: Layer,
     kit: ThemeKit,
     entries: dict[str, TileEntry],
+    tiles: list[list[Tile]],
     x: int,
     y: int,
-    w: int,
-    h: int,
     shift: int,
 ) -> None:
-    piece = _wall_piece(x, y, w, h)
-    if y == 0:
-        _place(walls, x, 0, entries[kit.walls[piece or "top"]])  # Fills every top-wall row.
+    piece = _wall_piece(tiles, x, y)
+    if piece in TOP_PIECES:
+        # Fills every top-wall row: its lowest row is drawing row y + shift.
+        _place(walls, x, y, entries[kit.walls[piece]])
         return
     # Below the top wall there is room for one row, so a tall piece gives only its lowest tile.
     walls[y + shift][x] = _lowest(entries[kit.walls[piece or "bottom"]])
@@ -133,9 +141,10 @@ def _lowest(entry: TileEntry) -> int:
     return (entry.parts or [entry.id])[(tall - 1) * width]
 
 
-def _wall_piece(x: int, y: int, w: int, h: int) -> WallPiece | None:
-    """The kit wall piece for an outer-ring cell, or None for a cell inside the room."""
-    left, right, top, bottom = x == 0, x == w - 1, y == 0, y == h - 1
+def _wall_piece(tiles: list[list[Tile]], x: int, y: int) -> WallPiece | None:
+    """The kit wall piece for a cell, from which of its sides face the outside. None for a cell
+    with no side outside, which is inside the room."""
+    top, bottom, left, right = outside_sides(tiles, (x, y))
     if top:
         return "corner_tl" if left else "corner_tr" if right else "top"
     if bottom:
@@ -148,12 +157,21 @@ def _wall_piece(x: int, y: int, w: int, h: int) -> WallPiece | None:
 
 
 def _face_ends(
-    walls: Layer, kit: ThemeKit, entries: dict[str, TileEntry], tiles: list[list[Tile]], w: int
+    walls: Layer, kit: ThemeKit, entries: dict[str, TileEntry], tiles: list[list[Tile]], shift: int
 ) -> None:
-    """The ends of the lower row of a two-row top wall, next to the corners."""
-    for name, x in ((kit.face_end_left, 1), (kit.face_end_right, w - 2)):
-        if name and 0 < x < w - 1 and tiles[0][x] == Tile.WALL:
-            walls[1][x] = entries[name].id
+    """The ends of the lower row of a two-row top wall: a top wall cell next to a top corner's
+    place. The right end wins on a cell that is both."""
+    for y, row in enumerate(tiles):
+        for x, tile in enumerate(row):
+            if tile != Tile.WALL or _wall_piece(tiles, x, y) != "top":
+                continue
+            for name, corner, side in (
+                (kit.face_end_left, x - 1, 2),
+                (kit.face_end_right, x + 1, 3),
+            ):
+                sides = outside_sides(tiles, (corner, y))
+                if name and sides[0] and sides[side]:
+                    walls[y + shift][x] = entries[name].id
 
 
 def _door(
@@ -168,7 +186,7 @@ def _door(
     shift: int,
 ) -> None:
     """Draws the door centered on map cell (x, y). Its ends replace wall cells only."""
-    side = _door_side(x, y, w, h)
+    side = _door_side(tiles, x, y)
     if side is None:
         return  # A door inside the room leads nowhere, so the floor shows.
     entry = entries[kit.doors[side]]
@@ -187,16 +205,13 @@ def _door(
             walls[my + shift][mx] = part
 
 
-def _door_side(x: int, y: int, w: int, h: int) -> Side | None:
-    if y == 0:
-        return "top"
-    if y == h - 1:
-        return "bottom"
-    if x == 0:
-        return "left"
-    if x == w - 1:
-        return "right"
-    return None
+def _door_side(tiles: list[list[Tile]], x: int, y: int) -> Side | None:
+    """The wall a door is in: the first side, in this order, that faces the outside. None for a
+    door inside the room."""
+    sides: tuple[Side, ...] = ("top", "bottom", "left", "right")
+    return next(
+        (side for side, out in zip(sides, outside_sides(tiles, (x, y)), strict=True) if out), None
+    )
 
 
 def _object_tile(kit: ThemeKit, entries: dict[str, TileEntry], kind: str) -> int | None:

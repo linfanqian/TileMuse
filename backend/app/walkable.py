@@ -18,15 +18,31 @@ def neighbors(cell: Cell) -> tuple[Cell, Cell, Cell, Cell]:
     return (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)
 
 
+def is_outside(tiles: Sequence[Sequence[Tile]], cell: Cell) -> bool:
+    """True for a cell beyond the map's edge."""
+    x, y = cell
+    return not (0 <= y < len(tiles) and 0 <= x < len(tiles[y]))
+
+
+def outside_sides(tiles: Sequence[Sequence[Tile]], cell: Cell) -> tuple[bool, bool, bool, bool]:
+    """Whether the cell above, below, left of, and right of `cell` is outside the map."""
+    x, y = cell
+    return (
+        is_outside(tiles, (x, y - 1)),
+        is_outside(tiles, (x, y + 1)),
+        is_outside(tiles, (x - 1, y)),
+        is_outside(tiles, (x + 1, y)),
+    )
+
+
 def exits(tiles: Sequence[Sequence[Tile]]) -> list[Cell]:
-    """Door tiles on the outer wall, row by row. A door tile inside the room leads nowhere, so it
-    isn't one."""
-    h = len(tiles)
+    """Door tiles that lead out of the map, row by row: those next to the outside. A door tile
+    inside the room leads nowhere, so it isn't one."""
     return [
         (x, y)
         for y, row in enumerate(tiles)
         for x, tile in enumerate(row)
-        if tile == Tile.DOOR and (x in (0, len(row) - 1) or y in (0, h - 1))
+        if tile == Tile.DOOR and any(outside_sides(tiles, (x, y)))
     ]
 
 
