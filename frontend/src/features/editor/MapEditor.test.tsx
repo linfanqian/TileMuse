@@ -589,10 +589,10 @@ test('Ctrl with the wheel over the tools zooms the map, not the page', () => {
   expect(cellSize()).toBe('40px')
 })
 
-test('on a narrow screen, Fit keeps to what the window shows', () => {
-  // The editor grows with the map there, so the area is as tall as its content.
-  areaSize(2000, 2000)
-  vi.stubGlobal('innerHeight', 48 + 32)
+test('Fit uses the area, even when it starts below the fold', () => {
+  // Stacked on a narrow screen, the side rail can push the map area past the window's bottom.
+  areaSize(48 + 32, 48 + 32)
+  vi.stubGlobal('innerHeight', 10)
   setup()
   expect(cellSize()).toBe('8px')
 })

@@ -77,16 +77,15 @@ const isTileTool = (tool: Tool): tool is TileTool => tool in TILE_TOOLS
 const clampCell = (cell: number) => Math.min(MAX_CELL, Math.max(MIN_CELL, cell))
 
 // The largest cell that shows the whole map in the area, but no bigger than 100%. Null when
-// the area has no size yet, as before layout or in tests. On a narrow screen the editor grows
-// with the map and the page scrolls, so the height is also kept to what the window shows.
+// the area has no size yet, as before layout or in tests. The area always has a bounded
+// height, even on a narrow screen where it may start below the fold, so Fit uses that.
 function fitCell(
   area: HTMLElement,
   width: number,
   rows: number,
 ): number | null {
-  const visible = window.innerHeight - area.getBoundingClientRect().top
   const w = area.clientWidth - 2 * AREA_PADDING
-  const h = Math.min(area.clientHeight, visible) - 2 * AREA_PADDING
+  const h = area.clientHeight - 2 * AREA_PADDING
   if (w <= 0 || h <= 0) return null
   return clampCell(Math.min(CELL, Math.floor(Math.min(w / width, h / rows))))
 }
