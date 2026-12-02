@@ -1,6 +1,7 @@
 import {
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,8 +28,19 @@ import {
 import { sprites } from './sprites'
 import './MapEditor.css'
 
-// On-screen size of a cell: 16px tiles drawn at twice their size, so pixels stay sharp.
+// On-screen size of a cell at 100%: 16px tiles drawn at twice their size, so pixels stay sharp.
 const CELL = 32
+// The cell sizes the zoom buttons step through. Ctrl or Cmd with the wheel zooms smoothly
+// between the ends.
+const ZOOM_STEPS = [4, 6, 8, 12, 16, 24, 32, 48, 64]
+const MIN_CELL = ZOOM_STEPS[0]
+const MAX_CELL = ZOOM_STEPS.at(-1)!
+// The most one wheel event zooms by, so a mouse wheel notch is a small step, not a jump.
+const MAX_WHEEL_FACTOR = 1.25
+// The map area's padding on each side, from MapEditor.css.
+const AREA_PADDING = 24
+// Below this size, the outline for a pointed-out cell is drawn outside it, not over it.
+const SMALL_CELL = 16
 // On-screen size of a tile in the tool strip.
 const ICON = 24
 
@@ -61,6 +73,22 @@ type Drawn = { map: GameMap; drawing: Drawing }
 type SetHover = (cell: Cell | null) => void
 
 const isTileTool = (tool: Tool): tool is TileTool => tool in TILE_TOOLS
+
+const clampCell = (cell: number) => Math.min(MAX_CELL, Math.max(MIN_CELL, cell))
+
+// The largest cell that shows the whole map in the area, but no bigger than 100%. Null when
+// the area has no size yet, as before layout or in tests. The area always has a bounded
+// height, even on a narrow screen where it may start below the fold, so Fit uses that.
+function fitCell(
+  area: HTMLElement,
+  width: number,
+  rows: number,
+): number | null {
+  const w = area.clientWidth - 2 * AREA_PADDING
+  const h = area.clientHeight - 2 * AREA_PADDING
+  if (w <= 0 || h <= 0) return null
+  return clampCell(Math.min(CELL, Math.floor(Math.min(w / width, h / rows))))
+}
 
 // Code names like player_spawn, shown as words.
 const plain = (name: string) => name.replaceAll('_', ' ')
@@ -98,6 +126,110 @@ export default function MapEditor({
   }, [kit, map])
   const artIndex = useMemo(() => art && indexObjects(art.map), [art])
 
+  // The zoom, as the size of a cell in pixels. Whole pixels, so cells line up with the tile
+  // canvas.
+  const [cell, setCell] = useState(CELL)
+  // The newest zoom asked for, unrounded, so many small wheel steps add up. Wheel events can
+  // come faster than renders, so each one builds on this rather than on the zoom last drawn.
+  // A step that doesn't change the whole-pixel size doesn't redraw the grid.
+  const target = useRef(CELL)
+  const root = useRef<HTMLDivElement>(null)
+  const area = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  // Rows above the map that a two-row top wall adds. Until a drawing says, room for one.
+  const shift = art?.drawing.shift ?? 0
+  const rows = map.height + (drawn?.drawing.shift ?? 1)
+
+  // A point in the area to keep still while zooming: where it is in the area, where it is on
+  // the map, and the cell size it was measured at.
+  const anchor = useRef<{
+    x: number
+    y: number
+    mapX: number
+    mapY: number
+    from: number
+  } | null>(null)
+  function setTarget(next: number) {
+    target.current = clampCell(next)
+    setCell(Math.round(target.current))
+  }
+  function zoomTo(next: number, at?: { x: number; y: number }) {
+    const el = area.current
+    const fr = frame.current
+    if (el && fr) {
+      const a = el.getBoundingClientRect()
+      const f = fr.getBoundingClientRect()
+      const point = at ?? { x: el.clientWidth / 2, y: el.clientHeight / 2 }
+      // Measured from the map itself, so the area's padding and the margin that centers a
+      // small map, which don't grow with the zoom, don't throw it off.
+      anchor.current = {
+        ...point,
+        mapX: point.x - (f.left - a.left),
+        mapY: point.y - (f.top - a.top),
+        from: cell,
+      }
+    }
+    setTarget(next)
+  }
+  // Scrolls so the anchor point shows the same part of the map after a zoom. Along a side
+  // where the whole map fits, there is nothing to scroll and the map stays centered.
+  useLayoutEffect(() => {
+    const el = area.current
+    const fr = frame.current
+    const a = anchor.current
+    anchor.current = null
+    if (!el || !fr || !a || a.from === cell) return
+    const ratio = cell / a.from
+    const now = el.getBoundingClientRect()
+    const f = fr.getBoundingClientRect()
+    // Where that part of the map is now, and how far it must move back under the point.
+    el.scrollLeft += f.left - now.left + a.mapX * ratio - a.x
+    el.scrollTop += f.top - now.top + a.mapY * ratio - a.y
+  }, [cell])
+
+  function fit() {
+    const el = area.current
+    const next = el && fitCell(el, map.width, rows)
+    if (next) setTarget(next)
+  }
+  // A new map opens fitted. A new map remounts the editor, so this runs once per map.
+  const fitOnOpen = useRef(fit)
+  useLayoutEffect(() => fitOnOpen.current(), [])
+
+  // Ctrl or Cmd with the wheel zooms around the pointer, as does a trackpad pinch, which
+  // browsers send as a wheel event with ctrlKey. Caught anywhere on the editor and not
+  // passive, so the browser doesn't zoom the whole page instead.
+  const wheelZoom = useRef<(e: WheelEvent) => void>(() => {})
+  function onWheel(e: WheelEvent) {
+    if (!e.ctrlKey && !e.metaKey) return
+    e.preventDefault()
+    // A mouse wheel in Firefox counts lines, not pixels.
+    const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+    const factor = Math.min(
+      MAX_WHEEL_FACTOR,
+      Math.max(1 / MAX_WHEEL_FACTOR, Math.exp(-delta * 0.01)),
+    )
+    // Over the map, zoom around the pointer. Over the tools or status, around the middle.
+    const rect = area.current!.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    const inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height
+    zoomTo(target.current * factor, inside ? { x, y } : undefined)
+  }
+  // Updated after each render, so the listener sees the current cell size.
+  useLayoutEffect(() => {
+    wheelZoom.current = onWheel
+  })
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    const listener = (e: WheelEvent) => wheelZoom.current(e)
+    el.addEventListener('wheel', listener, { passive: false })
+    return () => el.removeEventListener('wheel', listener)
+  }, [])
+  const zoomIn = () => zoomTo(ZOOM_STEPS.find((c) => c > cell) ?? MAX_CELL)
+  const zoomOut = () => zoomTo(ZOOM_STEPS.findLast((c) => c < cell) ?? MIN_CELL)
+
   // True when the canvas doesn't show this cell as the map has it: an edit not drawn yet, or
   // a door inside the room, which the kit draws as floor. Such cells are drawn in color.
   function needsColor(x: number, y: number): boolean {
@@ -112,7 +244,8 @@ export default function MapEditor({
   // The status line owns the hovered cell, so hovering redraws only that line, not the grid.
   const setHover = useRef<SetHover>(null)
 
-  // Brings a pointed-out cell into view, since a big map scrolls past the screen.
+  // Brings a pointed-out cell into view at the current zoom, since a big map scrolls past
+  // the screen.
   const grid = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!highlight) return
@@ -183,7 +316,7 @@ export default function MapEditor({
   }
 
   return (
-    <div className="map-editor">
+    <div className="map-editor" ref={root}>
       <div role="toolbar" aria-label="Tools" className="tool-strip">
         {toolButton('select', '↖')}
         {toolButton('erase', '⌫')}
@@ -205,15 +338,16 @@ export default function MapEditor({
           toolButton(kind, kitIcon(kind, <Marker kind={kind} size={22} />)),
         )}
       </div>
-      <div className="map-area">
+      <div className="map-area" ref={area}>
         <div
+          ref={frame}
           className="map-frame"
           style={{
             // A two-row top wall adds rows above the map, so the cells sit `shift` rows down.
-            paddingTop: (art?.drawing.shift ?? 0) * CELL,
+            paddingTop: shift * cell,
           }}
         >
-          {drawn && <TileCanvas drawn={drawn} onPainted={setArt} />}
+          {drawn && <TileCanvas drawn={drawn} cell={cell} onPainted={setArt} />}
           <div
             ref={grid}
             role="grid"
@@ -221,7 +355,7 @@ export default function MapEditor({
             style={{
               position: 'relative',
               display: 'grid',
-              gridTemplateColumns: `repeat(${map.width}, ${CELL}px)`,
+              gridTemplateColumns: `repeat(${map.width}, ${cell}px)`,
             }}
           >
             {map.tiles.flatMap((row, y) =>
@@ -239,23 +373,32 @@ export default function MapEditor({
                     onClick={() => click(x, y)}
                     onMouseEnter={() => setHover.current?.({ x, y })}
                     style={{
-                      width: CELL,
-                      height: CELL,
+                      width: cell,
+                      height: cell,
                       display: 'grid',
                       placeItems: 'center',
                       background: color ? TILE_COLORS[tile] : undefined,
                       outline: isSelected ? '2px solid #2f7de1' : undefined,
                       outlineOffset: -2,
-                      // Inside the cell, so it shows next to a selection outline.
+                      // Inside the cell, so it shows next to a selection outline. A small
+                      // cell would be covered by it, so there it goes around the cell.
                       boxShadow: isShown
-                        ? 'inset 0 0 0 3px #d64545'
+                        ? cell < SMALL_CELL
+                          ? '0 0 0 2px #d64545'
+                          : 'inset 0 0 0 3px #d64545'
                         : undefined,
+                      // Above its neighbors, so an outline around the cell shows.
+                      position: isShown ? 'relative' : undefined,
+                      zIndex: isShown ? 1 : undefined,
                     }}
                   >
                     {i !== -1 &&
                       // The kit has a tile for every kind the editor knows.
                       (color || !(map.objects[i].kind in MARKERS)) && (
-                        <Marker kind={map.objects[i].kind} size={CELL - 6} />
+                        <Marker
+                          kind={map.objects[i].kind}
+                          size={Math.max(cell - 6, 2)}
+                        />
                       )}
                   </div>
                 )
@@ -268,7 +411,34 @@ export default function MapEditor({
         setHoverRef={setHover}
         describe={describe}
         size={`${map.width} × ${map.height}`}
-      />
+      >
+        <div role="group" aria-label="Zoom" className="zoom">
+          <button
+            type="button"
+            aria-label="Zoom out"
+            title="Zoom out (Ctrl or Cmd + scroll)"
+            onClick={zoomOut}
+            disabled={cell <= MIN_CELL}
+          >
+            −
+          </button>
+          <span className="zoom-level" aria-label="Zoom level">
+            {Math.round((cell / CELL) * 100)}%
+          </span>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            title="Zoom in (Ctrl or Cmd + scroll)"
+            onClick={zoomIn}
+            disabled={cell >= MAX_CELL}
+          >
+            +
+          </button>
+          <button type="button" title="Show the whole map" onClick={fit}>
+            Fit
+          </button>
+        </div>
+      </StatusLine>
     </div>
   )
 }
@@ -306,9 +476,11 @@ function loadSheet(): Promise<HTMLImageElement> {
 // the old tiles until the next paint.
 function TileCanvas({
   drawn,
+  cell,
   onPainted,
 }: {
   drawn: Drawn
+  cell: number
   onPainted: (shown: Drawn | null) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -343,8 +515,8 @@ function TileCanvas({
         position: 'absolute',
         top: 0,
         left: 0,
-        width: drawing.width * CELL,
-        height: drawing.height * CELL,
+        width: drawing.width * cell,
+        height: drawing.height * cell,
         imageRendering: 'pixelated',
       }}
     />
@@ -414,23 +586,28 @@ function ToolIcon({
   )
 }
 
-// The hovered cell's position and contents, and the map size.
+// The hovered cell's position and contents, the map size, and the zoom controls.
 function StatusLine({
   setHoverRef,
   describe,
   size,
+  children,
 }: {
   setHoverRef: Ref<SetHover>
   describe: (cell: Cell) => string
   size: string
+  children: ReactNode
 }) {
   const [hover, setHover] = useState<Cell | null>(null)
   useImperativeHandle(setHoverRef, () => setHover, [])
   return (
-    <p role="status" className="status-strip">
-      <span>{hover ? describe(hover) : 'Hover a cell'}</span>
-      <span>{size}</span>
-    </p>
+    <div className="status-strip">
+      <p role="status">
+        <span>{hover ? describe(hover) : 'Hover a cell'}</span>
+        <span>{size}</span>
+      </p>
+      {children}
+    </div>
   )
 }
 
@@ -452,7 +629,7 @@ function Marker({ kind, size }: { kind: string; size: number }) {
         pointerEvents: 'none',
       }}
     >
-      {marker.label}
+      {size >= 14 && marker.label}
     </span>
   )
 }
