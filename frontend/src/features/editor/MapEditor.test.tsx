@@ -52,12 +52,12 @@ function setup(initial: GameMap = start) {
       />
     )
   }
-  render(<Host />)
+  const { container } = render(<Host />)
   const cell = (x: number, y: number) =>
     screen.getAllByRole('gridcell')[y * initial.width + x]
   const tool = (name: string) =>
     fireEvent.click(screen.getByRole('button', { name }))
-  return { onChange, cell, tool }
+  return { onChange, cell, tool, container }
 }
 
 test('shows each object on its cell', () => {
@@ -94,7 +94,7 @@ test('outlines each zone over its cells, leaving them clickable', () => {
   )
 })
 
-test('the palette has select, erase, three tiles, and every object kind', () => {
+test('the palette has select, erase, four tiles, and every object kind', () => {
   setup()
   const names = within(screen.getByRole('toolbar'))
     .getAllByRole('button')
@@ -105,6 +105,7 @@ test('the palette has select, erase, three tiles, and every object kind', () => 
     'floor',
     'wall',
     'door',
+    'void',
     'player spawn',
     'guard',
     'cover',
@@ -627,6 +628,141 @@ test('a drawing without tool tiles keeps the colored tools', async () => {
   expect(screen.getByRole('button', { name: 'player spawn' }).textContent).toBe(
     'P',
   )
+})
+
+// A farm by the woods: a forest map in a kit that draws ground.
+const farm: GameMap = {
+  ...village,
+  boundary: 'forest',
+  zones: [{ kind: 'house', x: 1, y: 1, width: 4, height: 3 }],
+  decor: [{ kind: 'sunflower', x: 5, y: 4 }],
+}
+const farmDrawing = (map: GameMap): Drawing => {
+  const drawing = drawingOf(map)
+  return {
+    ...drawing,
+    tools: {
+      ...drawing.tools,
+      grass: [1],
+      dirt: [2],
+      tilled: [3],
+      forest: [4],
+    },
+  }
+}
+
+test('a kit with ground offers ground brushes, and a forest map a forest brush', async () => {
+  stubCanvas()
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) =>
+    farmDrawing(map),
+  )
+  const { onChange, cell, tool } = setup(farm)
+  await screen.findByRole('button', { name: 'dirt' })
+  expect(screen.getByRole('button', { name: 'grass' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'tilled' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'wall' })).toBeNull()
+
+  // A dirt drag lays dirt, and clears the forest it crosses.
+  tool('forest')
+  fireEvent.click(cell(5, 4))
+  expect(cell(5, 4).getAttribute('aria-label')).toBe('(5, 4) · forest')
+  tool('dirt')
+  fireEvent.mouseDown(cell(3, 4))
+  fireEvent.mouseEnter(cell(5, 4), held)
+  fireEvent.mouseUp(window)
+  const painted = onChange.mock.lastCall?.[0]
+  expect(painted.ground[4]).toEqual([0, 0, 0, 1, 1, 1])
+  expect(painted.tiles[4]).toEqual([0, 0, 0, 0, 0, 0])
+  expect(cell(4, 4).getAttribute('aria-label')).toBe('(4, 4) · floor · dirt')
+})
+
+test('a kit without ground offers no ground brushes', async () => {
+  stubCanvas()
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) => drawingOf(map))
+  const { cell } = setup({ ...village, boundary: 'forest' })
+  await painted(cell(0, 0))
+  expect(screen.queryByRole('button', { name: 'grass' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'wall' })).toBeTruthy()
+})
+
+test('selects and moves a zone with what is in it', () => {
+  const { onChange, cell, container } = setup(farm)
+  // The zone's cell under the house selects the house; a bare one, the zone.
+  fireEvent.click(cell(1, 1))
+  fireEvent.click(cell(1, 1))
+  expect(
+    screen.getAllByRole('gridcell').some((c) => c.ariaSelected === 'true'),
+  ).toBe(false)
+  fireEvent.click(cell(4, 3))
+  expect(
+    container
+      .querySelector('[data-zone="house"]')
+      ?.getAttribute('data-selected'),
+  ).toBe('true')
+  fireEvent.click(cell(5, 4))
+  const moved = onChange.mock.lastCall?.[0]
+  expect(moved.zones).toEqual([
+    { kind: 'house', x: 2, y: 2, width: 4, height: 3 },
+  ])
+  expect(moved.buildings[0]).toMatchObject({ x: 2, y: 2 })
+  // The flower it landed on is cleared.
+  expect(moved.decor).toEqual([])
+})
+
+test('erase takes a zone away, with what is in it, once nothing else is on the cell', () => {
+  const { onChange, cell, tool } = setup(farm)
+  tool('erase')
+  fireEvent.click(cell(1, 1))
+  expect(onChange.mock.lastCall?.[0].buildings).toEqual([])
+  expect(onChange.mock.lastCall?.[0].zones).toHaveLength(1)
+  fireEvent.click(cell(1, 1))
+  expect(onChange.mock.lastCall?.[0].zones).toEqual([])
+})
+
+test('the layer toggles hide layers of the drawing and the zone overlay', async () => {
+  const context = stubCanvas() as { drawImage: ReturnType<typeof vi.fn> }
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) => ({
+    ...drawingOf(map),
+    walls: drawingOf(map).walls.map((row) => row.map(() => 7)),
+  }))
+  const { container, cell } = setup(farm)
+  await painted(cell(0, 0))
+  // Tile 7 is row 0, column 7 of the sheet: the walls.
+  const walls = () =>
+    context.drawImage.mock.calls.filter((call) => call[1] === 7 * 16).length
+  expect(walls()).toBeGreaterThan(0)
+  context.drawImage.mockClear()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'structures' }))
+  await waitFor(() => expect(context.drawImage).toHaveBeenCalled())
+  expect(walls()).toBe(0)
+  expect(container.querySelector('[data-zone]')).not.toBeNull()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'zones' }))
+  expect(container.querySelector('[data-zone]')).toBeNull()
+})
+
+test('hiding structures hides a door inside the room too', async () => {
+  stubCanvas()
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) => drawingOf(map))
+  const tiles = village.tiles.map((row) => [...row])
+  tiles[3][3] = 2
+  const { cell } = setup({ ...village, tiles })
+  await painted(cell(0, 0))
+  expect(cell(3, 3).style.background).not.toBe('')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'structures' }))
+  expect(cell(3, 3).style.background).toBe('')
+})
+
+test('the toggles hide layers from the colors drawn while the sheet is missing', () => {
+  const tiles = village.tiles.map((row) => [...row])
+  tiles[2][4] = 1
+  const { cell } = setup({ ...village, tiles })
+  const wall = cell(4, 2).style.background
+  expect(wall).not.toBe(cell(1, 3).style.background)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'structures' }))
+  expect(cell(4, 2).style.background).toBe(cell(1, 3).style.background)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'ground' }))
+  expect(cell(4, 2).style.background).toBe('')
+  expect(cell(1, 3).style.background).toBe('')
 })
 
 // jsdom lays nothing out, so the map area has no size unless a test gives it one.

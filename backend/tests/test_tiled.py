@@ -2,7 +2,7 @@ import pytest
 
 from app.drawing import draw, tool_tiles
 from app.kits import ASSETS
-from app.models import GameMap, MapObject, Tile
+from app.models import GameMap, Ground, MapObject, Tile
 from app.spec import ObjectKind
 from app.tiled import FIRST_GID, to_tiled
 from app.tileset import load_tileset
@@ -239,7 +239,37 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
     assert door == [None if tile == floor_id else tile for tile in tools["door"]]
     for obj in drawing.objects:
         assert tools[obj.kind] == [obj.tile]
-    assert set(tools) == {"floor", "wall", "door", *(kind.value for kind in ObjectKind)}
+    kit = TILESET.kits[kit_name]
+    brushes = {
+        name
+        for name, has in (
+            ("grass", kit.grass),
+            ("dirt", kit.grass and kit.dirt),
+            ("tilled", kit.grass and kit.tilled),
+            ("forest", kit.forest),
+        )
+        if has
+    }
+    assert set(tools) == {"floor", "wall", "door", *(kind.value for kind in ObjectKind), *brushes}
+
+
+@pytest.mark.parametrize("kit_name", [n for n, k in TILESET.kits.items() if k.grass])
+def test_each_ground_brush_shows_the_ground_it_paints(kit_name):
+    kit = TILESET.kits[kit_name]
+    ground = [[Ground.GRASS] * 7 for _ in range(5)]
+    ground[2][2] = Ground.DIRT
+    ground[2][4] = Ground.TILLED
+    tiles = [[Tile.FLOOR] * 7 for _ in range(5)]
+    drawing = draw(GameMap(width=7, height=5, tiles=tiles, ground=ground), kit_name)
+    tools, shift = tool_tiles(kit_name), drawing.shift
+    ids = {e.name: e.id for e in TILESET.catalog.entries}
+    assert tools["grass"][0] in {ids[name] for name in kit.grass}
+    # Lone cells, with grass all around.
+    assert tools["dirt"] == [drawing.floor[2 + shift][2]]
+    if kit.tilled:
+        assert tools["tilled"] == [drawing.floor[2 + shift][4]]
+    if kit.forest:
+        assert tools["forest"] == [ids[kit.forest["lone"]]]
 
 
 def test_a_house_exports_its_blocking_tiles_and_its_door():
