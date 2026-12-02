@@ -36,7 +36,6 @@ Rules, from the tileset README:
   room leads nowhere, so it is drawn as floor.
 """
 
-from collections.abc import Callable
 from typing import cast
 
 from pydantic import BaseModel, ConfigDict
@@ -319,29 +318,45 @@ def _forest(
         )
     }
 
-    def trees(cell: Cell) -> bool:
-        x, y = cell
-        inside = 0 <= y < h and 0 <= x < w
-        return not inside or (cell in blocked and cell not in clearing and cell not in lone)
-
+    pieces = _forest_clumps(blocked - clearing - lone)
     for x, y in sorted(blocked):
         floor[y][x] = entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
         if (x, y) in clearing:
             continue
-        piece = "lone" if (x, y) in lone else _forest_piece(trees, x, y)
-        walls[y][x] = entries[kit.forest[piece]].id
+        walls[y][x] = entries[kit.forest[pieces.get((x, y), "lone")]].id
+
+
+def _forest_clumps(trees: set[Cell]) -> dict[Cell, ForestPiece]:
+    """Packs the trees into rectangular clumps, at least 2 x 2, and gives each cell its clump's
+    piece. Tiny's pieces only join inside one clump's 3 x 3 slice and edge to edge between
+    clumps, with no inner corners, so the cells no clump covers are lone trees."""
+    pieces: dict[Cell, ForestPiece] = {}
+    for y0, x0 in sorted((y, x) for x, y in trees):
+        if (x0, y0) in pieces:
+            continue
+        best = (0, 0, 0)
+        width = 0
+        while (x0 + width, y0) in trees and (x0 + width, y0) not in pieces:
+            width += 1
+            height = 1
+            while all(
+                (x, y0 + height) in trees and (x, y0 + height) not in pieces
+                for x in range(x0, x0 + width)
+            ):
+                height += 1
+            if width >= 2 and height >= 2 and width * height > best[0]:
+                best = (width * height, width, height)
+        _, width, height = best
+        for y in range(y0, y0 + height):
+            for x in range(x0, x0 + width):
+                vertical = "t" if y == y0 else "b" if y == y0 + height - 1 else ""
+                side = "l" if x == x0 else "r" if x == x0 + width - 1 else ""
+                piece = vertical + side
+                pieces[(x, y)] = cast(ForestPiece, "lone" if len(piece) == 2 else piece or "c")
+    return pieces
 
 
 SIDE_STEPS = ((0, -1), (0, 1), (-1, 0), (1, 0))  # the order of `outside_sides`
-
-
-def _forest_piece(trees: Callable[[Cell], bool], x: int, y: int) -> ForestPiece:
-    up, down, left, right = (not trees((x + dx, y + dy)) for dx, dy in SIDE_STEPS)
-    if (up and down) or (left and right):
-        return "lone"
-    vertical = "t" if up else "b" if down else ""
-    side = "l" if left else "r" if right else ""
-    return cast(ForestPiece, vertical + side or "c")
 
 
 def _cell_hash(x: int, y: int) -> int:

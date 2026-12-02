@@ -1,6 +1,9 @@
+from random import Random
+
 import pytest
 
 from app.drawing import draw, tool_tiles
+from app.generator import generate
 from app.kits import ASSETS
 from app.models import GameMap, Ground, MapObject, Tile
 from app.spec import ObjectKind
@@ -142,8 +145,9 @@ def test_tiles_that_block_movement_say_so(kit_name):
     (tileset,) = out["tilesets"]
     blocking = set()
     for tile in tileset["tiles"]:
-        assert tile["properties"] == [{"name": "blocking", "type": "bool", "value": True}]
-        blocking.add(tileset["firstgid"] + tile["id"])
+        if "properties" in tile:
+            assert tile["properties"] == [{"name": "blocking", "type": "bool", "value": True}]
+            blocking.add(tileset["firstgid"] + tile["id"])
 
     # Floor never blocks. Every wall tile does, door ends included, but not a door's own cell.
     assert not blocking & {gid for row in layer(out, "floor") for gid in row}
@@ -345,3 +349,166 @@ def test_decor_exports_on_the_scenery_layer_and_only_blocking_decor_blocks():
     sprout, boulder = scenery[shift][0], scenery[1 + shift][2]
     assert sprout and sprout not in blocking
     assert boulder and boulder in blocking
+
+
+WANG_KITS = [n for n, k in TILESET.kits.items() if k.dirt_edges or k.forest]
+
+
+def _wang_sets(kit_name: str) -> dict[str, dict]:
+    tiles = [[Tile.FLOOR] * 3 for _ in range(3)]
+    tileset = to_tiled(GameMap(width=3, height=3, tiles=tiles), kit_name)["tilesets"][0]
+    return {s["name"]: s for s in tileset["wangsets"]}
+
+
+@pytest.mark.parametrize("kit_name", TILESET.kits)
+def test_kits_with_dirt_edges_or_forest_export_terrain_sets(kit_name):
+    kit = TILESET.kits[kit_name]
+    ids = {e.name: e.id for e in TILESET.catalog.entries}
+    sets = _wang_sets(kit_name)
+    assert set(sets) == {
+        *(["grass-dirt"] if kit.dirt_edges else []),
+        *(["forest"] if kit.forest else []),
+    }
+    for wang in sets.values():
+        assert wang["type"] == "corner"
+        tile_ids = [t["tileid"] for t in wang["wangtiles"]]
+        assert len(tile_ids) == len(set(tile_ids))
+    if kit.dirt_edges:
+        # Corners go top-right, bottom-right, bottom-left, top-left; 1 is grass, 2 dirt.
+        dirt = {t["tileid"]: t["wangid"] for t in sets["grass-dirt"]["wangtiles"]}
+        assert [c["name"] for c in sets["grass-dirt"]["colors"]] == ["grass", "dirt"]
+        assert all(dirt[ids[name]] == [0, 1, 0, 1, 0, 1, 0, 1] for name in kit.grass)
+        assert dirt[ids[kit.dirt]] == [0, 2, 0, 2, 0, 2, 0, 2]
+        assert dirt[ids[kit.dirt_edges["t"]]] == [0, 1, 0, 2, 0, 2, 0, 1]
+        assert dirt[ids[kit.dirt_edges["br"]]] == [0, 1, 0, 1, 0, 1, 0, 2]
+        assert dirt[ids[kit.dirt_edges["inner_bl"]]] == [0, 2, 0, 2, 0, 1, 0, 2]
+        assert len(dirt) == len(set(kit.grass)) + 1 + len(kit.dirt_edges)
+    if kit.forest:
+        # Forest draws over grass, so where grass shows is empty: 0.
+        forest = {t["tileid"]: t["wangid"] for t in sets["forest"]["wangtiles"]}
+        assert forest[ids[kit.forest["c"]]] == [0, 1, 0, 1, 0, 1, 0, 1]
+        assert forest[ids[kit.forest["l"]]] == [0, 1, 0, 1, 0, 0, 0, 0]
+        assert forest[ids[kit.forest["tr"]]] == [0, 0, 0, 0, 0, 1, 0, 0]
+        assert ids[kit.forest["lone"]] not in forest
+        assert len(forest) == len(kit.forest) - 1
+
+
+def _corners(cells: list[list[bool]], x: int, y: int) -> list[bool]:
+    """Whether each corner of a cell is inside the terrain, as Tiled's terrain brush sees it:
+    a corner is inside when every cell around it is. Cells off the drawing count as inside."""
+
+    def inside(cx: int, cy: int) -> bool:
+        return not (0 <= cy < len(cells) and 0 <= cx < len(cells[0])) or cells[cy][cx]
+
+    return [
+        all(inside(x + dx, y + dy) for dx in sx for dy in sy)
+        for sx, sy in (((0, 1), (-1, 0)), ((0, 1), (0, 1)), ((-1, 0), (0, 1)), ((-1, 0), (-1, 0)))
+    ]
+
+
+@pytest.mark.parametrize("kit_name", WANG_KITS)
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_the_terrain_sets_match_the_edges_tilemuse_draws(kit_name, seed, make_spec):
+    """Each dirt tile in an export is the one Tiled's terrain brush picks for the same terrain:
+    its corners are inside exactly where the cells around them are all dirt."""
+    spec = make_spec(kit=kit_name, width=28, height=20, shape="organic", boundary="forest")
+    assert _check_terrain(to_tiled(generate(spec, Random(seed)), kit_name), kit_name, "grass-dirt")
+
+
+@pytest.mark.parametrize("kit_name", [n for n, k in TILESET.kits.items() if k.forest])
+def test_a_forest_clump_takes_the_edge_pieces_tiled_paints(kit_name):
+    """Inside one clump, TileMuse's forest pieces are the ones Tiled's terrain brush picks, with
+    the clump's corners as part of the forest. TileMuse draws those corners as lone trees, so a
+    whole forest never shows half a tree; Tiled's brush paints Tiny's corner pieces there."""
+    tiles = [[Tile.FLOOR] * 7 for _ in range(6)]
+    for y in range(1, 5):
+        for x in range(1, 6):
+            tiles[y][x] = Tile.VOID  # void, so no ragged lone trees break up the clump
+    out = to_tiled(GameMap(width=7, height=6, tiles=tiles, boundary="forest"), kit_name)
+    kit = TILESET.kits[kit_name]
+    ids = {e.name: e.id + FIRST_GID for e in TILESET.catalog.entries}
+    sets = {s["name"]: s for s in out["tilesets"][0]["wangsets"]}
+    wang = {t["tileid"] + FIRST_GID: t["wangid"][1::2] for t in sets["forest"]["wangtiles"]}
+    walls = next(layer for layer in out["layers"] if layer["name"] == "walls")
+    rows = [walls["data"][y * 7 : (y + 1) * 7] for y in range(6)]
+    cells = [[g in wang or g == ids[kit.forest["lone"]] for g in row] for row in rows]
+    pieces = {(x, y): g for y, row in enumerate(rows) for x, g in enumerate(row) if g in wang}
+    assert len(pieces) == 5 * 4 - 4
+    for (x, y), g in pieces.items():
+        assert tuple(wang[g]) == tuple(int(c) for c in _corners(cells, x, y)), (x, y)
+
+
+@pytest.mark.parametrize("kit_name", [n for n, k in TILESET.kits.items() if k.dirt_edges])
+def test_a_dirt_patch_with_a_hole_draws_every_dirt_piece_as_tiled_would(kit_name):
+    ground = [[Ground.GRASS] * 8 for _ in range(8)]
+    for y in range(1, 7):
+        for x in range(1, 7):
+            if not (3 <= x <= 4 and 3 <= y <= 4):
+                ground[y][x] = Ground.DIRT
+    tiles = [[Tile.FLOOR] * 8 for _ in range(8)]
+    out = to_tiled(GameMap(width=8, height=8, tiles=tiles, ground=ground), kit_name)
+    seen = _check_terrain(out, kit_name)
+    kit = TILESET.kits[kit_name]
+    ids = {e.name: e.id + FIRST_GID for e in TILESET.catalog.entries}
+    assert {ids[name] for name in kit.dirt_edges.values()} <= seen
+
+
+def _check_terrain(out: dict, kit_name: str, *only: str) -> set[int]:
+    """Checks the export's dirt and forest tiles (or only the named sets) against Tiled's
+    terrain brush, and returns the gids it checked."""
+    seen: set[int] = set()
+    sets = {s["name"]: s for s in out["tilesets"][0]["wangsets"]}
+    layers = {layer["name"]: layer for layer in out["layers"]}
+    ids = {e.name: e.id + FIRST_GID for e in TILESET.catalog.entries}
+    lone = ids.get(TILESET.kits[kit_name].forest.get("lone", ""))
+    # Each set: the layer it's on, its color inside, and the one outside.
+    for name, layer_name, inside, outside in (
+        ("grass-dirt", "floor", 2, 1),
+        ("forest", "walls", 1, 0),
+    ):
+        if name not in sets or (only and name not in only):
+            continue
+        wang = {t["tileid"] + FIRST_GID: t["wangid"][1::2] for t in sets[name]["wangtiles"]}
+        layer = layers[layer_name]
+        w, h = layer["width"], layer["height"]
+        rows = [layer["data"][y * w : (y + 1) * w] for y in range(h)]
+        # A cell is inside when its tile has a corner inside. Off the map, the floor is
+        # nothing, and counts as dirt, as the autotiler sees it.
+        cells = [
+            [inside in wang[g] if g in wang else layer_name == "floor" and g == 0 for g in row]
+            for row in rows
+        ]
+        checked = 0
+        for y in range(h):
+            for x in range(w):
+                if rows[y][x] not in wang:
+                    continue
+                want = tuple(inside if c else outside for c in _corners(cells, x, y))
+                near_lone = any(
+                    rows[y + dy][x + dx] == lone
+                    for dx in (-1, 0, 1)
+                    for dy in (-1, 0, 1)
+                    if 0 <= y + dy < h and 0 <= x + dx < w
+                )
+                # No piece has two opposite corners inside, and no forest piece has three.
+                odd = want[0] == want[2] != want[1] == want[3]
+                if name == "forest" and want.count(inside) == 3:
+                    odd = True
+                if not odd and not near_lone:
+                    assert tuple(wang[rows[y][x]]) == want, (name, x, y)
+                    seen.add(rows[y][x])
+                    checked += 1
+        # Most of a set's tiles are checked, not left out.
+        drawn = sum(g in wang for row in rows for g in row)
+        assert checked >= drawn / 2, name
+    return seen
+
+
+@pytest.mark.parametrize("kit_name", [n for n, k in TILESET.kits.items() if len(k.grass) > 1])
+def test_the_terrain_brush_weights_grass_variants_as_the_kit_does(kit_name):
+    grass = TILESET.kits[kit_name].grass
+    tiles = [[Tile.FLOOR] * 3 for _ in range(3)]
+    tileset = to_tiled(GameMap(width=3, height=3, tiles=tiles), kit_name)["tilesets"][0]
+    weights = {t["id"]: t.get("probability", 1) for t in tileset["tiles"]}
+    ids = {e.name: e.id for e in TILESET.catalog.entries}
+    assert {name: weights[ids[name]] for name in grass} == {n: grass.count(n) for n in grass}
