@@ -178,6 +178,11 @@ class GameMap(BaseModel):
                 and b.y + b.height <= self.height
             ):
                 raise ValueError(f"{b.kind!r} at ({b.x}, {b.y}) is outside the map")
+        # Zones and buildings never overlap, so together they cover at most the map. Capping
+        # their area keeps a request from making each stage walk the same cells over and over.
+        for name, rects in (("zones", self.zones), ("buildings", self.buildings)):
+            if sum(r.width * r.height for r in rects) > self.width * self.height:
+                raise ValueError(f"{name} cover more cells than the map has")
         return self
 
 

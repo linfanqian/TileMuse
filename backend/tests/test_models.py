@@ -87,3 +87,16 @@ def test_decor_must_be_on_the_map():
     GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="tree", x=2, y=1)])
     with pytest.raises(ValidationError, match="decor 'tree' at \\(3, 1\\) is outside the map"):
         GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="tree", x=3, y=1)])
+
+
+def test_zones_and_buildings_cover_at_most_the_map():
+    from app.models import Building, Zone
+
+    tiles = [[Tile.FLOOR] * 4 for _ in range(4)]
+    GameMap(width=4, height=4, tiles=tiles, zones=[Zone(kind="grove", x=0, y=0, width=4, height=4)])
+    zones = [Zone(kind="grove", x=0, y=0, width=4, height=4)] * 2
+    with pytest.raises(ValidationError, match="zones cover more cells than the map has"):
+        GameMap(width=4, height=4, tiles=tiles, zones=zones)
+    houses = [Building(x=0, y=0, width=3, height=3, door=1)] * 2
+    with pytest.raises(ValidationError, match="buildings cover more cells than the map has"):
+        GameMap(width=4, height=4, tiles=tiles, buildings=houses)
