@@ -219,6 +219,14 @@ test('moveZone does nothing off the map, onto a wall, an object, or another zone
   expect(moveZone(plot, { x: 0, y: 0 }, 1, 0)).toBe(plot)
 })
 
+test('erase on a crop takes only the crop, and on a bare plot cell the whole plot', () => {
+  const map = eraseObject(plot, 1, 1)
+  expect(map.crops).toEqual([])
+  expect(map.zones).toEqual(plot.zones)
+  expect(map.ground).toBe(plot.ground)
+  expect(eraseObject(map, 1, 1).zones).toEqual([])
+})
+
 test('eraseZone takes its crops and decor, and its farm rows back to grass', () => {
   const grove = { ...plot, decor: [{ kind: 'tree' as const, x: 2, y: 2 }] }
   const map = eraseZone(grove, 2, 2)

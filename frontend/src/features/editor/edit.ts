@@ -78,7 +78,8 @@ export function placeObject(
 }
 
 // Erases the object on a cell, or else the whole building covering it, or else its decor, or
-// else the whole zone covering it. Maps saved before decor existed have none.
+// else its crop, or else the whole zone covering it. Maps saved before decor or crops existed
+// have none.
 export function eraseObject(map: GameMap, x: number, y: number): GameMap {
   const i = objectAt(map, x, y)
   if (i !== -1) return { ...map, objects: map.objects.toSpliced(i, 1) }
@@ -87,6 +88,9 @@ export function eraseObject(map: GameMap, x: number, y: number): GameMap {
   const decor = map.decor ?? []
   const d = decor.findIndex((d) => d.x === x && d.y === y)
   if (d !== -1) return { ...map, decor: decor.toSpliced(d, 1) }
+  const crops = map.crops ?? []
+  const c = crops.findIndex((c) => c.x === x && c.y === y)
+  if (c !== -1) return { ...map, crops: crops.toSpliced(c, 1) }
   return eraseZone(map, x, y)
 }
 
