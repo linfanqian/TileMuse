@@ -1,5 +1,12 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { useState } from 'react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { Profiler, useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as client from '../../api/client'
 import type { Drawing, GameMap } from '../../api/client'
@@ -58,7 +65,7 @@ test('shows each object on its cell', () => {
 
 test('the palette has select, erase, three tiles, and every object kind', () => {
   setup()
-  const names = screen
+  const names = within(screen.getByRole('toolbar'))
     .getAllByRole('button')
     .map((b) => b.getAttribute('aria-label'))
   expect(names).toEqual([
@@ -420,4 +427,191 @@ test('a drawing without tool tiles keeps the colored tools', async () => {
   expect(screen.getByRole('button', { name: 'player spawn' }).textContent).toBe(
     'P',
   )
+})
+
+// jsdom lays nothing out, so the map area has no size unless a test gives it one.
+function areaSize(width: number, height: number) {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height)
+}
+
+const cellSize = () => screen.getAllByRole('gridcell')[0].style.width
+const zoomLevel = () => screen.getByLabelText('Zoom level').textContent
+
+test('the zoom buttons step the cell size up and down, to their limits', () => {
+  setup()
+  expect(cellSize()).toBe('32px')
+  expect(zoomLevel()).toBe('100%')
+  const zoomIn = screen.getByRole('button', { name: 'Zoom in' })
+  const zoomOut = screen.getByRole('button', { name: 'Zoom out' })
+  fireEvent.click(zoomIn)
+  expect(cellSize()).toBe('48px')
+  expect(zoomLevel()).toBe('150%')
+  fireEvent.click(zoomIn)
+  expect(cellSize()).toBe('64px')
+  expect(zoomIn).toHaveProperty('disabled', true)
+  for (let i = 0; i < 8; i++) fireEvent.click(zoomOut)
+  expect(cellSize()).toBe('4px')
+  expect(zoomOut).toHaveProperty('disabled', true)
+  // The grid's columns follow the cell size.
+  expect(screen.getByRole('grid').style.gridTemplateColumns).toBe(
+    'repeat(4, 4px)',
+  )
+})
+
+test('Ctrl or Cmd with the wheel zooms, and a plain wheel scrolls', () => {
+  setup()
+  const area = screen.getByRole('grid').closest('.map-area')!
+  // fireEvent returns false when the default was prevented.
+  expect(fireEvent.wheel(area, { deltaY: -100 })).toBe(true)
+  expect(cellSize()).toBe('32px')
+  expect(fireEvent.wheel(area, { deltaY: -100, ctrlKey: true })).toBe(false)
+  expect(cellSize()).toBe('40px') // One notch zooms by a capped step.
+  fireEvent.wheel(area, { deltaY: 100, metaKey: true })
+  expect(cellSize()).toBe('32px')
+})
+
+test('small wheel steps, like a trackpad pinch, add up', () => {
+  setup()
+  const area = screen.getByRole('grid').closest('.map-area')!
+  for (let i = 0; i < 10; i++)
+    fireEvent.wheel(area, { deltaY: -2, ctrlKey: true })
+  expect(cellSize()).toBe('39px')
+})
+
+test('a map opens fitted to the area', () => {
+  // 4 × 3 cells, plus a row for a top wall, in 32px after the padding: 8px cells.
+  areaSize(48 + 32, 48 + 32)
+  setup()
+  expect(cellSize()).toBe('8px')
+  expect(zoomLevel()).toBe('25%')
+})
+
+test('a small map opens at 100%, not bigger', () => {
+  areaSize(2000, 2000)
+  setup()
+  expect(cellSize()).toBe('32px')
+})
+
+test('Fit shows the whole map again after zooming', () => {
+  areaSize(48 + 64, 48 + 64)
+  setup()
+  expect(cellSize()).toBe('16px')
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+  expect(cellSize()).toBe('24px')
+  fireEvent.click(screen.getByRole('button', { name: 'Fit' }))
+  expect(cellSize()).toBe('16px')
+})
+
+test('a pointed-out cell is outlined and scrolled to when zoomed out', () => {
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  areaSize(48 + 32, 48 + 32) // Opens at 8px cells.
+  render(
+    <MapEditor
+      map={start}
+      kit="dungeon"
+      onChange={() => {}}
+      highlight={{ x: 2, y: 1 }}
+    />,
+  )
+  const shown = screen.getAllByRole('gridcell')[1 * start.width + 2]
+  expect(shown.style.width).toBe('8px')
+  // Around the cell, since an outline inside would cover it.
+  expect(shown.style.boxShadow).toBe('0 0 0 2px #d64545')
+  expect(shown.style.zIndex).toBe('1')
+  expect(scroll.mock.contexts).toEqual([shown])
+  delete (Element.prototype as Partial<Element>).scrollIntoView
+})
+
+// Lays out a 500px area at the window's top left, with a map bigger than it `margin` pixels
+// in from its corner, and lets the area keep a scroll position, which jsdom doesn't.
+function layout(margin: number) {
+  const area = screen.getByRole('grid').closest<HTMLElement>('.map-area')!
+  const frame = area.querySelector<HTMLElement>('.map-frame')!
+  const rect = (left: number, size: number) =>
+    ({ left, top: left, width: size, height: size }) as DOMRect
+  vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(rect(0, 500))
+  vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(rect(margin, 1000))
+  let left = 0
+  let top = 0
+  Object.defineProperty(area, 'scrollLeft', {
+    get: () => left,
+    set: (v: number) => (left = v),
+  })
+  Object.defineProperty(area, 'scrollTop', {
+    get: () => top,
+    set: (v: number) => (top = v),
+  })
+  return area
+}
+
+test('zooming keeps the part of the map under the pointer in place', () => {
+  setup()
+  // The map is bigger than the area, so it can scroll. The 24px padding doesn't grow with
+  // the zoom.
+  const area = layout(24)
+  fireEvent.wheel(area, {
+    deltaY: -100,
+    ctrlKey: true,
+    clientX: 150,
+    clientY: 150,
+  })
+  expect(cellSize()).toBe('40px')
+  // The pointer was 126px into the map. At 1.25 times the size that part is 157.5px in, so
+  // the area scrolls 31.5px to bring it back under the pointer.
+  expect(area.scrollLeft).toBe(31.5)
+  expect(area.scrollTop).toBe(31.5)
+})
+
+test('wheel events that come faster than renders all count', () => {
+  setup()
+  const area = screen.getByRole('grid').closest('.map-area')!
+  const notch = () =>
+    new WheelEvent('wheel', {
+      deltaY: -100,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+  // Both arrive before React draws again.
+  act(() => {
+    area.dispatchEvent(notch())
+    area.dispatchEvent(notch())
+  })
+  expect(cellSize()).toBe('50px') // 32 × 1.25 × 1.25
+})
+
+test('Ctrl with the wheel over the tools zooms the map, not the page', () => {
+  setup()
+  const tools = screen.getByRole('toolbar')
+  expect(fireEvent.wheel(tools, { deltaY: -100, ctrlKey: true })).toBe(false)
+  expect(cellSize()).toBe('40px')
+})
+
+test('Fit uses the area, even when it starts below the fold', () => {
+  // Stacked on a narrow screen, the side rail can push the map area past the window's bottom.
+  areaSize(48 + 32, 48 + 32)
+  vi.stubGlobal('innerHeight', 10)
+  setup()
+  expect(cellSize()).toBe('8px')
+})
+
+test('a wheel step too small to change the cell size does not redraw the grid', () => {
+  const commits = vi.fn()
+  render(
+    <Profiler id="editor" onRender={commits}>
+      <MapEditor map={start} kit="dungeon" onChange={() => {}} />
+    </Profiler>,
+  )
+  const area = screen.getByRole('grid').closest('.map-area')!
+  commits.mockClear()
+  fireEvent.wheel(area, { deltaY: -1, ctrlKey: true }) // 32 × 1.01 still rounds to 32.
+  expect(cellSize()).toBe('32px')
+  expect(commits).not.toHaveBeenCalled()
+  // Enough of them add up to a pixel, and that one redraws.
+  for (let i = 0; i < 3; i++)
+    fireEvent.wheel(area, { deltaY: -1, ctrlKey: true })
+  expect(cellSize()).toBe('33px')
+  expect(commits).toHaveBeenCalled()
 })

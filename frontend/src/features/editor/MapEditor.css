@@ -63,11 +63,40 @@
 
 .status-strip {
   display: flex;
+  align-items: center;
   gap: 16px;
-  margin: 0;
-  padding: 8px 16px;
+  padding: 6px 16px;
   border-top: 1px solid var(--border);
   background: var(--surface);
   font-size: 0.875rem;
   color: var(--text-muted);
+}
+
+.status-strip [role='status'] {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+}
+
+/* Zoom controls, at the right end of the status strip. */
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.zoom button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.zoom-level {
+  min-width: 3.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }

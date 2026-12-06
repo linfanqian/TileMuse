@@ -135,9 +135,24 @@
 }
 
 @media (max-width: 1000px) {
+  /* Stacked, the rows would share the screen's height and squeeze each other to nothing.
+     Each row keeps its own height instead, and the page scrolls through them. */
   .editor-screen {
     grid-template-columns: 1fr;
+    grid-auto-rows: max-content;
     overflow-y: auto;
+  }
+
+  /* Chat and Spec scroll inside the rail, so the map below it stays in reach. */
+  .side-rail {
+    height: 50vh;
+    min-height: 240px;
+  }
+
+  /* The map scrolls inside its own area, which Fit fits to. */
+  .workspace {
+    height: 75vh;
+    min-height: 240px;
   }
 
   .issues-panel {
