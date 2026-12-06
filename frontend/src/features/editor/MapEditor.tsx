@@ -620,7 +620,14 @@ export default function MapEditor({
             paddingTop: shift * cell,
           }}
         >
-          {drawn && <TileCanvas drawn={drawn} hide={hide} cell={cell} onPainted={setArt} />}
+          {drawn && (
+            <TileCanvas
+              drawn={drawn}
+              hide={hide}
+              cell={cell}
+              onPainted={setArt}
+            />
+          )}
           <div
             ref={grid}
             role="grid"
@@ -697,10 +704,10 @@ export default function MapEditor({
                   aria-hidden
                   style={{
                     position: 'absolute',
-                    left: zone.x * CELL,
-                    top: zone.y * CELL,
-                    width: zone.width * CELL,
-                    height: zone.height * CELL,
+                    left: zone.x * cell,
+                    top: zone.y * cell,
+                    width: zone.width * cell,
+                    height: zone.height * cell,
                     border:
                       i === selectedZone
                         ? '2px solid #2f7de1'

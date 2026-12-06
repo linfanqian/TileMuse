@@ -94,6 +94,21 @@ test('outlines each zone over its cells, leaving them clickable', () => {
   )
 })
 
+test('a zone outline follows the zoom', () => {
+  const { container } = setup({
+    ...start,
+    zones: [{ kind: 'farm_plot', x: 1, y: 1, width: 2, height: 1 }],
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+  const zone = container.querySelector<HTMLElement>('[data-zone="farm_plot"]')!
+  expect(zone.style).toMatchObject({
+    left: '48px',
+    top: '48px',
+    width: '96px',
+    height: '48px',
+  })
+})
+
 test('the palette has select, erase, four tiles, and every object kind', () => {
   setup()
   const names = within(screen.getByRole('toolbar'))
