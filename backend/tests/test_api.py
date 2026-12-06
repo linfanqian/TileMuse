@@ -86,8 +86,8 @@ def test_validate_explains_each_violation(make_spec):
 
 def test_validate_keeps_a_violation_whose_template_cannot_be_filled(make_spec, monkeypatch):
     monkeypatch.setitem(explainer.TEMPLATES, "door_count", "Doors: {no_such_detail}.")
-    spec = make_spec().model_dump(mode="json")
-    room = {"width": 2, "height": 2, "tiles": [[1, 1], [1, 1]], "objects": []}
+    spec = make_spec(width=6, height=6).model_dump(mode="json")
+    room = {"width": 6, "height": 6, "tiles": [[1] * 6 for _ in range(6)], "objects": []}
     res = client.post("/api/validate", json={"spec": spec, "map": room})
     assert res.status_code == 200
     body = res.json()
