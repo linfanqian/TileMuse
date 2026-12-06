@@ -136,7 +136,7 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
 
     for building in game_map.buildings:
         if building.kind == "pen":
-            _pen(walls, decor, kit, entries, building, shift)
+            _pen(walls, decor, kit, entries, tiles, building, shift)
         else:
             _house(walls, kit, entries, building, shift)
 
@@ -198,11 +198,12 @@ def _pen(
     decor: Layer,
     kit: ThemeKit,
     entries: dict[str, TileEntry],
+    tiles: list[list[Tile]],
     pen: Building,
     shift: int,
 ) -> None:
     """Draws a pen: the kit's walls around its edge, open at the gate with a post on each side,
-    and its animals in the yard."""
+    and its animals in the yard, except on cells painted off the floor."""
     w, h = pen.width, pen.height
 
     def piece(col: int, row: int) -> str | None:
@@ -228,10 +229,9 @@ def _pen(
                     name = kit.walls["bottom"]
                 walls[pen.y + row + shift][pen.x + col] = entries[name].id
     for animal in pen.animals:
-        if animal.kind in kit.animals:
-            decor[pen.y + animal.dy + shift][pen.x + animal.dx] = entries[
-                kit.animals[animal.kind]
-            ].id
+        x, y = pen.x + animal.dx, pen.y + animal.dy
+        if animal.kind in kit.animals and tiles[y][x] in (Tile.FLOOR, Tile.DOOR):
+            decor[y + shift][x] = entries[kit.animals[animal.kind]].id
 
 
 def _ground(kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap, x: int, y: int) -> int:

@@ -435,6 +435,20 @@ def test_a_pen_draws_a_fence_with_posts_by_its_gate_and_animals_in_its_yard():
     assert animals == {(2, 2): ids["sheep"], (5, 3): ids["cow"]}
 
 
+def test_a_pen_skips_an_animal_on_a_cell_painted_to_void():
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    game_map = _pen_map()
+    game_map.tiles[2][2] = Tile.VOID
+    drawing = draw(game_map, "farm")
+    animals = {
+        (x, y - drawing.shift): t
+        for y, row in enumerate(drawing.decor)
+        for x, t in enumerate(row)
+        if t is not None
+    }
+    assert animals == {(5, 3): ids["cow"]}
+
+
 def test_kits_without_gate_posts_or_animals_draw_a_plain_fence_and_skip_animals():
     kit = load_tileset().kits["dungeon"]
     assert not kit.gate_posts and not kit.animals
