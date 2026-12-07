@@ -493,6 +493,20 @@ def test_zones_leave_a_cell_for_every_object(make_spec):
     assert len(game_map.zones) == 1  # From the rectangle fallback, which has room for both.
 
 
+@pytest.mark.parametrize("doors", [1, 2, 4])
+@pytest.mark.parametrize("seed", range(10))
+def test_a_zone_as_large_as_the_spec_allows_is_placed(make_spec, doors, seed):
+    spec = make_spec(
+        kit="farm",
+        width=12,
+        height=10,
+        doors=doors,
+        zones=[{"kind": "farm_plot", "count": 1}],
+        objects=[{"kind": "player_spawn", "count": 1}],
+    )
+    assert [z.kind for z in generate(spec, Random(seed)).zones] == ["farm_plot"]
+
+
 def test_grow_does_not_count_uncounted_cells():
     interior = {(x, 0) for x in range(6)}
     network = {(0, 0): None, (1, 0): None}

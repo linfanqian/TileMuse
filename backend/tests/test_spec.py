@@ -224,9 +224,11 @@ def test_zone_kinds_appear_once(make_spec):
 
 
 def test_zone_must_fit_inside_its_margin(make_spec):
-    with pytest.raises(ValidationError, match="does not fit"):
-        make_spec(width=9, height=10, zones=[{"kind": "farm_plot", "count": 1}])
-    make_spec(width=10, height=8, zones=[{"kind": "farm_plot", "count": 1}])
+    # A farm plot is 6x4 by default.
+    for width, height in [(11, 10), (12, 9), (10, 8)]:
+        with pytest.raises(ValidationError, match="does not fit"):
+            make_spec(width=width, height=height, zones=[{"kind": "farm_plot", "count": 1}])
+    make_spec(width=12, height=10, zones=[{"kind": "farm_plot", "count": 1}])
 
 
 def test_zones_and_objects_share_the_interior(make_spec):

@@ -190,8 +190,9 @@ class MapSpec(BaseModel):
             raise ValueError(f"each zone kind may appear once in zones: {', '.join(zone_dupes)}")
         for zone in self.zones:
             zone_w, zone_h = zone.size()
-            # A zone keeps a cell of floor around it, between it and the walls.
-            if zone_w > self.width - 4 or zone_h > self.height - 4:
+            # A zone keeps a ring of floor around it, and that ring stays off the cells just
+            # inside the walls, where the doors' entrances are.
+            if zone_w > self.width - 6 or zone_h > self.height - 6:
                 raise ValueError(
                     f"a {zone_w}x{zone_h} {zone.kind} does not fit in a "
                     f"{self.width}x{self.height} map"

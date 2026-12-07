@@ -65,8 +65,8 @@ clearing in the woods. Only the {_FOREST_KITS} kits draw a forest; others draw t
 - zones are areas of an outdoor scene: a house, a farm_plot of crops, a fenced pen of animals, \
 a grove of trees, or a plaza with a signpost. Each kind at most once, with a count; width and \
 height are optional. "zones": [] means none, as for an indoor room. A zone keeps a tile of floor \
-around it, so it fits in (width - 4) x (height - 4). Use only the zones the kit fills in: \
-{_ZONES}.
+around it, clear of the tiles just inside the walls, so it fits in (width - 6) x (height - 6). \
+Use only the zones the kit fills in: {_ZONES}.
 - Every rule needs its type field: "type": "max_density" or "type": "min_distance".
 - rules are optional. At most one max_density: objects / interior tiles <= max. \
 At most one min_distance per pair of kinds: both kinds are in objects, a pair of the same kind \
