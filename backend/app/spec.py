@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal, Self, get_args
 from pydantic import BaseModel, Field, model_validator
 
 from app.kits import read_kits
-from app.models import MAX_SIZE
+from app.models import MAX_SIZE, Boundary
 
 
 class ObjectKind(StrEnum):
@@ -31,6 +31,37 @@ class ObjectRequirement(BaseModel):
     count: int = Field(ge=1, le=64)
 
 
+class ZoneKind(StrEnum):
+    """Areas of a scene. Each draws as plain ground until its own feature fills it in."""
+
+    HOUSE = "house"
+    FARM_PLOT = "farm_plot"
+    PEN = "pen"
+    GROVE = "grove"
+    PLAZA = "plaza"
+
+
+# Width and height of each zone kind when the spec doesn't give one.
+ZONE_SIZES: dict[ZoneKind, tuple[int, int]] = {
+    ZoneKind.HOUSE: (5, 4),
+    ZoneKind.FARM_PLOT: (6, 4),
+    ZoneKind.PEN: (5, 4),
+    ZoneKind.GROVE: (4, 4),
+    ZoneKind.PLAZA: (4, 4),
+}
+
+
+class ZoneRequirement(BaseModel):
+    kind: ZoneKind
+    count: int = Field(ge=1, le=8)
+    width: int | None = Field(default=None, ge=1, le=32)
+    height: int | None = Field(default=None, ge=1, le=32)
+
+    def size(self) -> tuple[int, int]:
+        default_w, default_h = ZONE_SIZES[self.kind]
+        return self.width or default_w, self.height or default_h
+
+
 def _rule_type(name: str) -> Any:
     """A required `type` tag. Pydantic emits a one-value Literal as `const`, which the schema
     sent to Claude drops to a description, so `enum` is added to keep the value constrained."""
@@ -40,7 +71,8 @@ def _rule_type(name: str) -> Any:
 class MaxDensityRule(BaseModel):
     """`objects / interior` may be at most `max`.
 
-    `interior` is the (width - 2) * (height - 2) tiles inside the outer walls, whatever is on them.
+    `interior` is the tiles inside the map's outline, whatever is on them: (width - 2) *
+    (height - 2) for a rectangle.
     """
 
     type: Literal["max_density"] = _rule_type("max_density")
@@ -70,6 +102,7 @@ Doors = Annotated[int, Field(ge=1, le=8)]
 # Each kind once. Rules: one max_density, and one min_distance per unordered pair of kinds,
 # a kind with itself included. These also bound a draft, which isn't checked for repeats.
 Objects = Annotated[list[ObjectRequirement], Field(max_length=len(ObjectKind))]
+Zones = Annotated[list[ZoneRequirement], Field(max_length=len(ZoneKind))]
 Rules = Annotated[
     list[LayoutRule], Field(max_length=1 + len(ObjectKind) * (len(ObjectKind) + 1) // 2)
 ]
@@ -78,7 +111,20 @@ Rules = Annotated[
 # schema sent to Claude still lists the allowed values. `theme` stays free text.
 Kit = Literal[tuple(read_kits())]
 
-SpecField = Literal["theme", "mood", "kit", "width", "height", "doors", "objects", "rules"]
+SpecField = Literal[
+    "theme",
+    "mood",
+    "kit",
+    "width",
+    "height",
+    "shape",
+    "boundary",
+    "decor",
+    "doors",
+    "objects",
+    "zones",
+    "rules",
+]
 
 
 def doors_on_wall(length: int) -> int:
@@ -87,13 +133,27 @@ def doors_on_wall(length: int) -> int:
     return (length - 2) // 3
 
 
-def density(objects: int, width: int, height: int) -> float:
+def rect_interior(width: int, height: int) -> int:
+    """The interior of a rectangular map: the tiles inside its outer walls."""
+    return max(width - 2, 0) * max(height - 2, 0)
+
+
+def density(objects: int, interior: int) -> float:
     """Objects per interior tile, as max_density measures it. The spec and the validator both use
     this, so they agree on edge values. A map with no interior counts as full."""
-    interior = max(width - 2, 0) * max(height - 2, 0)
     if interior == 0:
         return math.inf if objects else 0.0
     return objects / interior
+
+
+# The map's outline: its whole bounding rectangle, or a seeded blob inside it. An organic map
+# has less room than its rectangle, so its spec is checked against the rectangle, the most it
+# could hold; a blob too small for the spec falls back to the rectangle.
+Shape = Literal["rect", "organic"]
+
+# How thickly the generator scatters decor, like flowers, rocks, and trees, over open ground.
+# Only kits with decor tiles get any.
+DecorDensity = Literal["none", "sparse", "normal", "lush"]
 
 
 class MapSpec(BaseModel):
@@ -102,8 +162,12 @@ class MapSpec(BaseModel):
     kit: Kit
     width: Size
     height: Size
+    shape: Shape = "rect"
+    boundary: Boundary = "wall"
+    decor: DecorDensity = "none"
     doors: Doors = 1
     objects: Objects = []
+    zones: Zones = []
     rules: Rules = []
 
     @model_validator(mode="after")
@@ -121,6 +185,24 @@ class MapSpec(BaseModel):
         total = sum(o.count for o in self.objects)
         if total > interior:
             raise ValueError(f"{total} objects do not fit in {interior} interior tiles")
+        zone_dupes = [kind for kind, n in Counter(z.kind for z in self.zones).items() if n > 1]
+        if zone_dupes:
+            raise ValueError(f"each zone kind may appear once in zones: {', '.join(zone_dupes)}")
+        for zone in self.zones:
+            zone_w, zone_h = zone.size()
+            # A zone keeps a ring of floor around it, and that ring stays off the cells just
+            # inside the walls, where the doors' entrances are.
+            if zone_w > self.width - 6 or zone_h > self.height - 6:
+                raise ValueError(
+                    f"a {zone_w}x{zone_h} {zone.kind} does not fit in a "
+                    f"{self.width}x{self.height} map"
+                )
+        zone_area = sum(z.count * z.size()[0] * z.size()[1] for z in self.zones)
+        if total + zone_area > interior:
+            raise ValueError(
+                f"{total} objects and {zone_area} zone tiles do not fit in {interior} interior "
+                "tiles"
+            )
         counts = {o.kind: o.count for o in self.objects}
         # One max_density, and one min_distance per unordered pair of kinds.
         keys = [
@@ -134,7 +216,7 @@ class MapSpec(BaseModel):
         for rule in self.rules:
             if (
                 isinstance(rule, MaxDensityRule)
-                and density(total, self.width, self.height) > rule.max
+                and density(total, rect_interior(self.width, self.height)) > rule.max
             ):
                 raise ValueError(
                     f"max_density {rule.max} allows fewer than the {total} required objects"
@@ -165,8 +247,12 @@ class SpecDraft(BaseModel):
     kit: Kit | None = None
     width: Size | None = None
     height: Size | None = None
+    shape: Shape | None = None
+    boundary: Boundary | None = None
+    decor: DecorDensity | None = None
     doors: Doors | None = None
     objects: Objects | None = None
+    zones: Zones | None = None
     rules: Rules | None = None
 
     def missing(self) -> list[SpecField]:

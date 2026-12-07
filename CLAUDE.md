@@ -34,6 +34,7 @@ Backend (run in `backend/`):
 - `uv sync` / `uv run fastapi dev` (serves on :8000)
 - `uv run pytest`. Prefer a single test: `uv run pytest tests/test_x.py::test_name`
 - `uv run ruff check .` and `uv run ruff format .`
+- `uv run python -m app.preview --kit town --shape organic --seeds 1-12` renders maps to PNG, plus a contact sheet, in `backend/output/previews/`
 - Use `uv add <pkg>` for dependencies. Never `pip install`.
 
 ## Environment
@@ -44,6 +45,7 @@ Backend (run in `backend/`):
 
 - Generator changes: add or update a fixed-seed test that asserts identical output.
 - Validator changes: cover each rule with a passing map and a violating map.
+- Generator or drawing changes: attach a contact sheet from `app.preview` to the PR.
 - Before finishing, run lint, typecheck, and tests for whichever side you touched.
 
 ## Git

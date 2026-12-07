@@ -10,15 +10,19 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError, model
 
 from app.llm import Done, LLMError, TextDelta, stream
 from app.spec import (
+    Boundary,
+    DecorDensity,
     Doors,
     Kit,
     Label,
     MapSpec,
     Objects,
     Rules,
+    Shape,
     Size,
     SpecDraft,
     SpecField,
+    Zones,
 )
 from app.tileset import load_tileset
 
@@ -26,6 +30,18 @@ logger = logging.getLogger(__name__)
 
 # Loading here also checks every kit at startup, so a bad kit is never offered to Claude.
 _KITS = ", ".join(f"{name} for {kit.description}" for name, kit in load_tileset().kits.items())
+_ZONES = "; ".join(
+    f"{name}: {', '.join(kit.zone_kinds) or 'none'}" for name, kit in load_tileset().kits.items()
+)
+
+
+def _kits_with(feature: str) -> str:
+    names = [name for name, kit in load_tileset().kits.items() if getattr(kit, feature)]
+    return " and ".join(names) or "no"
+
+
+_FOREST_KITS = _kits_with("forest")
+_DECOR_KITS = _kits_with("decor")
 
 # The JSON schema carries field names and enums; this states the checks in spec.py. The
 # player_spawn line is only a default: a map may have no spawn, so nothing checks it.
@@ -34,11 +50,23 @@ The spec must be consistent:
 - theme is free text. kit is the tile art, so choose the closest one: {_KITS}.
 - width and height are 4-128 tiles, including the outer walls. Objects go on the \
 (width - 2) * (height - 2) interior tiles.
+- shape is "rect" for a room that fills its width and height, or "organic" for an irregular \
+outline inside them, like a clearing or a cave. An organic map holds less than its rectangle.
+- boundary is "wall" for the kit's walls or fences, or "forest" for a map edged by trees, like a \
+clearing in the woods. Only the {_FOREST_KITS} kits draw a forest; others draw their walls.
+- decor is how thickly flowers, rocks, bushes, and trees are scattered over open ground: \
+"none", "sparse", "normal", or "lush". Groves and plazas fill in even with "none". Only the \
+{_DECOR_KITS} kits have decor; use "none" for other kits.
 - doors is 1-8. Doors are the way out, so count any exits the user asks for as doors. At most \
 2 * ((width - 2) // 3) + 2 * ((height - 2) // 3) doors fit, rounding each division down, so a \
 4x4 room has none.
 - objects lists each kind at most once, and the counts must fit in the interior.
 - Include one player_spawn.
+- zones are areas of an outdoor scene: a house, a farm_plot of crops, a fenced pen of animals, \
+a grove of trees, or a plaza with a signpost. Each kind at most once, with a count; width and \
+height are optional. "zones": [] means none, as for an indoor room. A zone keeps a tile of floor \
+around it, clear of the tiles just inside the walls, so it fits in (width - 6) x (height - 6). \
+Use only the zones the kit fills in: {_ZONES}.
 - Every rule needs its type field: "type": "max_density" or "type": "min_distance".
 - rules are optional. At most one max_density: objects / interior tiles <= max. \
 At most one min_distance per pair of kinds: both kinds are in objects, a pair of the same kind \
@@ -46,7 +74,8 @@ needs a count of at least 2, and tiles is at most (width - 3) + (height - 3)."""
 
 INTERVIEW_SYSTEM = f"""\
 You interview a user, who may have no design training, to turn their rough idea for a top-down \
-2D game map into a design spec for one walled room.
+2D game map into a design spec for one map: an indoor room, or an outdoor scene like a farm \
+by the woods.
 
 Each turn:
 - Update the draft from the whole conversation. Set every field the user's answers settle, even \
@@ -54,6 +83,9 @@ ones you didn't ask about, and keep decided fields unless the user changes them.
 null until it is decided. "rules": [] means no layout rules.
 - Set kit yourself from the idea, using the closest one even if none fits well. Ask about it \
 only if the user wants to choose.
+- For an outdoor scene, ask about shape, boundary, zones, and decor as you would any field. For \
+an indoor room, set them yourself unless the user says otherwise: "rect", "wall", [], and \
+"none".
 - Then ask about the one most important field that is still null or vague. Your message is that \
 question alone, in one short sentence. Don't list options or examples in it: the suggested \
 answers show next to it. In the submitted question, give the field, a one-line reason it \
@@ -97,8 +129,12 @@ class _SubmittedDraft(SpecDraft):
     kit: Kit | None
     width: Size | None
     height: Size | None
+    shape: Shape | None
+    boundary: Boundary | None
+    decor: DecorDensity | None
     doors: Doors | None
     objects: Objects | None
+    zones: Zones | None
     rules: Rules | None
 
 

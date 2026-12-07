@@ -1,26 +1,57 @@
 """Map + kit -> the sheet tiles that draw it. Shared, so the exporter and the editor (through
 `/api/draw`) draw a map the same way.
 
-The drawing has three layers: floor, walls (doors included), and objects. A kit whose top wall
-is two tiles tall draws one extra row at the top. So the drawing is one row taller than the map,
-and map row y is drawn at row y + shift, where shift is 1 for those kits and 0 for the rest.
+The drawing has five layers: floor, decor (crops and animals), scenery (scattered decor), walls
+(doors included), and objects. A kit
+whose top wall is two tiles tall draws one extra row at the top. So the drawing is one row
+taller than the map, and map row y is drawn at row y + shift, where shift is 1 for those kits
+and 0 for the rest.
 
 `tool_tiles` gives the tiles each editor tool paints, so the editor's palette shows the kit.
 
 Rules, from the tileset README:
-- The floor fills the whole drawing first, since some walls are see-through.
+- The floor fills the whole drawing first, since some walls are see-through. A kit with ground
+  tiles draws each cell's ground there instead: grass varied by a hash of the cell, so the same
+  map always looks the same, or dirt. A dirt cell next to grass takes the edge piece for its
+  grass sides; one with grass only at a corner takes an inner corner. Off-map and void neighbors
+  count as dirt, so no edge is drawn along the map's edge. A dirt strip one cell wide has no
+  piece and stays plain. Void cells have no floor, except where a tall top wall rises over them.
+- A tilled cell takes the row piece for where its tilled neighbors are: an end or the middle of
+  a row running down or across, or a lone patch. Kits without tilled pieces draw it as dirt.
+  Tilled pieces have grass around the soil, so dirt counts tilled cells as grass.
+- A crop draws its growth stage's tile on the decor layer, in kits with tiles for it, on floor
+  or a door.
 - Openings are three cells wide: a wall end, the floor, and a wall end. The middle stays empty
   on the walls layer, so the floor shows through.
 - A top door goes on the lowest row of the top wall.
-- A wall painted inside the room uses the kit's bottom wall piece. A door tile inside the room
-  leads nowhere, so it is drawn as floor.
+- A wall piece and a door's side come from which neighbors are outside the map, not from where
+  the cell is, so the same rules draw any outline.
+- A forest boundary, in a kit with forest pieces, draws trees over grass on every wall and void
+  cell instead of walls. Each takes the clump piece for the sides where open ground shows;
+  cells beyond the drawing count as forest, so the mass runs off its edge. A cell with open
+  ground on opposite sides, and a few wall cells along the floor picked by a hash, take a lone
+  tree, which gives the forest a ragged inner edge. A door's void cells out to the drawing's
+  edge are a clearing, so the way out shows.
+- A wall with the room on every side uses the kit's bottom wall piece. A door tile inside the
+  room leads nowhere, so it is drawn as floor.
 """
+
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import GameMap, Tile
+from app.models import Building, GameMap, Ground, Tile
 from app.spec import ObjectKind
-from app.tileset import Side, ThemeKit, TileEntry, WallPiece, load_tileset
+from app.tileset import (
+    ForestPiece,
+    Side,
+    ThemeKit,
+    TileEntry,
+    TilledPiece,
+    WallPiece,
+    load_tileset,
+)
+from app.walkable import is_outside, outside_sides, shown_decor
 
 Cell = tuple[int, int]  # x, y
 Layer = list[list[int | None]]  # [y][x] sheet ids; None draws nothing
@@ -42,6 +73,8 @@ class Drawing(BaseModel):
     height: int
     shift: int  # map row y is drawn at row y + shift
     floor: Layer
+    decor: Layer
+    scenery: Layer
     walls: Layer
     objects: list[DrawnObject]
 
@@ -51,27 +84,61 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
     kit = tileset.kits[kit_name]
     entries = {e.name: e for e in tileset.catalog.entries}
     w, h = game_map.width, game_map.height
-    shift = entries[kit.walls["top"]].footprint[1] - 1
+    forest = game_map.boundary == "forest" and bool(kit.forest)
+    shift = 0 if forest else entries[kit.walls["top"]].footprint[1] - 1
     height = h + shift
     tiles = game_map.tiles
 
     floor: Layer = [[entries[kit.floor].id] * w for _ in range(height)]
-    if kit.floor_shadow_top and h > 2:
-        for x in range(1, w - 1):
-            floor[1 + shift][x] = entries[kit.floor_shadow_top].id
-
-    walls: Layer = [[None] * w for _ in range(height)]
+    if kit.grass:
+        for y in range(h):
+            for x in range(w):
+                floor[y + shift][x] = _ground(kit, entries, game_map, x, y)
     for y in range(h):
         for x in range(w):
+            if tiles[y][x] == Tile.VOID:
+                # Void draws nothing, except under a tall top wall that rises into it.
+                if not _overhung(tiles, x, y, shift):
+                    floor[y + shift][x] = None
+                if y == 0:
+                    for row in range(shift):
+                        if not _overhung(tiles, x, row - shift, shift):
+                            floor[row][x] = None
+            elif kit.floor_shadow_top and _under_top_wall(tiles, x, y):
+                floor[y + shift][x] = entries[kit.floor_shadow_top].id
+
+    decor: Layer = [[None] * w for _ in range(height)]
+    for crop in game_map.crops:
+        if crop.plant in kit.crops and tiles[crop.y][crop.x] in (Tile.FLOOR, Tile.DOOR):
+            decor[crop.y + shift][crop.x] = entries[kit.crops[crop.plant][crop.stage - 1]].id
+
+    scenery: Layer = [[None] * w for _ in range(height)]
+    for d in shown_decor(game_map):
+        if d.kind in kit.decor:
+            scenery[d.y + shift][d.x] = entries[kit.decor[d.kind]].id
+
+    walls: Layer = [[None] * w for _ in range(height)]
+    if forest:
+        _forest(floor, walls, kit, entries, game_map)
+    for y in range(h if not forest else 0):
+        for x in range(w):
             # A top door sits on the top wall's lowest row, so the rows above it are still wall.
-            if tiles[y][x] == Tile.WALL or (y == 0 and tiles[y][x] == Tile.DOOR):
-                _wall(walls, kit, entries, x, y, w, h, shift)
+            if tiles[y][x] == Tile.WALL or (
+                tiles[y][x] == Tile.DOOR and _door_side(tiles, x, y) == "top"
+            ):
+                _wall(walls, kit, entries, tiles, x, y, shift)
     if shift:
-        _face_ends(walls, kit, entries, tiles, w)
-    for y in range(h):
+        _face_ends(walls, kit, entries, tiles, shift)
+    for y in range(h if not forest else 0):
         for x in range(w):
             if tiles[y][x] == Tile.DOOR:
                 _door(walls, kit, entries, tiles, x, y, w, h, shift)
+
+    for building in game_map.buildings:
+        if building.kind == "pen":
+            _pen(walls, decor, kit, entries, tiles, building, shift)
+        else:
+            _house(walls, kit, entries, building, shift)
 
     objects = [
         DrawnObject(
@@ -82,12 +149,230 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
         )
         for obj in game_map.objects
     ]
-    return Drawing(width=w, height=height, shift=shift, floor=floor, walls=walls, objects=objects)
+    return Drawing(
+        width=w,
+        height=height,
+        shift=shift,
+        floor=floor,
+        decor=decor,
+        scenery=scenery,
+        walls=walls,
+        objects=objects,
+    )
+
+
+def _house(
+    walls: Layer, kit: ThemeKit, entries: dict[str, TileEntry], house: Building, shift: int
+) -> None:
+    """Draws a house: rows of roof, with a vent in its top row, over a row of eaves, over a
+    front wall with the door and, every other cell out from it, a window."""
+    w, h = house.width, house.height
+    vent = 1 + _cell_hash(house.x, house.y) % (w - 2) if w > 2 else None
+
+    def piece(col: int, row: int) -> str:
+        left, right = col == 0, col == w - 1
+        if row == h - 1:
+            if col == house.door:
+                return "door"
+            if left or right:
+                return "wall_l" if left else "wall_r"
+            return "window" if (col - house.door) % 2 else "wall"
+        if row == h - 2:
+            return "eave_l" if left else "eave_r" if right else "eave"
+        if row == 0 and col == vent:
+            return "roof_vent"
+        return "roof_l" if left else "roof_r" if right else "roof"
+
+    for row in range(h):
+        for col in range(w):
+            x, y = house.x + col, house.y + row + shift
+            name = piece(col, row)
+            if kit.house:
+                walls[y][x] = entries[kit.house[name]].id
+            elif name != "door":
+                walls[y][x] = entries[kit.walls["bottom"]].id
+
+
+def _pen(
+    walls: Layer,
+    decor: Layer,
+    kit: ThemeKit,
+    entries: dict[str, TileEntry],
+    tiles: list[list[Tile]],
+    pen: Building,
+    shift: int,
+) -> None:
+    """Draws a pen: the kit's walls around its edge, open at the gate with a post on each side,
+    and its animals in the yard, except on cells painted off the floor."""
+    w, h = pen.width, pen.height
+
+    def piece(col: int, row: int) -> str | None:
+        left, right, top, bottom = col == 0, col == w - 1, row == 0, row == h - 1
+        if top or bottom:
+            side = "t" if top else "b"
+            if left or right:
+                return kit.walls[f"corner_{side}{'l' if left else 'r'}"]
+            if bottom and col == pen.door:
+                return None
+            if bottom and kit.gate_posts and abs(col - pen.door) == 1:
+                return kit.gate_posts["left" if col < pen.door else "right"]
+            return kit.walls["top" if top else "bottom"]
+        if left or right:
+            return kit.walls["left" if left else "right"]
+        return None
+
+    for row in range(h):
+        for col in range(w):
+            if name := piece(col, row):
+                # A fence is one cell tall, so a tall top wall piece gives way to the bottom one.
+                if tuple(entries[name].footprint) != (1, 1):
+                    name = kit.walls["bottom"]
+                walls[pen.y + row + shift][pen.x + col] = entries[name].id
+    for animal in pen.animals:
+        x, y = pen.x + animal.dx, pen.y + animal.dy
+        if animal.kind in kit.animals and tiles[y][x] in (Tile.FLOOR, Tile.DOOR):
+            decor[y + shift][x] = entries[kit.animals[animal.kind]].id
+
+
+def _ground(kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap, x: int, y: int) -> int:
+    ground = game_map.ground
+    if ground and ground[y][x] == Ground.TILLED:
+        if kit.tilled:
+            return entries[kit.tilled[_tilled_piece(game_map, x, y)]].id
+        if kit.dirt:
+            return entries[kit.dirt].id
+    if ground and ground[y][x] == Ground.DIRT and kit.dirt:
+        return entries[kit.dirt_edges.get(_dirt_piece(game_map, x, y), kit.dirt)].id
+    return entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
+
+
+def _dirt_piece(game_map: GameMap, x: int, y: int) -> str | None:
+    """The dirt piece for a dirt cell, or None for plain dirt."""
+
+    def grass(dx: int, dy: int) -> bool:
+        nx, ny = x + dx, y + dy
+        if is_outside(game_map.tiles, (nx, ny)):
+            return False
+        return game_map.ground is not None and game_map.ground[ny][nx] != Ground.DIRT
+
+    up, down, left, right = grass(0, -1), grass(0, 1), grass(-1, 0), grass(1, 0)
+    if (up and down) or (left and right):
+        return None
+    vertical = "t" if up else "b" if down else ""
+    side = "l" if left else "r" if right else ""
+    if vertical or side:
+        return vertical + side
+    for (dx, dy), corner in (((-1, -1), "tl"), ((1, -1), "tr"), ((-1, 1), "bl"), ((1, 1), "br")):
+        if grass(dx, dy):
+            return f"inner_{corner}"
+    return None
+
+
+def _tilled_piece(game_map: GameMap, x: int, y: int) -> TilledPiece:
+    """The row piece for a tilled cell, from which of its neighbors are tilled too."""
+
+    def tilled(dx: int, dy: int) -> bool:
+        nx, ny = x + dx, y + dy
+        ground = game_map.ground
+        return (
+            not is_outside(game_map.tiles, (nx, ny))
+            and bool(ground)
+            and (ground[ny][nx] == Ground.TILLED)
+        )
+
+    up, down, left, right = tilled(0, -1), tilled(0, 1), tilled(-1, 0), tilled(1, 0)
+    if up or down:
+        return "v" if up and down else "b" if up else "t"
+    if left or right:
+        return "h" if left and right else "r" if left else "l"
+    return "single"
+
+
+LONE_TREES = 4  # About one wall cell in this many along the floor gets a lone tree.
+
+
+def _forest(
+    floor: Layer, walls: Layer, kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap
+) -> None:
+    tiles = game_map.tiles
+    h, w = len(tiles), len(tiles[0])
+    blocked = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] in (Tile.WALL, Tile.VOID)}
+    clearing: set[Cell] = set()
+    doors = [(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR]
+    for x, y in doors:
+        for (dx, dy), out in zip(SIDE_STEPS, outside_sides(tiles, (x, y)), strict=True):
+            cx, cy = x + dx, y + dy
+            while out and (cx, cy) in blocked and tiles[cy][cx] == Tile.VOID:
+                clearing.add((cx, cy))
+                cx, cy = cx + dx, cy + dy
+    near_door = {(x + dx, y + dy) for x, y in doors for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+    lone = {
+        (x, y)
+        for x, y in blocked
+        if tiles[y][x] == Tile.WALL
+        and (x, y) not in near_door
+        and _cell_hash(x, y) % LONE_TREES == 0
+        and any(
+            0 <= y + dy < h and 0 <= x + dx < w and tiles[y + dy][x + dx] == Tile.FLOOR
+            for dx, dy in SIDE_STEPS
+        )
+    }
+
+    pieces = _forest_clumps(blocked - clearing - lone)
+    for x, y in sorted(blocked):
+        floor[y][x] = entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
+        if (x, y) in clearing:
+            continue
+        walls[y][x] = entries[kit.forest[pieces.get((x, y), "lone")]].id
+
+
+def _forest_clumps(trees: set[Cell]) -> dict[Cell, ForestPiece]:
+    """Packs the trees into rectangular clumps, at least 2 x 2, and gives each cell its clump's
+    piece. Tiny's pieces only join inside one clump's 3 x 3 slice and edge to edge between
+    clumps, with no inner corners, so the cells no clump covers are lone trees."""
+    pieces: dict[Cell, ForestPiece] = {}
+    for y0, x0 in sorted((y, x) for x, y in trees):
+        if (x0, y0) in pieces:
+            continue
+        best = (0, 0, 0)
+        width = 0
+        while (x0 + width, y0) in trees and (x0 + width, y0) not in pieces:
+            width += 1
+            height = 1
+            while all(
+                (x, y0 + height) in trees and (x, y0 + height) not in pieces
+                for x in range(x0, x0 + width)
+            ):
+                height += 1
+            if width >= 2 and height >= 2 and width * height > best[0]:
+                best = (width * height, width, height)
+        _, width, height = best
+        for y in range(y0, y0 + height):
+            for x in range(x0, x0 + width):
+                vertical = "t" if y == y0 else "b" if y == y0 + height - 1 else ""
+                side = "l" if x == x0 else "r" if x == x0 + width - 1 else ""
+                piece = vertical + side
+                pieces[(x, y)] = cast(ForestPiece, "lone" if len(piece) == 2 else piece or "c")
+    return pieces
+
+
+SIDE_STEPS = ((0, -1), (0, 1), (-1, 0), (1, 0))  # the order of `outside_sides`
+
+
+def _cell_hash(x: int, y: int) -> int:
+    """A well-mixed number for a cell, the same on every run: no RNG, so drawing stays a pure
+    function of the map."""
+    h = (x * 0x9E3779B1 ^ y * 0x85EBCA77) & 0xFFFFFFFF
+    h = ((h ^ (h >> 16)) * 0x85EBCA6B) & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF
+    return h ^ (h >> 16)
 
 
 def tool_tiles(kit_name: str) -> dict[str, list[int]]:
     """How each editor tool looks in this kit: the sheet ids it draws, left to right. A wall
-    painted inside the room, a top door (its whole opening), and one tile per object kind."""
+    painted inside the room, a top door (its whole opening), and one tile per object kind.
+    Kits with ground add its brushes, grass, a lone dirt cell, and a lone tilled patch, and
+    kits with forest pieces a lone tree. The editor offers those only where they're listed."""
     tileset = load_tileset()
     kit = tileset.kits[kit_name]
     entries = {e.name: e for e in tileset.catalog.entries}
@@ -97,6 +382,10 @@ def tool_tiles(kit_name: str) -> dict[str, list[int]]:
         "wall": [_lowest(entries[kit.walls["bottom"]])],
         "door": door.parts or [door.id],
         **{kind.value: [entries[name].id] for kind, name in kit.objects.items()},
+        **({"grass": [entries[kit.grass[0]].id]} if kit.grass else {}),
+        **({"dirt": [entries[kit.dirt].id]} if kit.grass and kit.dirt else {}),
+        **({"tilled": [entries[kit.tilled["single"]].id]} if kit.grass and kit.tilled else {}),
+        **({"forest": [entries[kit.forest["lone"]].id]} if kit.forest else {}),
     }
 
 
@@ -109,19 +398,22 @@ def _place(walls: Layer, x: int, y: int, entry: TileEntry) -> None:
             walls[py][px] = part
 
 
+TOP_PIECES = ("top", "corner_tl", "corner_tr")
+
+
 def _wall(
     walls: Layer,
     kit: ThemeKit,
     entries: dict[str, TileEntry],
+    tiles: list[list[Tile]],
     x: int,
     y: int,
-    w: int,
-    h: int,
     shift: int,
 ) -> None:
-    piece = _wall_piece(x, y, w, h)
-    if y == 0:
-        _place(walls, x, 0, entries[kit.walls[piece or "top"]])  # Fills every top-wall row.
+    piece = _wall_piece(tiles, x, y)
+    if piece in TOP_PIECES:
+        # Fills every top-wall row: its lowest row is drawing row y + shift.
+        _place(walls, x, y, entries[kit.walls[piece]])
         return
     # Below the top wall there is room for one row, so a tall piece gives only its lowest tile.
     walls[y + shift][x] = _lowest(entries[kit.walls[piece or "bottom"]])
@@ -133,9 +425,35 @@ def _lowest(entry: TileEntry) -> int:
     return (entry.parts or [entry.id])[(tall - 1) * width]
 
 
-def _wall_piece(x: int, y: int, w: int, h: int) -> WallPiece | None:
-    """The kit wall piece for an outer-ring cell, or None for a cell inside the room."""
-    left, right, top, bottom = x == 0, x == w - 1, y == 0, y == h - 1
+def _is_top_wall(tiles: list[list[Tile]], x: int, y: int) -> bool:
+    """True for a top wall piece or a top door: what rises above its own cell when walls are
+    tall."""
+    if is_outside(tiles, (x, y)):
+        return False
+    if tiles[y][x] == Tile.DOOR:
+        return _door_side(tiles, x, y) == "top"
+    return tiles[y][x] == Tile.WALL and _wall_piece(tiles, x, y) in TOP_PIECES
+
+
+def _overhung(tiles: list[list[Tile]], x: int, y: int, shift: int) -> bool:
+    """True if a tall top wall in one of the `shift` cells below (x, y) is drawn over it."""
+    return any(_is_top_wall(tiles, x, y + k) for k in range(1, shift + 1))
+
+
+def _under_top_wall(tiles: list[list[Tile]], x: int, y: int) -> bool:
+    """True for a cell inside the room just below a straight run of top wall or a top door,
+    where the wall casts its shadow."""
+    return (
+        not any(outside_sides(tiles, (x, y)))
+        and tiles[y - 1][x] in (Tile.WALL, Tile.DOOR)
+        and outside_sides(tiles, (x, y - 1)) == (True, False, False, False)
+    )
+
+
+def _wall_piece(tiles: list[list[Tile]], x: int, y: int) -> WallPiece | None:
+    """The kit wall piece for a cell, from which of its sides face the outside. None for a cell
+    with no side outside, which is inside the room."""
+    top, bottom, left, right = outside_sides(tiles, (x, y))
     if top:
         return "corner_tl" if left else "corner_tr" if right else "top"
     if bottom:
@@ -148,12 +466,21 @@ def _wall_piece(x: int, y: int, w: int, h: int) -> WallPiece | None:
 
 
 def _face_ends(
-    walls: Layer, kit: ThemeKit, entries: dict[str, TileEntry], tiles: list[list[Tile]], w: int
+    walls: Layer, kit: ThemeKit, entries: dict[str, TileEntry], tiles: list[list[Tile]], shift: int
 ) -> None:
-    """The ends of the lower row of a two-row top wall, next to the corners."""
-    for name, x in ((kit.face_end_left, 1), (kit.face_end_right, w - 2)):
-        if name and 0 < x < w - 1 and tiles[0][x] == Tile.WALL:
-            walls[1][x] = entries[name].id
+    """The ends of the lower row of a two-row top wall: a top wall cell next to a top corner's
+    place. The right end wins on a cell that is both."""
+    for y, row in enumerate(tiles):
+        for x, tile in enumerate(row):
+            if tile != Tile.WALL or _wall_piece(tiles, x, y) != "top":
+                continue
+            for name, corner, side in (
+                (kit.face_end_left, x - 1, 2),
+                (kit.face_end_right, x + 1, 3),
+            ):
+                sides = outside_sides(tiles, (corner, y))
+                if name and sides[0] and sides[side]:
+                    walls[y + shift][x] = entries[name].id
 
 
 def _door(
@@ -168,7 +495,7 @@ def _door(
     shift: int,
 ) -> None:
     """Draws the door centered on map cell (x, y). Its ends replace wall cells only."""
-    side = _door_side(x, y, w, h)
+    side = _door_side(tiles, x, y)
     if side is None:
         return  # A door inside the room leads nowhere, so the floor shows.
     entry = entries[kit.doors[side]]
@@ -187,16 +514,13 @@ def _door(
             walls[my + shift][mx] = part
 
 
-def _door_side(x: int, y: int, w: int, h: int) -> Side | None:
-    if y == 0:
-        return "top"
-    if y == h - 1:
-        return "bottom"
-    if x == 0:
-        return "left"
-    if x == w - 1:
-        return "right"
-    return None
+def _door_side(tiles: list[list[Tile]], x: int, y: int) -> Side | None:
+    """The wall a door is in: the first side, in this order, that faces the outside. None for a
+    door inside the room."""
+    sides: tuple[Side, ...] = ("top", "bottom", "left", "right")
+    return next(
+        (side for side, out in zip(sides, outside_sides(tiles, (x, y)), strict=True) if out), None
+    )
 
 
 def _object_tile(kit: ThemeKit, entries: dict[str, TileEntry], kind: str) -> int | None:

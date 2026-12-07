@@ -11,7 +11,8 @@ import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.kits import ASSETS, read_kits
-from app.spec import ObjectKind
+from app.models import BLOCKING_DECOR, CROP_STAGES, AnimalKind, CropPlant, DecorKind
+from app.spec import ObjectKind, ZoneKind
 from app.walkable import BLOCKING_KINDS
 
 Kind = Literal["floor", "wall", "door", "object", "decor", "character", "item"]
@@ -73,10 +74,55 @@ class Catalog(BaseModel):
         return self
 
 
+# A dirt piece names the sides or, for inner corners, the one corner where grass shows.
+DirtPiece = Literal[
+    "tl", "t", "tr", "l", "r", "bl", "b", "br", "inner_tl", "inner_tr", "inner_bl", "inner_br"
+]
+
+
+# A forest piece names the sides where open ground shows, like a dirt piece; "c" is the inside
+# of the mass, and "lone" a tree standing by itself.
+ForestPiece = Literal["tl", "t", "tr", "l", "c", "r", "bl", "b", "br", "lone"]
+
+# House pieces: rows of roof over a row of eaves over a row of wall, with the door and windows.
+HousePiece = Literal[
+    "roof_l", "roof", "roof_r", "roof_vent", "eave_l", "eave", "eave_r",
+    "wall_l", "wall", "wall_r", "window", "door",
+]  # fmt: skip
+
+
+# Tilled row pieces: the top end, middle, and bottom end of a row running down, the left end,
+# middle, and right end of one running across, and a lone patch.
+TilledPiece = Literal["t", "v", "b", "l", "h", "r", "single"]
+
+# The fence posts on the left and the right of a pen's gate.
+GatePost = Literal["left", "right"]
+
+
 class ThemeKit(BaseModel):
     description: str = Field(min_length=1)  # shown to the LLM to choose a kit
     floor: str
     floor_shadow_top: str | None = None  # floor row under a two-row top wall
+    # Outdoor kits draw the map's ground instead of the floor: grass, picked per cell from this
+    # list (repeat a name to weight it), and dirt.
+    grass: list[str] = []
+    dirt: str | None = None
+    # Dirt pieces with grass along their edges, picked from which neighbors are grass.
+    dirt_edges: dict[DirtPiece, str] = {}
+    # Tree clump pieces, for a map whose boundary is forest.
+    forest: dict[ForestPiece, str] = {}
+    # Pieces to draw houses with. Without them a house draws as the kit's bottom wall.
+    house: dict[HousePiece, str] = {}
+    # Tilled row pieces for farm plots, which draw as dirt without them, and each crop's tiles
+    # from its first growth stage to its last. A crop without tiles isn't drawn.
+    tilled: dict[TilledPiece, str] = {}
+    crops: dict[CropPlant, list[str]] = {}
+    # A pen's fence is the kit's walls, with these posts by its gate; without them its edge
+    # runs up to the gate. An animal without a tile isn't drawn.
+    gate_posts: dict[GatePost, str] = {}
+    animals: dict[AnimalKind, str] = {}
+    # Scattered decor; the generator places only the kinds a kit has tiles for.
+    decor: dict[DecorKind, str] = {}
     walls: dict[WallPiece, str]
     face_end_left: str | None = None  # ends of the lower row of a two-row top wall
     face_end_right: str | None = None
@@ -87,6 +133,57 @@ class ThemeKit(BaseModel):
     @classmethod
     def check_walls(cls, walls: dict[WallPiece, str]) -> dict[WallPiece, str]:
         return _require_all(walls, get_args(WallPiece), "wall piece")
+
+    @field_validator("dirt_edges")
+    @classmethod
+    def check_dirt_edges(cls, edges: dict[DirtPiece, str]) -> dict[DirtPiece, str]:
+        return _require_all(edges, get_args(DirtPiece), "dirt piece") if edges else edges
+
+    @field_validator("forest")
+    @classmethod
+    def check_forest(cls, forest: dict[ForestPiece, str]) -> dict[ForestPiece, str]:
+        return _require_all(forest, get_args(ForestPiece), "forest piece") if forest else forest
+
+    @field_validator("house")
+    @classmethod
+    def check_house(cls, house: dict[HousePiece, str]) -> dict[HousePiece, str]:
+        return _require_all(house, get_args(HousePiece), "house piece") if house else house
+
+    @field_validator("tilled")
+    @classmethod
+    def check_tilled(cls, tilled: dict[TilledPiece, str]) -> dict[TilledPiece, str]:
+        return _require_all(tilled, get_args(TilledPiece), "tilled piece") if tilled else tilled
+
+    @field_validator("gate_posts")
+    @classmethod
+    def check_gate_posts(cls, posts: dict[GatePost, str]) -> dict[GatePost, str]:
+        return _require_all(posts, get_args(GatePost), "gate post") if posts else posts
+
+    @field_validator("crops")
+    @classmethod
+    def check_crops(cls, crops: dict[CropPlant, list[str]]) -> dict[CropPlant, list[str]]:
+        for plant, stages in crops.items():
+            if len(stages) != CROP_STAGES:
+                raise ValueError(f"{plant} needs {CROP_STAGES} growth stages, not {len(stages)}")
+        return crops
+
+    @property
+    def zone_kinds(self) -> list[ZoneKind]:
+        """The zones this kit fills in. Others still take up room, but draw as plain ground."""
+        fills = {
+            ZoneKind.HOUSE: self.house,
+            ZoneKind.FARM_PLOT: self.tilled,
+            ZoneKind.PEN: self.animals,
+            ZoneKind.GROVE: self.decor,
+            ZoneKind.PLAZA: self.decor,
+        }
+        return [kind for kind, pieces in fills.items() if pieces]
+
+    @model_validator(mode="after")
+    def check_forest_grass(self) -> Self:
+        if self.forest and not self.grass:
+            raise ValueError("a kit with forest pieces needs grass to draw under the trees")
+        return self
 
     @field_validator("doors")
     @classmethod
@@ -103,10 +200,26 @@ class ThemeKit(BaseModel):
         slots: list[tuple[str | None, Kind]] = [
             (self.floor, "floor"),
             (self.floor_shadow_top, "floor"),
+            *((name, "floor") for name in self.grass),
+            (self.dirt, "floor"),
+            *((name, "floor") for name in self.dirt_edges.values()),
             (self.face_end_left, "wall"),
             (self.face_end_right, "wall"),
             *((name, "wall") for name in self.walls.values()),
+            *(
+                (name, "object" if piece == "lone" else "wall")
+                for piece, name in self.forest.items()
+            ),
             *((name, "door") for name in self.doors.values()),
+            *((name, "door" if piece == "door" else "wall") for piece, name in self.house.items()),
+            *((name, "floor") for name in self.tilled.values()),
+            *((name, "decor") for stages in self.crops.values() for name in stages),
+            *((name, "wall") for name in self.gate_posts.values()),
+            *((name, "character") for name in self.animals.values()),
+            *(
+                (name, "object" if kind in BLOCKING_DECOR else "decor")
+                for kind, name in self.decor.items()
+            ),
             *((name, OBJECT_TILE_KINDS[kind]) for kind, name in self.objects.items()),
         ]
         return [(name, kind) for name, kind in slots if name is not None]
@@ -128,7 +241,17 @@ class Tileset(BaseModel):
                 if entries[name].kind != kind:
                     raise ValueError(f"{theme} kit: {name} is {entries[name].kind}, not {kind}")
             # A MapObject fills one cell, so a larger tile would cover cells that look free.
-            for kind, name in kit.objects.items():
+            crops = [(plant, name) for plant, stages in kit.crops.items() for name in stages]
+            pieces = (
+                *kit.objects.items(),
+                *kit.house.items(),
+                *kit.tilled.items(),
+                *crops,
+                *kit.gate_posts.items(),
+                *kit.animals.items(),
+                *kit.decor.items(),
+            )
+            for kind, name in pieces:
                 if entries[name].footprint != (1, 1):
                     raise ValueError(f"{theme} kit: {kind} tile {name} must fill one cell")
             _check_blocking(theme, kit, entries)
@@ -151,10 +274,10 @@ def _tile_use(kit: ThemeKit, entries: dict[str, TileEntry]) -> tuple[set[int], s
 
     blocking: set[int] = set()
     walkable: set[int] = set()
-    for name in (*kit.walls.values(), kit.face_end_left, kit.face_end_right):
+    for name in _wall_names(kit):
         if name:
             blocking.update(tiles(name))
-    for name in (kit.floor, kit.floor_shadow_top):
+    for name in (*_ground_names(kit), *_crop_names(kit), *kit.animals.values()):
         if name:
             walkable.update(tiles(name))
     for name in kit.doors.values():
@@ -162,8 +285,10 @@ def _tile_use(kit: ThemeKit, entries: dict[str, TileEntry]) -> tuple[set[int], s
         middle = len(parts) // 2  # The part drawn on the door's own cell.
         walkable.add(parts[middle])
         blocking.update(part for i, part in enumerate(parts) if i != middle)
-    for name in kit.objects.values():
+    for name in (*kit.objects.values(), *kit.decor.values()):
         (blocking if entries[name].blocking else walkable).update(tiles(name))
+    for piece, name in kit.house.items():  # A house blocks, except at its door.
+        (walkable if piece == "door" else blocking).update(tiles(name))
     return blocking, walkable
 
 
@@ -171,19 +296,53 @@ def _check_blocking(theme: str, kit: ThemeKit, entries: dict[str, TileEntry]) ->
     """The catalog's `blocking` must match how the kit uses each entry, and how the generator
     and validator treat each object. A tile can't both block and be walked on in one kit, since
     the export gives each tile one `blocking` property."""
-    walls = (*kit.walls.values(), kit.face_end_left, kit.face_end_right)
-    open_ground = (kit.floor, kit.floor_shadow_top, *kit.doors.values())
-    for names, blocks, role in ((walls, True, "wall"), (open_ground, False, "floor or door")):
+    walls = _wall_names(kit)
+    open_ground = (
+        *_ground_names(kit),
+        *_crop_names(kit),
+        *kit.animals.values(),
+        *kit.doors.values(),
+    )
+    for names, blocks, role in (
+        (walls, True, "wall"),
+        (open_ground, False, "floor or door"),
+    ):
         for name in names:
             if name and entries[name].blocking != blocks:
                 raise ValueError(f"{theme} kit: {name} is a {role}, so blocking must be {blocks}")
+    for piece, name in kit.house.items():
+        if entries[name].blocking != (piece != "door"):
+            raise ValueError(
+                f"{theme} kit: house {piece} {name} must have blocking {piece != 'door'}"
+            )
     for kind, name in kit.objects.items():
         blocks = kind in BLOCKING_KINDS
         if entries[name].blocking != blocks:
             raise ValueError(f"{theme} kit: {kind} tile {name} must have blocking {blocks}")
+    for kind, name in kit.decor.items():
+        if entries[name].blocking != (kind in BLOCKING_DECOR):
+            raise ValueError(
+                f"{theme} kit: {kind} decor {name} must have blocking {kind in BLOCKING_DECOR}"
+            )
     blocking, walkable = _tile_use(kit, entries)
     if both := blocking & walkable:
         raise ValueError(f"{theme} kit: tiles {sorted(both)} both block and can be walked on")
+
+
+def _ground_names(kit: ThemeKit) -> tuple[str | None, ...]:
+    """The floor and ground pieces a kit draws, all walked on."""
+    names = (kit.floor, kit.floor_shadow_top, *kit.grass, kit.dirt, *kit.dirt_edges.values())
+    return (*names, *kit.tilled.values())
+
+
+def _wall_names(kit: ThemeKit) -> tuple[str | None, ...]:
+    """The pieces a kit draws that block: walls, forest, and fence posts."""
+    walls = (*kit.walls.values(), *kit.forest.values(), *kit.gate_posts.values())
+    return (*walls, kit.face_end_left, kit.face_end_right)
+
+
+def _crop_names(kit: ThemeKit) -> list[str]:
+    return [name for stages in kit.crops.values() for name in stages]
 
 
 def _require_all[T, V](found: dict[T, V], wanted: Any, label: str) -> dict[T, V]:

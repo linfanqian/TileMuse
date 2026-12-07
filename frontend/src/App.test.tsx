@@ -20,6 +20,10 @@ const SPEC: client.MapSpec = {
   kit: 'dungeon',
   width: 4,
   height: 4,
+  shape: 'rect',
+  boundary: 'wall',
+  decor: 'none',
+  zones: [],
   doors: 1,
   objects: [],
   rules: [],
@@ -43,6 +47,11 @@ beforeEach(() => {
     map: {
       width: 4,
       height: 4,
+      boundary: 'wall',
+      zones: [],
+      buildings: [],
+      crops: [],
+      decor: [],
       tiles: [
         [1, 2, 1, 1],
         [1, 0, 0, 1],
@@ -151,7 +160,17 @@ test('a map that arrives after start over is dropped', async () => {
   startOver()
   await act(async () =>
     pending.resolve({
-      map: { width: 1, height: 1, tiles: [[1]], objects: [] },
+      map: {
+        width: 1,
+        height: 1,
+        tiles: [[1]],
+        objects: [],
+        boundary: 'wall',
+        zones: [],
+        buildings: [],
+        crops: [],
+        decor: [],
+      },
       violations: [],
       explanations: [],
     }),
@@ -167,6 +186,11 @@ test('a new, smaller map starts the editor fresh', async () => {
     map: {
       width: 3,
       height: 3,
+      boundary: 'wall',
+      zones: [],
+      buildings: [],
+      crops: [],
+      decor: [],
       tiles: [
         [1, 2, 1],
         [1, 0, 1],

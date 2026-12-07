@@ -1,8 +1,8 @@
 name: CI
 
 on:
+  # Any base branch, so PRs stacked on another PR run too.
   pull_request: # default types: opened, synchronize (every push), reopened
-    branches: [main]
 
 permissions:
   contents: read

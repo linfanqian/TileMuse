@@ -959,7 +959,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 145
   name: dirt_patch_t
@@ -967,7 +967,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 146
   name: dirt_patch_tr
@@ -975,7 +975,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 156
   name: dirt_patch_l
@@ -983,7 +983,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 158
   name: dirt_patch_r
@@ -991,7 +991,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 168
   name: dirt_patch_bl
@@ -999,7 +999,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 169
   name: dirt_patch_b
@@ -1007,7 +1007,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 170
   name: dirt_patch_br
@@ -1015,40 +1015,40 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: medium
+  confidence: high
   note: grass-to-dirt edge piece of the 3x3 dirt patch (157 = centre)
 - id: 171
-  name: dirt_grass_inner_a
+  name: dirt_patch_inner_tl
   kind: floor
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: low
-  note: dirt with a small grass corner; probably inner corners of the dirt patch, orientation unverified
+  confidence: high
+  note: dirt with grass in one corner, for a dirt cell whose diagonal neighbour is grass
 - id: 172
-  name: dirt_grass_inner_b
+  name: dirt_patch_inner_tr
   kind: floor
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: low
-  note: dirt with a small grass corner; probably inner corners of the dirt patch, orientation unverified
+  confidence: high
+  note: dirt with grass in one corner, for a dirt cell whose diagonal neighbour is grass
 - id: 173
-  name: dirt_grass_inner_c
+  name: dirt_patch_inner_br
   kind: floor
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: low
-  note: dirt with a small grass corner; probably inner corners of the dirt patch, orientation unverified
+  confidence: high
+  note: dirt with grass in one corner, for a dirt cell whose diagonal neighbour is grass
 - id: 174
-  name: dirt_grass_inner_d
+  name: dirt_patch_inner_bl
   kind: floor
   themes: [town, farm]
   blocking: false
   tags: [ground, path, edge]
-  confidence: low
-  note: dirt with a small grass corner; probably inner corners of the dirt patch, orientation unverified
+  confidence: high
+  note: dirt with grass in one corner, for a dirt cell whose diagonal neighbour is grass
 - id: 177
   name: fence_top
   kind: wall
@@ -1315,7 +1315,7 @@ entries:
   themes: [town, farm]
   blocking: false
   tags: [decoration, nature]
-  confidence: medium
+  confidence: high
 - id: 161
   name: mushrooms_red
   kind: decor
@@ -1361,7 +1361,7 @@ entries:
   themes: [town]
   blocking: true
   tags: [information]
-  confidence: low
+  confidence: high
   note: brown board with a round metal part; could be a cart or a shop sign
 - id: 262
   name: wooden_bucket_empty
@@ -1391,7 +1391,7 @@ entries:
   themes: [town, farm]
   blocking: true
   tags: [obstacle, resource]
-  confidence: medium
+  confidence: high
 - id: 225
   name: hay_or_gold_coin
   kind: item
@@ -1482,10 +1482,10 @@ entries:
 - id: 264
   name: tilled_soil_single
   kind: floor
-  themes: [farm]
+  themes: [town, farm]
   blocking: false
   tags: [ground, farmland]
-  confidence: medium
+  confidence: high
   note: round dry soil patch on grass
 - id: 265
   name: tilled_soil_single_wet
@@ -1495,43 +1495,117 @@ entries:
   tags: [ground, farmland]
   confidence: medium
 - id: 276
-  name: tilled_row_vertical_dry
-  kind: decor
-  themes: [farm]
+  name: tilled_dry_t
+  kind: floor
+  themes: [town, farm]
   blocking: false
-  footprint: [1, 3]
-  parts: [276, 288, 300]
-  tags: [farmland]
-  confidence: medium
-  note: 288 repeats for longer rows
-- id: 277
-  name: tilled_row_vertical_wet
-  kind: decor
-  themes: [farm]
+  tags: [ground, farmland]
+  confidence: high
+  note: top end of a row running down
+- id: 288
+  name: tilled_dry_v
+  kind: floor
+  themes: [town, farm]
   blocking: false
-  footprint: [1, 3]
-  parts: [277, 289, 301]
-  tags: [farmland]
-  confidence: medium
+  tags: [ground, farmland]
+  confidence: high
+  note: middle of a row running down
+- id: 300
+  name: tilled_dry_b
+  kind: floor
+  themes: [town, farm]
+  blocking: false
+  tags: [ground, farmland]
+  confidence: high
+  note: bottom end of a row running down
 - id: 324
-  name: tilled_row_horizontal_dry
-  kind: decor
-  themes: [farm]
+  name: tilled_dry_l
+  kind: floor
+  themes: [town, farm]
   blocking: false
-  footprint: [4, 1]
-  parts: [324, 325, 326, 327]
-  tags: [farmland]
+  tags: [ground, farmland]
+  confidence: high
+  note: left end of a row running across
+- id: 325
+  name: tilled_dry_h
+  kind: floor
+  themes: [town, farm]
+  blocking: false
+  tags: [ground, farmland]
+  confidence: high
+  note: middle of a row running across
+- id: 326
+  name: tilled_dry_r
+  kind: floor
+  themes: [town, farm]
+  blocking: false
+  tags: [ground, farmland]
+  confidence: high
+  note: right end of a row running across
+- id: 327
+  name: tilled_dry_round
+  kind: floor
+  themes: [town, farm]
+  blocking: false
+  tags: [ground, farmland]
+  confidence: high
+  note: lone round patch
+- id: 277
+  name: tilled_wet_t
+  kind: floor
+  themes: [town, farm]
+  blocking: false
+  tags: [ground, farmland]
   confidence: medium
-  note: 325/326 middle pieces
+  note: top end of a row running down, darker, watered
+- id: 289
+  name: tilled_wet_v
+  kind: floor
+  themes: [town, farm]
+  blocking: false
+  tags: [ground, farmland]
+  confidence: medium
+  note: middle of a row running down, darker, watered
+- id: 301
+  name: tilled_wet_b
+  kind: floor
+  themes: [town, farm]
+  blocking: false
+  tags: [ground, farmland]
+  confidence: medium
+  note: bottom end of a row running down, darker, watered
 - id: 312
-  name: tilled_row_horizontal_wet
-  kind: decor
-  themes: [farm]
+  name: tilled_wet_l
+  kind: floor
+  themes: [town, farm]
   blocking: false
-  footprint: [4, 1]
-  parts: [312, 313, 314, 315]
-  tags: [farmland]
+  tags: [ground, farmland]
   confidence: medium
+  note: left end of a row running across, darker, watered
+- id: 313
+  name: tilled_wet_h
+  kind: floor
+  themes: [town, farm]
+  blocking: false
+  tags: [ground, farmland]
+  confidence: medium
+  note: middle of a row running across, darker, watered
+- id: 314
+  name: tilled_wet_r
+  kind: floor
+  themes: [town, farm]
+  blocking: false
+  tags: [ground, farmland]
+  confidence: medium
+  note: right end of a row running across, darker, watered
+- id: 315
+  name: tilled_wet_round
+  kind: floor
+  themes: [town, farm]
+  blocking: false
+  tags: [ground, farmland]
+  confidence: medium
+  note: lone round patch, darker, watered
 - id: 267
   name: pine_tree_tall
   kind: object
@@ -1593,7 +1667,7 @@ entries:
   themes: [farm]
   blocking: false
   tags: [decoration, nature]
-  confidence: medium
+  confidence: high
 - id: 345
   name: sapling
   kind: decor
@@ -1621,24 +1695,24 @@ entries:
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 269
   name: carrot_crop_stage2
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 270
   name: carrot_crop_stage3
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 272
   name: carrot
   kind: item
@@ -1673,24 +1747,24 @@ entries:
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 281
   name: turnip_crop_stage2
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 282
   name: turnip_crop_stage3
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 284
   name: turnip
   kind: item
@@ -1725,24 +1799,24 @@ entries:
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 293
   name: corn_crop_stage2
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 294
   name: corn_crop_stage3
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 296
   name: corn
   kind: item
@@ -1777,24 +1851,24 @@ entries:
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 305
   name: tomato_crop_stage2
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 306
   name: tomato_crop_stage3
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 308
   name: tomato
   kind: item
@@ -1829,24 +1903,24 @@ entries:
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 317
   name: cabbage_crop_stage2
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 318
   name: cabbage_crop_stage3
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 320
   name: cabbage
   kind: item
@@ -1881,24 +1955,24 @@ entries:
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 329
   name: wheat_crop_stage2
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 330
   name: wheat_crop_stage3
   kind: decor
   themes: [farm]
   blocking: false
   tags: [crop, nature]
-  confidence: medium
-  note: growth stage order assumed left→right
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
 - id: 332
   name: wheat
   kind: item
@@ -2135,21 +2209,21 @@ entries:
 - id: 384
   name: sheep
   kind: character
-  themes: [farm]
+  themes: [town, farm]
   blocking: false
   tags: [animal]
   confidence: high
 - id: 385
   name: cow
   kind: character
-  themes: [farm]
+  themes: [town, farm]
   blocking: false
   tags: [animal]
   confidence: high
 - id: 386
   name: chicken
   kind: character
-  themes: [farm]
+  themes: [town, farm]
   blocking: false
   tags: [animal]
   confidence: high
@@ -2862,3 +2936,243 @@ entries:
   tags: [entrance, opening, 'on:right', 'set:factory_metal']
   confidence: high
   note: same shape as the dungeon side opening
+- id: 138
+  name: forest_green_tl
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 139
+  name: forest_green_t
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 140
+  name: forest_green_tr
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 150
+  name: forest_green_l
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 151
+  name: forest_green_c
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 152
+  name: forest_green_r
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 162
+  name: forest_green_bl
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 163
+  name: forest_green_b
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 164
+  name: forest_green_br
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_green']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 141
+  name: forest_orange_tl
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 142
+  name: forest_orange_t
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 143
+  name: forest_orange_tr
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 153
+  name: forest_orange_l
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 154
+  name: forest_orange_c
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 155
+  name: forest_orange_r
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 165
+  name: forest_orange_bl
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 166
+  name: forest_orange_b
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 167
+  name: forest_orange_br
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [nature, boundary, 'set:forest_orange']
+  confidence: high
+  note: piece of the 3x3 tree clump; repeat the centre to grow a forest mass
+- id: 184
+  name: house_roof_l
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: left end of the red roof, its upper rows
+- id: 185
+  name: house_roof
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: middle of the red roof; repeat it to widen the house
+- id: 186
+  name: house_roof_r
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: right end of the red roof
+- id: 187
+  name: house_roof_vent
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: red roof with a grey attic vent, for one cell of the top row
+- id: 196
+  name: house_eave_l
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: left end of the bottom roof row, its eave over the wall
+- id: 197
+  name: house_eave
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: middle of the bottom roof row
+- id: 198
+  name: house_eave_r
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: right end of the bottom roof row
+- id: 204
+  name: house_wall_l
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: left corner of the wooden front wall
+- id: 205
+  name: house_wall
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: plain wooden front wall
+- id: 207
+  name: house_wall_r
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: right corner of the wooden front wall
+- id: 216
+  name: house_window
+  kind: wall
+  themes: [town, farm]
+  blocking: true
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: wooden front wall with a window
+- id: 217
+  name: house_door
+  kind: door
+  themes: [town, farm]
+  blocking: false
+  tags: [structure, 'set:red_house']
+  confidence: high
+  note: wooden front wall with a closed door, for the bottom row

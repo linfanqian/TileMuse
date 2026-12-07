@@ -4,12 +4,42 @@ and the Tiled export."""
 from collections import deque
 from collections.abc import Collection, Sequence
 
-from app.models import Tile
+from app.models import BLOCKING_DECOR, Building, Decor, GameMap, Tile
 from app.spec import ObjectKind
 
 Cell = tuple[int, int]  # x, y
 
 BLOCKING_KINDS = {ObjectKind.COVER, ObjectKind.CHEST, ObjectKind.LIGHT}
+WALKABLE = {Tile.FLOOR, Tile.DOOR}
+
+
+def building_walls(buildings: Collection[Building]) -> set[Cell]:
+    """The cells buildings block: all of each one but its door, and a pen's yard."""
+    return {
+        (b.x + dx, b.y + dy)
+        for b in buildings
+        for dy in range(b.height)
+        for dx in range(b.width)
+        if (b.x + dx, b.y + dy) != b.door_cell() and not b.in_yard(b.x + dx, b.y + dy)
+    }
+
+
+def shown_decor(game_map: GameMap) -> list[Decor]:
+    """The decor that shows: on open floor, with no object or building on its cell."""
+    taken = {(o.x, o.y) for o in game_map.objects} | {
+        (b.x + dx, b.y + dy) for b in game_map.buildings for dy in range(b.height)
+        for dx in range(b.width)
+    }  # fmt: skip
+    return [
+        d
+        for d in game_map.decor
+        if game_map.tiles[d.y][d.x] == Tile.FLOOR and (d.x, d.y) not in taken
+    ]
+
+
+def decor_blocks(game_map: GameMap) -> set[Cell]:
+    """The cells blocking decor stands on, where it shows."""
+    return {(d.x, d.y) for d in shown_decor(game_map) if d.kind in BLOCKING_DECOR}
 
 
 def neighbors(cell: Cell) -> tuple[Cell, Cell, Cell, Cell]:
@@ -18,15 +48,41 @@ def neighbors(cell: Cell) -> tuple[Cell, Cell, Cell, Cell]:
     return (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)
 
 
+def is_outside(tiles: Sequence[Sequence[Tile]], cell: Cell) -> bool:
+    """True for a cell that isn't part of the map: beyond its edge, or void."""
+    x, y = cell
+    return not (0 <= y < len(tiles) and 0 <= x < len(tiles[y])) or tiles[y][x] == Tile.VOID
+
+
+def interior(tiles: Sequence[Sequence[Tile]]) -> int:
+    """How many map cells have no side outside: the tiles inside the outline, whatever is on
+    them. For a rectangle, (width - 2) * (height - 2)."""
+    return sum(
+        not is_outside(tiles, (x, y)) and not any(outside_sides(tiles, (x, y)))
+        for y, row in enumerate(tiles)
+        for x in range(len(row))
+    )
+
+
+def outside_sides(tiles: Sequence[Sequence[Tile]], cell: Cell) -> tuple[bool, bool, bool, bool]:
+    """Whether the cell above, below, left of, and right of `cell` is outside the map."""
+    x, y = cell
+    return (
+        is_outside(tiles, (x, y - 1)),
+        is_outside(tiles, (x, y + 1)),
+        is_outside(tiles, (x - 1, y)),
+        is_outside(tiles, (x + 1, y)),
+    )
+
+
 def exits(tiles: Sequence[Sequence[Tile]]) -> list[Cell]:
-    """Door tiles on the outer wall, row by row. A door tile inside the room leads nowhere, so it
-    isn't one."""
-    h = len(tiles)
+    """Door tiles that lead out of the map, row by row: those next to the outside. A door tile
+    inside the room leads nowhere, so it isn't one."""
     return [
         (x, y)
         for y, row in enumerate(tiles)
         for x, tile in enumerate(row)
-        if tile == Tile.DOOR and (x in (0, len(row) - 1) or y in (0, h - 1))
+        if tile == Tile.DOOR and any(outside_sides(tiles, (x, y)))
     ]
 
 
@@ -34,7 +90,7 @@ def reachable(tiles: Sequence[Sequence[Tile]], blocked: Collection[Cell], start:
     """Every cell a player at `start` can walk to with BFS, moving up, down, left, and right.
     Empty if no one can stand at `start`."""
     x, y = start
-    if start in blocked or tiles[y][x] == Tile.WALL:
+    if start in blocked or tiles[y][x] not in WALKABLE:
         return set()
     seen = {start}
     queue = deque([start])
@@ -43,7 +99,7 @@ def reachable(tiles: Sequence[Sequence[Tile]], blocked: Collection[Cell], start:
             nx, ny = cell
             if not (0 <= ny < len(tiles) and 0 <= nx < len(tiles[ny])):
                 continue
-            if cell not in seen and cell not in blocked and tiles[ny][nx] != Tile.WALL:
+            if cell not in seen and cell not in blocked and tiles[ny][nx] in WALKABLE:
                 seen.add(cell)
                 queue.append(cell)
     return seen

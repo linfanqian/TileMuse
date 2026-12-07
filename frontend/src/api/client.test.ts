@@ -81,7 +81,17 @@ test('a failed request rejects with its status', async () => {
 })
 
 const spec = { kit: 'town' } as MapSpec
-const map = { width: 1, height: 1, tiles: [[0]], objects: [] } as GameMap
+const map = {
+  width: 1,
+  height: 1,
+  tiles: [[0]],
+  objects: [],
+  boundary: 'wall',
+  zones: [],
+  buildings: [],
+  crops: [],
+  decor: [],
+} as GameMap
 
 test('exportMap sends the spec and map and returns a typed zip', async () => {
   const fetch = vi.fn(async () => new Response('zip bytes'))

@@ -12,12 +12,16 @@ FULL_SPEC = {
     "kit": "dungeon",
     "width": 20,
     "height": 14,
+    "shape": "rect",
+    "boundary": "wall",
+    "decor": "none",
     "doors": 2,
     "objects": [
         {"kind": "player_spawn", "count": 1},
         {"kind": "guard", "count": 2},
         {"kind": "cover", "count": 6},
     ],
+    "zones": [],
     "rules": [
         {"type": "max_density", "max": 0.2},
         {"type": "min_distance", "a": "guard", "b": "player_spawn", "tiles": 5},
@@ -211,3 +215,28 @@ def test_object_and_rule_lists_are_capped(make_spec):
             SpecDraft.model_validate(data)
         with pytest.raises(ValidationError, match="at most"):
             make_spec(**data)
+
+
+def test_zone_kinds_appear_once(make_spec):
+    zones = [{"kind": "house", "count": 1}, {"kind": "house", "count": 2}]
+    with pytest.raises(ValidationError, match="each zone kind"):
+        make_spec(zones=zones)
+
+
+def test_zone_must_fit_inside_its_margin(make_spec):
+    # A farm plot is 6x4 by default.
+    for width, height in [(11, 10), (12, 9), (10, 8)]:
+        with pytest.raises(ValidationError, match="does not fit"):
+            make_spec(width=width, height=height, zones=[{"kind": "farm_plot", "count": 1}])
+    make_spec(width=12, height=10, zones=[{"kind": "farm_plot", "count": 1}])
+
+
+def test_zones_and_objects_share_the_interior(make_spec):
+    zones = [{"kind": "plaza", "count": 8, "width": 4, "height": 4}]
+    with pytest.raises(ValidationError, match="zone tiles do not fit"):
+        make_spec(width=12, height=12, zones=zones)
+
+
+def test_zone_size_defaults_by_kind(make_spec):
+    spec = make_spec(zones=[{"kind": "house", "count": 1}, {"kind": "pen", "count": 1, "width": 3}])
+    assert [z.size() for z in spec.zones] == [(5, 4), (3, 4)]

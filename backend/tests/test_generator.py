@@ -3,9 +3,18 @@ from random import Random
 
 import pytest
 
-from app.generator import generate
-from app.models import GameMap, Tile
-from app.walkable import BLOCKING_KINDS, Cell, reachable
+from app.generator import _grow, generate
+from app.models import GameMap, Ground, Tile
+from app.validator import validate
+from app.walkable import (
+    BLOCKING_KINDS,
+    Cell,
+    building_walls,
+    exits,
+    neighbors,
+    outside_sides,
+    reachable,
+)
 
 SEEDS = range(40)
 
@@ -284,3 +293,695 @@ def test_walking_objects_keep_a_reachable_cell_in_a_packed_room(make_spec):
         ((spawn),) = cells_of(game_map, "player_spawn")
         cells = {(o.x, o.y) for o in game_map.objects if o.kind not in BLOCKING_KINDS}
         assert cells | set(doors_of(game_map)) <= walkable_from(game_map, spawn)
+
+
+def organic_spec(make_spec, **overrides):
+    fields = {
+        "kit": "town",
+        "width": 20,
+        "height": 14,
+        "shape": "organic",
+        "doors": 2,
+        "objects": [
+            {"kind": "player_spawn", "count": 1},
+            {"kind": "cover", "count": 8},
+            {"kind": "chest", "count": 2},
+        ],
+    }
+    return make_spec(**{**fields, **overrides})
+
+
+def test_fixed_seed_golden_organic_map(make_spec):
+    spec = organic_spec(
+        make_spec,
+        width=14,
+        height=10,
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 3}],
+    )
+    game_map = generate(spec, Random(42))
+    assert game_map.tiles == [
+        [3, 3, 3, 3, 3, 3, 1, 1, 1, 1, 1, 1, 2, 1],
+        [3, 3, 3, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+        [3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 3],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3],
+    ]
+    assert [(o.kind, o.x, o.y) for o in game_map.objects] == [
+        ("player_spawn", 10, 6),
+        ("cover", 6, 2),
+        ("cover", 5, 5),
+        ("cover", 7, 1),
+    ]
+
+
+def test_rect_is_the_default_shape(make_spec):
+    spec = make_spec(objects=[{"kind": "player_spawn", "count": 1}])
+    assert spec.shape == "rect"
+    assert generate(spec, Random(1)) == generate(
+        spec.model_copy(update={"shape": "rect"}), Random(1)
+    )
+
+
+@pytest.mark.parametrize(("width", "height", "doors"), [(12, 9, 1), (20, 14, 3), (40, 30, 4)])
+@pytest.mark.parametrize("seed", range(10))
+def test_organic_map_has_an_outline_and_valid_doors(make_spec, width, height, doors, seed):
+    spec = organic_spec(make_spec, width=width, height=height, doors=doors)
+    game_map = generate(spec, Random(seed))
+    assert any(Tile.VOID in row for row in game_map.tiles)
+    assert sorted(exits(game_map.tiles)) == sorted(doors_of(game_map))
+    assert len(doors_of(game_map)) == doors
+    for x, y in doors_of(game_map):
+        top, bottom, left, right = outside_sides(game_map.tiles, (x, y))
+        assert top + bottom + left + right == 1
+        along = [(x - 1, y), (x + 1, y)] if top or bottom else [(x, y - 1), (x, y + 1)]
+        assert all(game_map.tiles[b][a] == Tile.WALL for a, b in along)
+    assert validate(game_map, spec) == []
+
+
+def test_organic_objects_sit_on_floor(make_spec):
+    game_map = generate(organic_spec(make_spec), Random(5))
+    assert all(game_map.tiles[o.y][o.x] == Tile.FLOOR for o in game_map.objects)
+
+
+def test_organic_map_too_small_for_its_spec_falls_back_to_a_rectangle(make_spec):
+    # A 6x6 blob has fewer floor cells than its 4x4 inside rectangle, which 16 covers fill.
+    spec = organic_spec(
+        make_spec, width=6, height=6, doors=1, objects=[{"kind": "cover", "count": 16}]
+    )
+    game_map = generate(spec, Random(0))
+    assert not any(Tile.VOID in row for row in game_map.tiles)
+
+
+def test_organic_map_keeps_the_density_cap(make_spec):
+    spec = organic_spec(make_spec, rules=[{"type": "max_density", "max": 0.06}])
+    for seed in range(10):
+        game_map = generate(spec, Random(seed))
+        assert not [v for v in validate(game_map, spec) if v.code == "max_density"]
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_organic_paths_stay_on_the_floor(make_spec, seed):
+    spec = organic_spec(make_spec, width=30, height=20, doors=4)
+    game_map = generate(spec, Random(seed))
+    assert validate(game_map, spec) == []
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_crowded_organic_map_keeps_every_exit_reachable(make_spec, seed):
+    # 38 covers fill the 10x8 rectangle's inside except the path between its doors; an organic
+    # blob has no room for that path, so the rectangle wins.
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 38}]
+    spec = organic_spec(make_spec, width=10, height=8, doors=2, objects=objects)
+    game_map = generate(spec, Random(seed))
+    assert not [v for v in validate(game_map, spec) if v.code.endswith("_unreachable")]
+
+
+def test_organic_outline_skips_a_blob_that_fills_its_box(make_spec):
+    from app.generator import _organic_outline
+
+    # Seed 137's first 7x6 blob fills the whole box.
+    spec = make_spec(width=7, height=6, shape="organic", doors=1, objects=[])
+    outline = _organic_outline(spec, Random(137))
+    assert outline is not None
+    assert any(Tile.VOID in row for row in outline[0])
+
+
+ZONES = [
+    {"kind": "house", "count": 2},
+    {"kind": "farm_plot", "count": 1},
+    {"kind": "plaza", "count": 1},
+]
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(8))
+def test_zones_sit_on_floor_apart_and_off_the_boundary(make_spec, shape, seed):
+    spec = make_spec(
+        kit="town",
+        width=30,
+        height=20,
+        shape=shape,
+        doors=2,
+        zones=ZONES,
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}],
+    )
+    game_map = generate(spec, Random(seed))
+    assert sorted(z.kind for z in game_map.zones) == ["farm_plot", "house", "house", "plaza"]
+    taken: set[tuple[int, int]] = set()
+    for zone in game_map.zones:
+        ring = {
+            (x, y)
+            for y in range(zone.y - 1, zone.y + zone.height + 1)
+            for x in range(zone.x - 1, zone.x + zone.width + 1)
+        }
+        assert all(game_map.tiles[y][x] == Tile.FLOOR for x, y in ring)
+        cells = {
+            (x, y)
+            for y in range(zone.y, zone.y + zone.height)
+            for x in range(zone.x, zone.x + zone.width)
+        }
+        assert taken.isdisjoint(cells)
+        taken |= ring
+        assert cells.isdisjoint((o.x, o.y) for o in game_map.objects)
+
+
+def test_fixed_seed_zones(make_spec):
+    spec = make_spec(
+        kit="town",
+        width=30,
+        height=20,
+        shape="organic",
+        doors=2,
+        zones=ZONES,
+        objects=[{"kind": "player_spawn", "count": 1}],
+    )
+    first, second = generate(spec, Random(7)), generate(spec, Random(7))
+    assert first == second
+    assert [(z.kind, z.x, z.y, z.width, z.height) for z in first.zones] == GOLDEN_ZONES
+
+
+def test_a_spec_without_zones_keeps_its_map(make_spec):
+    spec = make_spec(objects=[{"kind": "player_spawn", "count": 1}])
+    assert generate(spec, Random(3)) == generate(spec.model_copy(update={"zones": []}), Random(3))
+    assert generate(spec, Random(3)).zones == []
+
+
+GOLDEN_ZONES = [
+    ("farm_plot", 6, 5, 6, 4),
+    ("house", 11, 10, 5, 4),
+    ("house", 20, 8, 5, 4),
+    ("plaza", 13, 3, 4, 4),
+]
+
+
+def test_zones_leave_a_cell_for_every_object(make_spec):
+    # The organic outline holds the objects, but not the objects and the plaza together.
+    objects = [
+        {"kind": "player_spawn", "count": 1},
+        {"kind": "cover", "count": 50},
+        {"kind": "guard", "count": 13},
+    ]
+    zones = [{"kind": "plaza", "count": 1, "width": 4, "height": 4}]
+    spec = make_spec(kit="town", width=12, height=10, shape="organic", objects=objects, zones=zones)
+    game_map = generate(spec, Random(0))
+    assert len(game_map.objects) == 64
+    assert len(game_map.zones) == 1  # From the rectangle fallback, which has room for both.
+
+
+@pytest.mark.parametrize("doors", [1, 2, 4])
+@pytest.mark.parametrize("seed", range(10))
+def test_a_zone_as_large_as_the_spec_allows_is_placed(make_spec, doors, seed):
+    spec = make_spec(
+        kit="farm",
+        width=12,
+        height=10,
+        doors=doors,
+        zones=[{"kind": "farm_plot", "count": 1}],
+        objects=[{"kind": "player_spawn", "count": 1}],
+    )
+    assert [z.kind for z in generate(spec, Random(seed)).zones] == ["farm_plot"]
+
+
+def test_grow_does_not_count_uncounted_cells():
+    interior = {(x, 0) for x in range(6)}
+    network = {(0, 0): None, (1, 0): None}
+    _grow(network, 3, interior, set(), Random(0), {(1, 0), (2, 0)})
+    assert list(network) == [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)]
+
+
+def _dirt(game_map):
+    return {
+        (x, y)
+        for y, row in enumerate(game_map.ground or [])
+        for x, ground in enumerate(row)
+        if ground == Ground.DIRT
+    }
+
+
+def _path_spec(make_spec, shape):
+    return make_spec(
+        kit="town",
+        width=32,
+        height=22,
+        shape=shape,
+        doors=3,
+        zones=ZONES,
+        objects=[
+            {"kind": "player_spawn", "count": 1},
+            {"kind": "cover", "count": 10},
+            {"kind": "chest", "count": 2},
+        ],
+    )
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(8))
+def test_paths_join_every_entrance_and_zone(make_spec, shape, seed):
+    game_map = generate(_path_spec(make_spec, shape), Random(seed))
+    dirt = _dirt(game_map)
+    start = next(iter(dirt))
+    assert reachable_cells(dirt, start) == dirt  # One network.
+    for x, y in dirt:  # Every cell is in a 2x2 square of dirt.
+        assert any(
+            all((x + dx + ox, y + dy + oy) in dirt for ox in (0, 1) for oy in (0, 1))
+            for dx in (-1, 0)
+            for dy in (-1, 0)
+        )
+    doors = [
+        (x, y) for y, row in enumerate(game_map.tiles) for x, t in enumerate(row) if t == Tile.DOOR
+    ]
+    assert doors
+    for door in doors:
+        assert not dirt.isdisjoint(neighbors(door))
+    for zone in game_map.zones:
+        cells = _rect_cells(zone)
+        if zone.kind == "house":  # The path comes to the house's door, inside its zone.
+            house = next(b for b in game_map.buildings if _rect_cells(b) <= cells)
+            x, y = house.door_cell()
+            assert (x, y + 1) in dirt
+            assert dirt.isdisjoint(_rect_cells(house))
+            continue
+        assert not dirt.isdisjoint({n for c in cells for n in neighbors(c)} - cells)
+        assert dirt.isdisjoint(cells)
+    blockers = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
+    assert dirt.isdisjoint(blockers)
+
+
+def _rect_cells(rect):
+    return {
+        (x, y)
+        for y in range(rect.y, rect.y + rect.height)
+        for x in range(rect.x, rect.x + rect.width)
+    }
+
+
+def reachable_cells(cells, start):
+    seen, todo = {start}, [start]
+    while todo:
+        for n in neighbors(todo.pop()):
+            if n in cells and n not in seen:
+                seen.add(n)
+                todo.append(n)
+    return seen
+
+
+def test_fixed_seed_paths(make_spec):
+    spec = _path_spec(make_spec, "organic")
+    first = generate(spec, Random(4))
+    assert first == generate(spec, Random(4))
+    dirt = sorted(_dirt(first))
+    assert (len(dirt), dirt[0], dirt[-1]) == GOLDEN_PATH
+
+
+GOLDEN_PATH = (93, (1, 4), (28, 6))
+
+
+def test_a_zone_free_map_places_objects_as_before(make_spec):
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 5}]
+    spec = make_spec(width=5, height=5, doors=1, objects=objects)
+    placed = [(o.kind, o.x, o.y) for o in generate(spec, Random(11)).objects]
+    assert placed == [
+        ("player_spawn", 1, 2),
+        ("chest", 3, 1),
+        ("chest", 3, 3),
+        ("chest", 2, 1),
+        ("chest", 2, 3),
+        ("chest", 1, 1),
+    ]
+
+
+def test_lay_paths_counts_a_target_it_cannot_reach():
+    from app.generator import _lay_paths
+    from app.models import Zone
+
+    # Two open rooms joined only by a one-cell gap, too narrow for a two-wide path.
+    rows = ["#########", "#...#...#", "#.......#", "#...#...#", "#########"]
+    tiles = [[Tile.WALL if c == "#" else Tile.FLOOR for c in row] for row in rows]
+    zone = Zone(kind="plaza", x=6, y=1, width=2, height=1)
+    for open_row in (1, 3):
+        tiles[open_row][4] = Tile.WALL
+    cells, missing = _lay_paths(tiles, [(1, 2)], [zone], [None], Random(0))
+    assert missing == 1
+    assert all(x < 4 for x, _ in cells)
+
+
+def test_walking_objects_may_stand_on_the_paths(make_spec):
+    # 61 objects in the 64 cells outside the plaza: only on the paths do they all fit.
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "guard", "count": 60}]
+    zones = [{"kind": "plaza", "count": 1, "width": 4, "height": 4}]
+    spec = make_spec(kit="town", width=12, height=10, doors=1, objects=objects, zones=zones)
+    game_map = generate(spec, Random(0))
+    assert len(game_map.objects) == 61
+    assert _dirt(game_map)
+
+
+def _house_spec(make_spec, shape):
+    return make_spec(
+        kit="town",
+        width=32,
+        height=22,
+        shape=shape,
+        doors=2,
+        zones=[{"kind": "house", "count": 3}, {"kind": "plaza", "count": 1}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 8}],
+    )
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(6))
+def test_each_house_zone_holds_a_house_whose_door_a_path_reaches(make_spec, shape, seed):
+    spec = _house_spec(make_spec, shape)
+    game_map = generate(spec, Random(seed))
+    house_zones = [z for z in game_map.zones if z.kind == "house"]
+    assert len(game_map.buildings) == len(house_zones) == 3
+    dirt = _dirt(game_map)
+    walls = {cell for b in game_map.buildings for cell in _rect_cells(b) if cell != b.door_cell()}
+    for zone, house in zip(house_zones, game_map.buildings, strict=True):
+        assert _rect_cells(house) <= _rect_cells(zone)
+        assert 3 <= house.width <= 5
+        assert 0 < house.door < house.width - 1  # Off the corners.
+        x, y = house.door_cell()
+        assert (x, y + 1) in dirt
+    assert walls.isdisjoint((o.x, o.y) for o in game_map.objects)
+    assert walls.isdisjoint(dirt)
+    assert [v for v in validate(game_map, spec) if v.blocking] == []
+
+
+def test_fixed_seed_houses(make_spec):
+    spec = _house_spec(make_spec, "organic")
+    first = generate(spec, Random(4))
+    assert first == generate(spec, Random(4))
+    assert [(b.x, b.y, b.width, b.height, b.door) for b in first.buildings] == GOLDEN_HOUSES
+
+
+GOLDEN_HOUSES = [(20, 4, 3, 3, 1), (5, 9, 5, 3, 2), (17, 12, 5, 3, 2)]
+
+
+def test_only_house_zones_get_houses(make_spec):
+    spec = make_spec(kit="town", width=24, height=16, zones=[{"kind": "plaza", "count": 2}])
+    assert generate(spec, Random(0)).buildings == []
+
+
+def test_a_house_zone_too_small_for_a_whole_house_gets_none():
+    from app.generator import _house
+    from app.models import Zone
+
+    for width, height in [(1, 1), (2, 4), (5, 3)]:
+        assert _house(Zone(kind="house", x=2, y=3, width=width, height=height), Random(0)) is None
+    house = _house(Zone(kind="house", x=2, y=3, width=3, height=4), Random(0))
+    assert house is not None
+    assert (house.x, house.y, house.width, house.height, house.door) == (2, 3, 3, 3, 1)
+
+
+def _farm_spec(make_spec, shape):
+    return make_spec(
+        kit="farm",
+        width=30,
+        height=20,
+        shape=shape,
+        doors=2,
+        zones=[{"kind": "farm_plot", "count": 2, "width": 7, "height": 5}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}],
+    )
+
+
+def _tilled(game_map):
+    return {
+        (x, y)
+        for y, row in enumerate(game_map.ground or [])
+        for x, ground in enumerate(row)
+        if ground == Ground.TILLED
+    }
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(6))
+def test_farm_plots_fill_with_rows_of_crops_with_grass_between(make_spec, shape, seed):
+    spec = _farm_spec(make_spec, shape)
+    game_map = generate(spec, Random(seed))
+    tilled = _tilled(game_map)
+    plots = [z for z in game_map.zones if z.kind == "farm_plot"]
+    assert len(plots) == 2
+    assert tilled == {cell for plot in plots for cell in _rect_cells(plot)} & tilled
+    for plot in plots:
+        cells = _rect_cells(plot) & tilled
+        xs, ys = {x for x, _ in cells}, {y for _, y in cells}
+        down = len(xs) < plot.width  # Rows running down skip every other column.
+        lines = xs if down else ys
+        assert all(
+            cell in tilled for cell in _rect_cells(plot) if (cell[0] if down else cell[1]) in lines
+        )
+        assert all(b - a == 2 for a, b in zip(sorted(lines), sorted(lines)[1:], strict=False))
+    crops = {(c.x, c.y) for c in game_map.crops}
+    assert crops <= tilled
+    assert len({c.stage for c in game_map.crops}) > 1
+    start = next((o.x, o.y) for o in game_map.objects if o.kind == "player_spawn")
+    assert tilled <= reachable(game_map.tiles, set(), start)  # Crops don't block.
+    assert [v for v in validate(game_map, spec) if v.blocking] == []
+
+
+def test_fixed_seed_farm_plots(make_spec):
+    spec = _farm_spec(make_spec, "organic")
+    first = generate(spec, Random(3))
+    assert first == generate(spec, Random(3))
+    tilled = sorted(_tilled(first))
+    crops = [(c.plant, c.stage, c.x, c.y) for c in first.crops]
+    assert (len(tilled), tilled[0], tilled[-1], len(crops), crops[0]) == GOLDEN_FARM
+
+
+GOLDEN_FARM = (40, (3, 8), (18, 11), 33, ("corn", 1, 12, 7))
+
+
+def test_only_farm_plots_are_tilled(make_spec):
+    spec = make_spec(kit="farm", width=24, height=16, zones=[{"kind": "plaza", "count": 2}])
+    game_map = generate(spec, Random(0))
+    assert not _tilled(game_map) and game_map.crops == []
+
+
+def test_a_plot_one_cell_thick_gets_one_row_along_it():
+    from app.generator import _till
+    from app.models import Zone
+
+    for width, height in [(5, 1), (1, 5)]:
+        tilled, crops = _till(
+            Zone(kind="farm_plot", x=2, y=3, width=width, height=height), Random(0)
+        )
+        assert sorted(tilled) == sorted(
+            (2 + dx, 3 + dy) for dy in range(height) for dx in range(width)
+        )
+        assert len({c.plant for c in crops}) <= 1
+
+
+def _pen_spec(make_spec, shape):
+    return make_spec(
+        kit="farm",
+        width=30,
+        height=20,
+        shape=shape,
+        doors=2,
+        zones=[{"kind": "pen", "count": 2}, {"kind": "house", "count": 1}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}],
+    )
+
+
+def _fence(pen):
+    return {cell for cell in _rect_cells(pen) if not pen.in_yard(*cell)} - {pen.door_cell()}
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(6))
+def test_each_pen_zone_holds_a_fenced_pen_whose_gate_a_path_reaches(make_spec, shape, seed):
+    spec = _pen_spec(make_spec, shape)
+    game_map = generate(spec, Random(seed))
+    pen_zones = [z for z in game_map.zones if z.kind == "pen"]
+    pens = [b for b in game_map.buildings if b.kind == "pen"]
+    assert len(pens) == len(pen_zones) == 2
+    dirt = _dirt(game_map)
+    start = next((o.x, o.y) for o in game_map.objects if o.kind == "player_spawn")
+    covers = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
+    walkable = reachable(game_map.tiles, building_walls(game_map.buildings) | covers, start)
+    for zone, pen in zip(pen_zones, pens, strict=True):
+        assert _rect_cells(pen) <= _rect_cells(zone)
+        assert 0 < pen.door < pen.width - 1
+        x, y = pen.door_cell()
+        assert (x, y + 1) in dirt
+        assert 1 <= len(pen.animals) <= 4 and len({a.kind for a in pen.animals}) == 1
+        yard = {(pen.x + a.dx, pen.y + a.dy) for a in pen.animals}
+        assert yard <= walkable  # Through the gate, past the animals, which don't block.
+        assert _fence(pen).isdisjoint(dirt)
+        assert _fence(pen).isdisjoint((o.x, o.y) for o in game_map.objects)
+    assert [v for v in validate(game_map, spec) if v.blocking] == []
+
+
+def test_fixed_seed_pens(make_spec):
+    spec = _pen_spec(make_spec, "organic")
+    first = generate(spec, Random(2))
+    assert first == generate(spec, Random(2))
+    pens = [
+        (b.x, b.y, b.width, b.height, b.door, [(a.kind, a.dx, a.dy) for a in b.animals])
+        for b in first.buildings
+        if b.kind == "pen"
+    ]
+    assert pens == GOLDEN_PENS
+
+
+GOLDEN_PENS = [
+    (14, 5, 5, 3, 2, [("chicken", 1, 1), ("chicken", 2, 1), ("chicken", 3, 1)]),
+    (6, 13, 5, 3, 2, [("sheep", 1, 1), ("sheep", 2, 1), ("sheep", 3, 1)]),
+]
+
+
+def test_a_pen_zone_too_small_for_a_yard_gets_none():
+    from app.generator import _pen
+    from app.models import Zone
+
+    for width, height in [(2, 5), (5, 3)]:
+        assert _pen(Zone(kind="pen", x=2, y=3, width=width, height=height), Random(0)) is None
+    pen = _pen(Zone(kind="pen", x=2, y=3, width=3, height=4), Random(0))
+    assert pen is not None
+    assert (pen.kind, pen.width, pen.height, pen.door) == ("pen", 3, 3, 1)
+    assert [(a.dx, a.dy) for a in pen.animals] == [(1, 1)]
+
+
+def _decor_spec(make_spec, shape, decor="normal", **overrides):
+    return make_spec(
+        **{
+            "kit": "farm",
+            "width": 30,
+            "height": 20,
+            "shape": shape,
+            "boundary": "forest",
+            "decor": decor,
+            "doors": 2,
+            "zones": [
+                {"kind": "house", "count": 1},
+                {"kind": "farm_plot", "count": 1},
+                {"kind": "pen", "count": 1},
+                {"kind": "grove", "count": 1},
+                {"kind": "plaza", "count": 1},
+            ],
+            "objects": [
+                {"kind": "player_spawn", "count": 1},
+                {"kind": "chest", "count": 2},
+                {"kind": "cover", "count": 4},
+            ],
+            **overrides,
+        }
+    )
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(8))
+def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, seed):
+    from app.models import BLOCKING_DECOR
+    from app.walkable import decor_blocks
+
+    spec = _decor_spec(make_spec, shape)
+    game_map = generate(spec, Random(seed))
+    assert game_map.decor
+    bare = {
+        (x, y)
+        for y, row in enumerate(game_map.ground)
+        for x, g in enumerate(row)
+        if g != Ground.GRASS
+    }
+    taken = {(o.x, o.y) for o in game_map.objects}
+    taken |= {c for b in game_map.buildings for c in _cells(b)}
+    cells = [(d.x, d.y) for d in game_map.decor]
+    assert len(cells) == len(set(cells))
+    for d in game_map.decor:
+        cell = (d.x, d.y)
+        assert game_map.tiles[d.y][d.x] == Tile.FLOOR
+        assert cell not in bare and cell not in taken
+        zone = next((z for z in game_map.zones if cell in _cells(z)), None)
+        assert zone is None or zone.kind in ("grove", "plaza")
+        if zone and zone.kind == "plaza":
+            assert d.kind in ("signpost", "notice_board")
+    blocked = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
+    blocked |= building_walls(game_map.buildings)
+    plain = game_map.model_copy(update={"decor": []})
+    doors = [
+        (x, y) for y, row in enumerate(plain.tiles) for x, t in enumerate(row) if t == Tile.DOOR
+    ]
+    before = {c for door in doors for c in reachable(plain.tiles, blocked, door)}
+    trees = decor_blocks(game_map)
+    assert trees == {(d.x, d.y) for d in game_map.decor if d.kind in BLOCKING_DECOR}
+    after = {c for door in doors for c in reachable(game_map.tiles, blocked | trees, door)}
+    assert before - trees == after  # Every cell open before is still reachable.
+    assert [v for v in validate(game_map, spec) if v.blocking] == []
+    assert validate(game_map, spec) == validate(plain, spec)
+
+
+def _cells(area):
+    return {(area.x + dx, area.y + dy) for dy in range(area.height) for dx in range(area.width)}
+
+
+@pytest.mark.parametrize("seed", range(24))
+def test_lush_decor_keeps_every_exit_and_object_reachable(make_spec, seed):
+    # Three doors: decor that splits the map, with a door on each side, must not survive.
+    spec = _decor_spec(make_spec, "organic", "lush", doors=3)
+    game_map = generate(spec, Random(seed))
+    assert validate(game_map, spec) == validate(game_map.model_copy(update={"decor": []}), spec)
+
+
+def test_fixed_seed_decor(make_spec):
+    spec = _decor_spec(make_spec, "organic")
+    first = generate(spec, Random(3))
+    assert first == generate(spec, Random(3))
+    decor = [(d.kind, d.x, d.y) for d in first.decor]
+    assert (len(decor), decor[0], decor[-1]) == GOLDEN_DECOR
+    # Decor comes last, so the rest of the map is the same as without it.
+    plain = generate(_decor_spec(make_spec, "organic", "none"), Random(3))
+    assert first.model_copy(update={"decor": []}) == plain.model_copy(update={"decor": []})
+
+
+GOLDEN_DECOR = (70, ("sprout", 8, 1), ("berry_bush", 10, 18))
+
+
+def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make_spec):
+    counts = [
+        sum(len(generate(_decor_spec(make_spec, "organic", d), Random(s)).decor) for s in range(4))
+        for d in ("sparse", "normal", "lush")
+    ]
+    assert counts == sorted(counts) and counts[0] < counts[-1]
+    # With none, only groves and plazas fill in.
+    plain = generate(_decor_spec(make_spec, "organic", "none"), Random(1))
+    filled = [set(_cells(z)) for z in plain.zones if z.kind in ("grove", "plaza")]
+    cells = {(d.x, d.y) for d in plain.decor}
+    assert len(filled) == 2 and all(zone & cells for zone in filled)
+    assert cells <= set().union(*filled)
+    dungeon = _decor_spec(make_spec, "organic", "lush", kit="dungeon", boundary="wall")
+    assert generate(dungeon, Random(1)).decor == []
+
+
+def test_decor_is_thicker_by_the_edge_than_by_the_paths(make_spec):
+    near_edge = near_path = edge_cells = path_cells = 0
+    for seed in range(6):
+        game_map = generate(_decor_spec(make_spec, "rect", "lush"), Random(seed))
+        dirt = _dirt(game_map)
+        decor = {(d.x, d.y) for d in game_map.decor}
+        for y, row in enumerate(game_map.tiles):
+            for x, tile in enumerate(row):
+                if tile != Tile.FLOOR or (x, y) in dirt:
+                    continue
+                if min(x, y, game_map.width - 1 - x, game_map.height - 1 - y) <= 2:
+                    edge_cells += 1
+                    near_edge += (x, y) in decor
+                elif any((x + dx, y + dy) in dirt for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                    path_cells += 1
+                    near_path += (x, y) in decor
+    assert near_edge / edge_cells > 2 * near_path / path_cells
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(8))
+def test_each_plaza_gets_a_landmark(make_spec, shape, seed):
+    game_map = generate(_decor_spec(make_spec, shape), Random(seed))
+    (plaza,) = [z for z in game_map.zones if z.kind == "plaza"]
+    marks = [d for d in game_map.decor if (d.x, d.y) in _cells(plaza)]
+    assert [d.kind in ("signpost", "notice_board") for d in marks] == [True]

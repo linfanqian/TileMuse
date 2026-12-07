@@ -1,0 +1,102 @@
+import pytest
+from pydantic import ValidationError
+
+from app.models import GameMap, Ground, Tile
+
+
+def test_ground_defaults_to_none():
+    assert GameMap(width=2, height=1, tiles=[[Tile.FLOOR] * 2]).ground is None
+
+
+def test_ground_must_match_the_map_size():
+    tiles = [[Tile.FLOOR] * 2]
+    GameMap(width=2, height=1, tiles=tiles, ground=[[Ground.GRASS, Ground.DIRT]])
+    with pytest.raises(ValidationError, match="ground must be 1 rows of 2"):
+        GameMap(width=2, height=1, tiles=tiles, ground=[[Ground.GRASS]])
+    with pytest.raises(ValidationError, match="ground must be 1 rows of 2"):
+        GameMap(width=2, height=1, tiles=tiles, ground=[])
+
+
+def test_a_building_door_must_be_on_the_building():
+    from app.models import Building
+
+    assert Building(x=0, y=0, width=3, height=2, door=2).door_cell() == (2, 1)
+    with pytest.raises(ValidationError, match="door 3 is past"):
+        Building(x=0, y=0, width=3, height=2, door=3)
+
+
+def test_a_building_must_be_on_the_map():
+    from app.models import Building
+
+    tiles = [[Tile.FLOOR] * 4 for _ in range(3)]
+    GameMap(
+        width=4, height=3, tiles=tiles, buildings=[Building(x=1, y=1, width=3, height=2, door=0)]
+    )
+    with pytest.raises(ValidationError, match="outside the map"):
+        GameMap(
+            width=4,
+            height=3,
+            tiles=tiles,
+            buildings=[Building(x=2, y=1, width=3, height=2, door=0)],
+        )
+
+
+def test_a_crop_must_be_on_the_map_at_a_real_stage():
+    from app.models import Crop
+
+    tiles = [[Tile.FLOOR] * 4 for _ in range(3)]
+    GameMap(width=4, height=3, tiles=tiles, crops=[Crop(plant="corn", stage=3, x=3, y=2)])
+    with pytest.raises(ValidationError, match="corn at \\(4, 2\\) is outside the map"):
+        GameMap(width=4, height=3, tiles=tiles, crops=[Crop(plant="corn", stage=1, x=4, y=2)])
+    with pytest.raises(ValidationError):
+        Crop(plant="corn", stage=4, x=0, y=0)
+
+
+def test_animals_must_stand_in_a_pen_yard():
+    from app.models import Animal, Building
+
+    Building(
+        kind="pen", x=0, y=0, width=4, height=3, door=1, animals=[Animal(kind="cow", dx=2, dy=1)]
+    )
+    for kind, dx, dy in [("pen", 0, 1), ("pen", 3, 1), ("pen", 1, 2), ("house", 1, 1)]:
+        with pytest.raises(ValidationError, match="cow at"):
+            Building(
+                kind=kind,
+                x=0,
+                y=0,
+                width=4,
+                height=3,
+                door=1,
+                animals=[Animal(kind="cow", dx=dx, dy=dy)],
+            )
+
+
+def test_a_pen_has_a_yard_and_its_gate_off_the_corners():
+    from app.models import Building
+
+    for width, height, door in [(4, 3, 0), (4, 3, 3), (4, 2, 1)]:
+        with pytest.raises(ValidationError, match="gate off the fence's corners"):
+            Building(kind="pen", x=0, y=0, width=width, height=height, door=door)
+    Building(kind="house", x=0, y=0, width=4, height=2, door=0)
+
+
+def test_decor_must_be_on_the_map():
+    from app.models import Decor
+
+    tiles = [[Tile.FLOOR] * 3 for _ in range(2)]
+    GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="tree", x=2, y=1)])
+    with pytest.raises(ValidationError, match="decor 'tree' at \\(3, 1\\) is outside the map"):
+        GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="tree", x=3, y=1)])
+
+
+def test_zones_and_buildings_cover_at_most_the_map():
+    from app.models import Building, Zone
+
+    tiles = [[Tile.FLOOR] * 4 for _ in range(4)]
+    GameMap(width=4, height=4, tiles=tiles, zones=[Zone(kind="grove", x=0, y=0, width=4, height=4)])
+    zones = [Zone(kind="grove", x=0, y=0, width=4, height=4)] * 2
+    with pytest.raises(ValidationError, match="zones cover more cells than the map has"):
+        GameMap(width=4, height=4, tiles=tiles, zones=zones)
+    houses = [Building(x=0, y=0, width=3, height=3, door=1)] * 2
+    with pytest.raises(ValidationError, match="buildings cover more cells than the map has"):
+        GameMap(width=4, height=4, tiles=tiles, buildings=houses)

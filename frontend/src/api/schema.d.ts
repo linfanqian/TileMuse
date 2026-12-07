@@ -140,6 +140,51 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Animal
+         * @description An animal in a pen, `dx` and `dy` cells from the pen's top-left, so it moves with the pen.
+         *     Animals don't block movement.
+         */
+        Animal: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sheep" | "cow" | "chicken";
+            /** Dx */
+            dx: number;
+            /** Dy */
+            dy: number;
+        };
+        /**
+         * Building
+         * @description A rectangle from its top-left cell, with a door on its bottom row `door` cells from the
+         *     left. A house blocks movement all over but at its door. A pen is a fence around a yard: only
+         *     its edge blocks, the door is its gate, and its animals are in the yard.
+         */
+        Building: {
+            /**
+             * Kind
+             * @default house
+             * @enum {string}
+             */
+            kind: "house" | "pen";
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Door */
+            door: number;
+            /**
+             * Animals
+             * @default []
+             */
+            animals: components["schemas"]["Animal"][];
+        };
         /** ChatMessage */
         ChatMessage: {
             /**
@@ -149,6 +194,40 @@ export interface components {
             role: "user" | "assistant";
             /** Content */
             content: string;
+        };
+        /**
+         * Crop
+         * @description A plant growing on a cell, from stage 1, a sprout, to CROP_STAGES, ripe. Crops don't
+         *     block movement.
+         */
+        Crop: {
+            /**
+             * Plant
+             * @enum {string}
+             */
+            plant: "carrot" | "turnip" | "corn" | "tomato" | "cabbage" | "wheat";
+            /** Stage */
+            stage: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * Decor
+         * @description A small detail on the ground, like a flower or a tree. It is drawn, and blocks if it is
+         *     BLOCKING_DECOR, only on open floor: a wall, door, building, or object on its cell hides it.
+         */
+        Decor: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sprout" | "weeds" | "mushrooms" | "rocks" | "sunflower" | "tree" | "pine" | "bush" | "berry_bush" | "log" | "boulder" | "signpost" | "notice_board";
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** DrawRequest */
         DrawRequest: {
@@ -173,6 +252,10 @@ export interface components {
             shift: number;
             /** Floor */
             floor: (number | null)[][];
+            /** Decor */
+            decor: (number | null)[][];
+            /** Scenery */
+            scenery: (number | null)[][];
             /** Walls */
             walls: (number | null)[][];
             /** Objects */
@@ -222,6 +305,34 @@ export interface components {
              * @default []
              */
             objects: components["schemas"]["MapObject"][];
+            /** Ground */
+            ground?: components["schemas"]["Ground"][][] | null;
+            /**
+             * Boundary
+             * @default wall
+             * @enum {string}
+             */
+            boundary: "wall" | "forest";
+            /**
+             * Zones
+             * @default []
+             */
+            zones: components["schemas"]["Zone"][];
+            /**
+             * Buildings
+             * @default []
+             */
+            buildings: components["schemas"]["Building"][];
+            /**
+             * Crops
+             * @default []
+             */
+            crops: components["schemas"]["Crop"][];
+            /**
+             * Decor
+             * @default []
+             */
+            decor: components["schemas"]["Decor"][];
         };
         /** GenerateRequest */
         GenerateRequest: {
@@ -237,6 +348,13 @@ export interface components {
             explanations: components["schemas"]["Explanation"][];
             map: components["schemas"]["GameMap"];
         };
+        /**
+         * Ground
+         * @description What the ground looks like on a cell, apart from whether it can be walked on. Only kits
+         *     with ground tiles draw it; the rest draw their floor everywhere.
+         * @enum {integer}
+         */
+        Ground: 0 | 1 | 2;
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -317,6 +435,24 @@ export interface components {
             /** Height */
             height: number;
             /**
+             * Shape
+             * @default rect
+             * @enum {string}
+             */
+            shape: "rect" | "organic";
+            /**
+             * Boundary
+             * @default wall
+             * @enum {string}
+             */
+            boundary: "wall" | "forest";
+            /**
+             * Decor
+             * @default none
+             * @enum {string}
+             */
+            decor: "none" | "sparse" | "normal" | "lush";
+            /**
              * Doors
              * @default 1
              */
@@ -327,6 +463,11 @@ export interface components {
              */
             objects: components["schemas"]["ObjectRequirement"][];
             /**
+             * Zones
+             * @default []
+             */
+            zones: components["schemas"]["ZoneRequirement"][];
+            /**
              * Rules
              * @default []
              */
@@ -336,7 +477,8 @@ export interface components {
          * MaxDensityRule
          * @description `objects / interior` may be at most `max`.
          *
-         *     `interior` is the (width - 2) * (height - 2) tiles inside the outer walls, whatever is on them.
+         *     `interior` is the tiles inside the map's outline, whatever is on them: (width - 2) *
+         *     (height - 2) for a rectangle.
          */
         MaxDensityRule: {
             /**
@@ -382,7 +524,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "theme" | "mood" | "kit" | "width" | "height" | "doors" | "objects" | "rules";
+            field: "theme" | "mood" | "kit" | "width" | "height" | "shape" | "boundary" | "decor" | "doors" | "objects" | "zones" | "rules";
             /** Reason */
             reason: string;
             /** Suggestions */
@@ -405,10 +547,18 @@ export interface components {
             width?: number | null;
             /** Height */
             height?: number | null;
+            /** Shape */
+            shape?: ("rect" | "organic") | null;
+            /** Boundary */
+            boundary?: ("wall" | "forest") | null;
+            /** Decor */
+            decor?: ("none" | "sparse" | "normal" | "lush") | null;
             /** Doors */
             doors?: number | null;
             /** Objects */
             objects?: components["schemas"]["ObjectRequirement"][] | null;
+            /** Zones */
+            zones?: components["schemas"]["ZoneRequirement"][] | null;
             /** Rules */
             rules?: (components["schemas"]["MaxDensityRule"] | components["schemas"]["MinDistanceRule"])[] | null;
         };
@@ -416,7 +566,7 @@ export interface components {
          * Tile
          * @enum {integer}
          */
-        Tile: 0 | 1 | 2;
+        Tile: 0 | 1 | 2 | 3;
         /** ValidateRequest */
         ValidateRequest: {
             spec: components["schemas"]["MapSpec"];
@@ -462,6 +612,39 @@ export interface components {
              * @default false
              */
             blocking: boolean;
+        };
+        /**
+         * Zone
+         * @description An area with a purpose, like a house lot or a farm plot: a rectangle of floor, from its
+         *     top-left cell.
+         */
+        Zone: {
+            /** Kind */
+            kind: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+        };
+        /**
+         * ZoneKind
+         * @description Areas of a scene. Each draws as plain ground until its own feature fills it in.
+         * @enum {string}
+         */
+        ZoneKind: "house" | "farm_plot" | "pen" | "grove" | "plaza";
+        /** ZoneRequirement */
+        ZoneRequirement: {
+            kind: components["schemas"]["ZoneKind"];
+            /** Count */
+            count: number;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
         };
     };
     responses: never;

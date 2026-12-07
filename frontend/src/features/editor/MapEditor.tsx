@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
   type Ref,
 } from 'react'
@@ -13,6 +14,7 @@ import {
   TILESHEET_URL,
   type Drawing,
   type GameMap,
+  type Ground,
   type Kit,
   type ObjectKind,
   type Tile,
@@ -20,12 +22,21 @@ import {
 import {
   cellKey,
   eraseObject,
+  inYard,
+  inZone,
+  indexBuildings,
   indexObjects,
+  isDoor,
+  line,
+  moveBuilding,
   moveObject,
+  moveZone,
+  paintGround,
   paintTile,
   placeObject,
+  zoneAt,
 } from './edit'
-import { sprites } from './sprites'
+import { sprites, type Layers } from './sprites'
 import './MapEditor.css'
 
 // On-screen size of a cell at 100%: 16px tiles drawn at twice their size, so pixels stay sharp.
@@ -46,14 +57,37 @@ const ICON = 24
 
 // Tile tools, and how each tile value is named. The colors draw the map until the kit's
 // tiles arrive, or if they can't be loaded.
-const TILE_TOOLS = { floor: 0, wall: 1, door: 2 } as const
+const TILE_TOOLS = { floor: 0, wall: 1, door: 2, void: 3 } as const
+const VOID = TILE_TOOLS.void
 type TileTool = keyof typeof TILE_TOOLS
-const TILE_NAMES: Record<Tile, TileTool> = { 0: 'floor', 1: 'wall', 2: 'door' }
+// Ground brushes, offered for kits that draw ground.
+const GROUND_TOOLS = { grass: 0, dirt: 1, tilled: 2 } as const
+type GroundTool = keyof typeof GROUND_TOOLS
+const GROUND_NAMES: Record<Ground, string> = {
+  0: 'grass',
+  1: 'dirt',
+  2: 'tilled',
+}
+// Floor colors by ground, while the kit's tiles aren't drawn.
+const GROUND_COLORS: Record<Ground, string> = {
+  0: '#9cc760',
+  1: '#c49a6c',
+  2: '#8a5a2b',
+}
+const TILE_NAMES: Record<Tile, string> = {
+  0: 'floor',
+  1: 'wall',
+  2: 'door',
+  3: 'outside the map',
+}
 const TILE_COLORS: Record<Tile, string> = {
   0: '#e8e2d0',
   1: '#4a4a4a',
   2: '#b5651d',
+  3: 'transparent',
 }
+// A house's walls, colored until its tiles are drawn. Its door takes the door color.
+const HOUSE_COLOR = '#a0522d'
 
 // Every object kind needs a marker; `satisfies` fails typecheck if a kind is missing.
 const MARKERS = {
@@ -66,13 +100,32 @@ const MARKERS = {
 } satisfies Record<ObjectKind, { label: string; color: string }>
 const KINDS = Object.keys(MARKERS) as ObjectKind[]
 
-type Tool = 'select' | 'erase' | TileTool | ObjectKind
+type Tool = 'select' | 'erase' | TileTool | GroundTool | ObjectKind
 type Cell = { x: number; y: number }
 // A drawing and the map it was drawn for.
 type Drawn = { map: GameMap; drawing: Drawing }
 type SetHover = (cell: Cell | null) => void
 
+// Outline colors for the zone overlay, one per zone kind.
+const ZONE_COLORS: Record<string, string> = {
+  house: '#d9822b',
+  farm_plot: '#8a5a2b',
+  pen: '#c94f7c',
+  grove: '#2e8b57',
+  plaza: '#3b6fd6',
+}
+
 const isTileTool = (tool: Tool): tool is TileTool => tool in TILE_TOOLS
+const isGroundTool = (tool: Tool): tool is GroundTool => tool in GROUND_TOOLS
+
+// The layer toggles, and the drawing layers each one shows.
+const LAYERS = {
+  ground: ['floor'],
+  decor: ['decor', 'scenery'],
+  structures: ['walls'],
+} as const satisfies Record<string, readonly (keyof Layers)[]>
+type Toggle = keyof typeof LAYERS | 'zones'
+const TOGGLES = [...(Object.keys(LAYERS) as Toggle[]), 'zones' as const]
 
 const clampCell = (cell: number) => Math.min(MAX_CELL, Math.max(MIN_CELL, cell))
 
@@ -102,7 +155,7 @@ type Props = {
 }
 
 export default function MapEditor({
-  map,
+  map: saved,
   kit,
   onChange,
   highlight = null,
@@ -114,17 +167,38 @@ export default function MapEditor({
   // What the canvas shows right now, set by the canvas once it has painted. Null until then,
   // or if it can't paint, and then every cell is drawn in color.
   const [art, setArt] = useState<Drawn | null>(null)
+  // The map while a drag paints it. The drag reaches onChange as one edit, on release.
+  const [stroke, setStroke] = useState<GameMap | null>(null)
+  // The same map, read by pointer events that come before React redraws.
+  const stroking = useRef<GameMap | null>(null)
+  // The map the drag began on. If App changes the map under it, as when it undoes the edit
+  // before, the drag is dropped: it holds that edit's tiles too.
+  const [base, setBase] = useState<GameMap | null>(null)
+  const live = stroke !== null && base === saved
+  const map = live ? stroke : saved
+  // The layers and overlay the toggles hide.
+  const [hidden, setHidden] = useState<ReadonlySet<Toggle>>(new Set())
+  const hide = useMemo<Layers>(
+    () =>
+      Object.fromEntries(
+        Object.entries(LAYERS).flatMap(([toggle, layers]) =>
+          layers.map((layer) => [layer, hidden.has(toggle as Toggle)]),
+        ),
+      ),
+    [hidden],
+  )
   useEffect(() => {
     let current = true
-    drawMap(kit, map).then(
-      (drawing) => current && setDrawn({ map, drawing }),
+    drawMap(kit, saved).then(
+      (drawing) => current && setDrawn({ map: saved, drawing }),
       () => {},
     )
     return () => {
       current = false
     }
-  }, [kit, map])
+  }, [kit, saved])
   const artIndex = useMemo(() => art && indexObjects(art.map), [art])
+  const artBuildings = useMemo(() => art && indexBuildings(art.map), [art])
 
   // The zoom, as the size of a cell in pixels. Whole pixels, so cells line up with the tile
   // canvas.
@@ -233,13 +307,31 @@ export default function MapEditor({
   // True when the canvas doesn't show this cell as the map has it: an edit not drawn yet, or
   // a door inside the room, which the kit draws as floor. Such cells are drawn in color.
   function needsColor(x: number, y: number): boolean {
-    if (!art || !artIndex) return true
+    if (!art || !artIndex || !artBuildings) return true
     const tile = map.tiles[y][x]
-    const inside = x > 0 && y > 0 && x < map.width - 1 && y < map.height - 1
-    if (tile === TILE_TOOLS.door && inside) return true
+    // Off the grid, or void.
+    const outside = (cx: number, cy: number) =>
+      (map.tiles[cy]?.[cx] ?? VOID) === VOID
+    const inside = ![
+      [x, y - 1],
+      [x, y + 1],
+      [x - 1, y],
+      [x + 1, y],
+    ].some(([cx, cy]) => outside(cx, cy))
+    // Unless structures are hidden, as the canvas draws doors.
+    if (tile === TILE_TOOLS.door && inside && !hidden.has('structures'))
+      return true
     const shownKind = art.map.objects[artIndex.get(cellKey(x, y)) ?? -1]?.kind
     const kind = map.objects[objectOn(x, y)]?.kind
-    return art.map.tiles[y]?.[x] !== tile || shownKind !== kind
+    const shownHouse =
+      art.map.buildings?.[artBuildings.get(cellKey(x, y)) ?? -1]
+    const house = map.buildings?.[buildingOn(x, y)]
+    return (
+      art.map.tiles[y]?.[x] !== tile ||
+      (art.map.ground?.[y]?.[x] ?? 0) !== (map.ground?.[y]?.[x] ?? 0) ||
+      shownKind !== kind ||
+      JSON.stringify(shownHouse) !== JSON.stringify(house)
+    )
   }
   // The status line owns the hovered cell, so hovering redraws only that line, not the grid.
   const setHover = useRef<SetHover>(null)
@@ -257,6 +349,9 @@ export default function MapEditor({
   const objectIndex = useMemo(() => indexObjects(map), [map])
   const objectOn = (x: number, y: number) =>
     objectIndex.get(cellKey(x, y)) ?? -1
+  const buildingIndex = useMemo(() => indexBuildings(map), [map])
+  const buildingOn = (x: number, y: number) =>
+    buildingIndex.get(cellKey(x, y)) ?? -1
 
   function chooseTool(next: Tool) {
     setTool(next)
@@ -267,13 +362,113 @@ export default function MapEditor({
     if (next !== map) onChange(next)
   }
 
-  // Select: click an object, then an empty cell to move it there.
+  // The cells a drag has painted, each once, and the last one the pointer was on.
+  const painted = useRef(new Set<string>())
+  const last = useRef<Cell | null>(null)
+  // Set when a drag ends, so the click that follows its release doesn't paint again.
+  const stroked = useRef(false)
+  const strokes = tool === 'erase' || isTileTool(tool) || isGroundTool(tool)
+
+  function brush(on: GameMap, cells: Cell[]): GameMap {
+    for (const { x, y } of cells) {
+      const key = cellKey(x, y)
+      if (painted.current.has(key)) continue
+      painted.current.add(key)
+      on =
+        tool === 'erase'
+          ? eraseObject(on, x, y)
+          : isTileTool(tool)
+            ? paintTile(on, x, y, TILE_TOOLS[tool])
+            : isGroundTool(tool)
+              ? paintGround(on, x, y, GROUND_TOOLS[tool])
+              : on
+    }
+    return on
+  }
+
+  function press(event: MouseEvent, x: number, y: number) {
+    stroked.current = false
+    if (event.button !== 0 || !strokes) return
+    // Keeps the drag from selecting text.
+    event.preventDefault()
+    painted.current = new Set()
+    last.current = { x, y }
+    stroking.current = brush(saved, [{ x, y }])
+    setBase(saved)
+    setStroke(stroking.current)
+  }
+
+  // Ends the drag, set while one runs.
+  const endStroke = useRef<(() => void) | null>(null)
+
+  function cross(event: MouseEvent, x: number, y: number) {
+    if (!stroking.current || !live) return
+    // Released outside the window, where the release isn't seen: the drag ended there.
+    if ((event.buttons & 1) === 0) return endStroke.current?.()
+    // Back on the map after leaving it, the drag goes on from here.
+    const from = last.current ?? { x, y }
+    stroking.current = brush(stroking.current, line(from, { x, y }))
+    last.current = { x, y }
+    setStroke(stroking.current)
+  }
+
+  // Released anywhere, even off the map, the drag ends.
+  useEffect(() => {
+    if (!stroke) return
+    const end = () => {
+      const done = stroking.current
+      stroking.current = null
+      stroked.current = true
+      last.current = null
+      setStroke(null)
+      if (done && live && done !== saved) onChange(done)
+    }
+    endStroke.current = end
+    window.addEventListener('mouseup', end)
+    return () => {
+      endStroke.current = null
+      window.removeEventListener('mouseup', end)
+    }
+  }, [stroke, live, saved, onChange])
+
+  // The building the selection holds: one clicked on away from any object.
+  const selectedHouse =
+    selected && objectOn(selected.x, selected.y) === -1
+      ? buildingOn(selected.x, selected.y)
+      : -1
+
+  // The zone the selection holds: one clicked on away from any object or building.
+  const selectedZone =
+    selected && objectOn(selected.x, selected.y) === -1 && selectedHouse === -1
+      ? zoneAt(map, selected.x, selected.y)
+      : -1
+
+  // Select: click an object, a building, or a zone, then an empty cell to move it there. A
+  // building or zone moves as a whole, with the clicked cell landing on the target. A zone
+  // takes what is in it along.
   function select(x: number, y: number) {
-    const here = objectOn(x, y) !== -1
-    if (selected && !here) {
-      edit(moveObject(map, selected, x, y))
+    const house = buildingOn(x, y)
+    // An object can move into a pen's yard, where the player walks.
+    const intoYard =
+      selected !== null &&
+      selectedHouse === -1 &&
+      house !== -1 &&
+      inYard(map.buildings[house], x, y)
+    const here =
+      objectOn(x, y) !== -1 ||
+      (house !== -1 && house !== selectedHouse && !intoYard) ||
+      (selected === null && zoneAt(map, x, y) !== -1)
+    const same = selected?.x === x && selected.y === y
+    if (selected && !here && !same) {
+      edit(
+        selectedHouse !== -1
+          ? moveBuilding(map, selected, x, y)
+          : selectedZone !== -1
+            ? moveZone(map, selected, x, y)
+            : moveObject(map, selected, x, y),
+      )
       setSelected(null)
-    } else if (here && !(selected?.x === x && selected.y === y)) {
+    } else if (here && !same) {
       setSelected({ x, y })
     } else {
       setSelected(null)
@@ -281,24 +476,66 @@ export default function MapEditor({
   }
 
   function click(x: number, y: number) {
+    if (stroked.current) {
+      stroked.current = false
+      return
+    }
     if (tool === 'select') select(x, y)
     else if (tool === 'erase') edit(eraseObject(map, x, y))
     else if (isTileTool(tool)) edit(paintTile(map, x, y, TILE_TOOLS[tool]))
+    else if (isGroundTool(tool))
+      edit(paintGround(map, x, y, GROUND_TOOLS[tool]))
     else edit(placeObject(map, x, y, tool))
+  }
+
+  // On a forest map, in a kit with forest pieces, walls are drawn as forest.
+  const forest = map.boundary === 'forest' && !!drawn?.drawing.tools?.forest
+  const tileName = (tile: Tile) =>
+    tile === TILE_TOOLS.wall && forest ? 'forest' : TILE_NAMES[tile]
+
+  // A cell's color while the kit's tiles aren't drawn there, minus the hidden layers.
+  function fill(x: number, y: number): string | undefined {
+    const tile = map.tiles[y][x]
+    const b = buildingOn(x, y)
+    const house = map.buildings?.[b]
+    const open = !house || inYard(house, x, y)
+    const floor = () =>
+      hidden.has('ground')
+        ? undefined
+        : map.ground
+          ? GROUND_COLORS[map.ground[y][x]]
+          : TILE_COLORS[TILE_TOOLS.floor]
+    if (open && tile === TILE_TOOLS.floor) return floor()
+    if (open && tile === VOID) return TILE_COLORS[VOID]
+    if (hidden.has('structures')) return floor()
+    if (open) return TILE_COLORS[tile]
+    return isDoor(house, x, y) ? TILE_COLORS[TILE_TOOLS.door] : HOUSE_COLOR
   }
 
   function describe({ x, y }: Cell): string {
     const i = objectOn(x, y)
     const obj = i === -1 ? '' : ` · ${plain(map.objects[i].kind)}`
-    return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${obj}`
+    const zone = map.zones?.find((z) => inZone(z, x, y))
+    const area = zone ? ` · ${plain(zone.kind)} area` : ''
+    const b = map.buildings?.[buildingOn(x, y)]
+    const house = b
+      ? ` · ${plain(b.kind)}${isDoor(b, x, y) ? ' door' : ''}`
+      : ''
+    const g = map.ground?.[y]?.[x] ?? 0
+    const ground = g && map.tiles[y][x] !== VOID ? ` · ${GROUND_NAMES[g]}` : ''
+    return `(${x}, ${y}) · ${tileName(map.tiles[y][x])}${ground}${obj}${house}${area}`
   }
 
-  const toolButton = (name: Tool, content: ReactNode) => (
+  const toolButton = (
+    name: Tool,
+    content: ReactNode,
+    label: string = plain(name),
+  ) => (
     <button
       key={name}
       type="button"
-      aria-label={plain(name)}
-      title={plain(name)}
+      aria-label={label}
+      title={label}
       aria-pressed={tool === name}
       onClick={() => chooseTool(name)}
     >
@@ -321,22 +558,58 @@ export default function MapEditor({
         {toolButton('select', '↖')}
         {toolButton('erase', '⌫')}
         <span className="tool-gap" aria-hidden />
-        {(Object.keys(TILE_TOOLS) as TileTool[]).map((name) =>
-          toolButton(
+        {(Object.keys(TILE_TOOLS) as TileTool[]).map((name) => {
+          const shown = name === 'wall' && forest ? 'forest' : name
+          return toolButton(
             name,
             kitIcon(
-              name,
+              shown,
               <span
-                className="swatch"
+                className={`swatch swatch-${name}`}
                 style={{ background: TILE_COLORS[TILE_TOOLS[name]] }}
               />,
             ),
-          ),
-        )}
+            shown,
+          )
+        })}
+        {(Object.keys(GROUND_TOOLS) as GroundTool[])
+          .filter((name) => drawn?.drawing.tools?.[name])
+          .map((name) =>
+            toolButton(
+              name,
+              kitIcon(
+                name,
+                <span
+                  className="swatch"
+                  style={{ background: GROUND_COLORS[GROUND_TOOLS[name]] }}
+                />,
+              ),
+            ),
+          )}
         <span className="tool-gap" aria-hidden />
         {KINDS.map((kind) =>
           toolButton(kind, kitIcon(kind, <Marker kind={kind} size={22} />)),
         )}
+        <span className="tool-gap" aria-hidden />
+        <fieldset className="layer-toggles">
+          <legend>Show</legend>
+          {TOGGLES.map((toggle) => (
+            <label key={toggle}>
+              <input
+                type="checkbox"
+                checked={!hidden.has(toggle)}
+                onChange={() =>
+                  setHidden((was) => {
+                    const next = new Set(was)
+                    if (!next.delete(toggle)) next.add(toggle)
+                    return next
+                  })
+                }
+              />
+              {toggle}
+            </label>
+          ))}
+        </fieldset>
       </div>
       <div className="map-area" ref={area}>
         <div
@@ -347,11 +620,21 @@ export default function MapEditor({
             paddingTop: shift * cell,
           }}
         >
-          {drawn && <TileCanvas drawn={drawn} cell={cell} onPainted={setArt} />}
+          {drawn && (
+            <TileCanvas
+              drawn={drawn}
+              hide={hide}
+              cell={cell}
+              onPainted={setArt}
+            />
+          )}
           <div
             ref={grid}
             role="grid"
-            onMouseLeave={() => setHover.current?.(null)}
+            onMouseLeave={() => {
+              setHover.current?.(null)
+              last.current = null
+            }}
             style={{
               position: 'relative',
               display: 'grid',
@@ -359,9 +642,11 @@ export default function MapEditor({
             }}
           >
             {map.tiles.flatMap((row, y) =>
-              row.map((tile, x) => {
+              row.map((_, x) => {
                 const i = objectOn(x, y)
-                const isSelected = selected?.x === x && selected.y === y
+                const isSelected =
+                  (selected?.x === x && selected.y === y) ||
+                  (selectedHouse !== -1 && buildingOn(x, y) === selectedHouse)
                 const isShown = highlight?.x === x && highlight.y === y
                 const color = needsColor(x, y)
                 return (
@@ -371,13 +656,17 @@ export default function MapEditor({
                     aria-label={describe({ x, y })}
                     aria-selected={isSelected}
                     onClick={() => click(x, y)}
-                    onMouseEnter={() => setHover.current?.({ x, y })}
+                    onMouseDown={(event) => press(event, x, y)}
+                    onMouseEnter={(event) => {
+                      setHover.current?.({ x, y })
+                      cross(event, x, y)
+                    }}
                     style={{
                       width: cell,
                       height: cell,
                       display: 'grid',
                       placeItems: 'center',
-                      background: color ? TILE_COLORS[tile] : undefined,
+                      background: color ? fill(x, y) : undefined,
                       outline: isSelected ? '2px solid #2f7de1' : undefined,
                       outlineOffset: -2,
                       // Inside the cell, so it shows next to a selection outline. A small
@@ -404,6 +693,34 @@ export default function MapEditor({
                 )
               }),
             )}
+            {!hidden.has('zones') &&
+              map.zones?.map((zone, i) => (
+                <div
+                  key={`${zone.kind}@${zone.x},${zone.y}`}
+                  className="zone"
+                  data-zone={zone.kind}
+                  data-selected={i === selectedZone || undefined}
+                  title={`${plain(zone.kind)} area`}
+                  aria-hidden
+                  style={{
+                    position: 'absolute',
+                    left: zone.x * cell,
+                    top: zone.y * cell,
+                    width: zone.width * cell,
+                    height: zone.height * cell,
+                    border:
+                      i === selectedZone
+                        ? '2px solid #2f7de1'
+                        : `2px dashed ${ZONE_COLORS[zone.kind] ?? '#555'}`,
+                    background: `${ZONE_COLORS[zone.kind] ?? '#555'}22`,
+                    boxSizing: 'border-box',
+                    // The cells under a zone stay clickable.
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <span className="zone-label">{plain(zone.kind)}</span>
+                </div>
+              ))}
           </div>
         </div>
       </div>
@@ -476,10 +793,12 @@ function loadSheet(): Promise<HTMLImageElement> {
 // the old tiles until the next paint.
 function TileCanvas({
   drawn,
+  hide,
   cell,
   onPainted,
 }: {
   drawn: Drawn
+  hide: Layers
   cell: number
   onPainted: (shown: Drawn | null) => void
 }) {
@@ -495,7 +814,7 @@ function TileCanvas({
         const size = drawing.tile_size
         context.imageSmoothingEnabled = false
         context.clearRect(0, 0, drawing.width * size, drawing.height * size)
-        for (const { sx, sy, dx, dy } of sprites(drawing))
+        for (const { sx, sy, dx, dy } of sprites(drawing, hide))
           context.drawImage(image, sx, sy, size, size, dx, dy, size, size)
         onPainted(drawn)
       },
@@ -504,7 +823,7 @@ function TileCanvas({
     return () => {
       current = false
     }
-  }, [drawn, drawing, onPainted])
+  }, [drawn, drawing, hide, onPainted])
   return (
     <canvas
       ref={canvas}

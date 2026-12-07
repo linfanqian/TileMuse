@@ -72,6 +72,44 @@
   color: var(--text-muted);
 }
 
+.zone-label {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 0 2px #000;
+}
+
+/* Void is nothing, shown as a checkerboard. */
+.swatch-void {
+  background-image: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) !important;
+  background-size: 8px 8px;
+}
+
+.layer-toggles {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.875rem;
+}
+
+.layer-toggles legend {
+  float: left;
+  margin-right: 4px;
+  color: var(--text-muted);
+}
+
+.layer-toggles label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .status-strip [role='status'] {
   display: flex;
   gap: 16px;

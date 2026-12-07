@@ -201,6 +201,15 @@ def test_tileset_rejects_tile_that_both_blocks_and_is_walked_on():
         Tileset(catalog=catalog(*tiles(), opening), kits={"dungeon": kit(doors=doors)})
 
 
+@pytest.mark.parametrize("slot", ["grass", "dirt"])
+def test_tileset_rejects_ground_that_shares_a_wall_tile(slot):
+    wall_id = get_args(Kind).index("wall")
+    meadow = entry("meadow", id=wall_id)
+    ground = {"grass": ["meadow"]} if slot == "grass" else {"dirt": "meadow"}
+    with pytest.raises(ValidationError, match=rf"tiles \[{wall_id}\] both block"):
+        Tileset(catalog=catalog(*tiles(), meadow), kits={"dungeon": kit(**ground)})
+
+
 def test_blocking_tiles_follow_how_the_kit_uses_them():
     # Tile 1 is a wall here, though a walkable entry elsewhere shares it.
     end = entry("end", kind="decor", id=1)
@@ -209,3 +218,82 @@ def test_blocking_tiles_follow_how_the_kit_uses_them():
     tileset = Tileset(catalog=catalog(*tiles(), end, opening), kits={"dungeon": kit(doors=doors)})
     # Wall (1) and object (3) block; the opening's middle (floor, 0) and the door (2) don't.
     assert tileset.blocking_tiles("dungeon") == [1, 3]
+
+
+HOUSE_PIECES = (
+    "roof_l", "roof", "roof_r", "roof_vent", "eave_l", "eave", "eave_r",
+    "wall_l", "wall", "wall_r", "window",
+)  # fmt: skip
+
+
+def test_kit_rejects_missing_house_piece():
+    with pytest.raises(ValidationError, match="missing house piece: roof_l"):
+        ThemeKit.model_validate(kit(house={"roof": "wall"}))
+
+
+def test_house_walls_block_and_its_door_does_not():
+    house = {**dict.fromkeys(HOUSE_PIECES, "wall"), "door": "door"}
+    tileset = Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(house=house)})
+    assert tileset.blocking_tiles("dungeon") == [1, 3]
+    shut = entry("shut", kind="door", id=2, blocking=True)
+    with pytest.raises(ValidationError, match="house door shut must have blocking False"):
+        Tileset(
+            catalog=catalog(*tiles(), shut), kits={"dungeon": kit(house={**house, "door": "shut"})}
+        )
+
+
+def test_tileset_rejects_multi_cell_house_piece():
+    wide = entry("wide", kind="wall", blocking=True, footprint=(2, 1), parts=[1, 1])
+    house = {**dict.fromkeys(HOUSE_PIECES, "wall"), "roof": "wide", "door": "door"}
+    with pytest.raises(ValidationError, match="roof tile wide must fill one cell"):
+        Tileset(catalog=catalog(*tiles(), wide), kits={"dungeon": kit(house=house)})
+
+
+def test_kit_rejects_missing_tilled_piece_and_crops_without_every_stage():
+    with pytest.raises(ValidationError, match="missing tilled piece: t"):
+        ThemeKit.model_validate(kit(tilled={"v": "floor"}))
+    with pytest.raises(ValidationError, match="corn needs 3 growth stages, not 2"):
+        ThemeKit.model_validate(kit(crops={"corn": ["decor", "decor"]}))
+
+
+def test_tilled_rows_and_crops_are_walked_on():
+    tilled = dict.fromkeys(("t", "v", "b", "l", "h", "r", "single"), "floor")
+    farm = kit(tilled=tilled, crops={"corn": ["decor"] * 3})
+    tileset = Tileset(catalog=catalog(*tiles()), kits={"dungeon": farm})
+    decor = next(i for i, kind in enumerate(get_args(Kind)) if kind == "decor")
+    assert decor not in tileset.blocking_tiles("dungeon")
+    weeds = entry("weeds", kind="decor", id=decor, blocking=True)
+    with pytest.raises(ValidationError, match="weeds is a floor or door, so blocking must be"):
+        Tileset(
+            catalog=catalog(*tiles(), weeds),
+            kits={"dungeon": kit(crops={"corn": ["weeds"] * 3})},
+        )
+
+
+def test_kit_rejects_a_missing_gate_post():
+    with pytest.raises(ValidationError, match="missing gate post: right"):
+        ThemeKit.model_validate(kit(gate_posts={"left": "wall"}))
+
+
+def test_gate_posts_block_and_animals_are_walked_on():
+    character = next(i for i, kind in enumerate(get_args(Kind)) if kind == "character")
+    pen = kit(gate_posts={"left": "wall", "right": "wall"}, animals={"cow": "character"})
+    tileset = Tileset(catalog=catalog(*tiles()), kits={"dungeon": pen})
+    assert character not in tileset.blocking_tiles("dungeon")
+    bull = entry("bull", kind="character", id=character, blocking=True)
+    with pytest.raises(ValidationError, match="bull is a floor or door, so blocking must be"):
+        Tileset(catalog=catalog(*tiles(), bull), kits={"dungeon": kit(animals={"cow": "bull"})})
+
+
+def test_blocking_decor_must_block_and_flat_decor_must_not():
+    flat_kit = kit(decor={"sprout": "decor", "tree": "object"})
+    tileset = Tileset(catalog=catalog(*tiles()), kits={"dungeon": flat_kit})
+    names = {e.name: e.id for e in tileset.catalog.entries}
+    assert names["object"] in tileset.blocking_tiles("dungeon")
+    assert names["decor"] not in tileset.blocking_tiles("dungeon")
+    object_id = names["object"]
+    stump = entry("stump", kind="object", id=object_id, blocking=False)
+    with pytest.raises(ValidationError, match="tree decor stump must have blocking True"):
+        Tileset(catalog=catalog(*tiles(), stump), kits={"dungeon": kit(decor={"tree": "stump"})})
+    with pytest.raises(ValidationError, match="decor is decor, not object"):
+        Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(decor={"tree": "decor"})})

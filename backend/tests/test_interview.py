@@ -14,11 +14,22 @@ from app.interview import (
     interview,
 )
 from app.llm import LLMError, TextDelta
-from app.spec import Kit, SpecDraft, SpecField
+from app.spec import Kit, SpecDraft, SpecField, ZoneKind
+from app.tileset import load_tileset
 
 
 def test_prompt_describes_every_kit():
     assert all(f"{kit} for " in INTERVIEW_SYSTEM for kit in get_args(Kit))
+
+
+def test_prompt_lists_the_zones_each_kit_fills_in():
+    kits = load_tileset().kits
+    assert kits["dungeon"].zone_kinds == []
+    assert kits["farm"].zone_kinds == list(ZoneKind)
+    for name, kit in kits.items():
+        assert f"{name}: {', '.join(kit.zone_kinds) or 'none'}" in INTERVIEW_SYSTEM
+    assert "Only the town and farm kits draw a forest" in INTERVIEW_SYSTEM
+    assert "Only the town and farm kits have decor" in INTERVIEW_SYSTEM
 
 
 def test_prompt_names_the_rule_tags():
@@ -93,7 +104,10 @@ def test_interview_retries_a_finish_with_missing_fields(fake_llm):
     assert result.message == "How big should the room be?"
     assert result.question == Question.model_validate(QUESTION)
     feedback = fake_llm.requests[1]["messages"][-1]["content"][0]["content"]
-    assert "missing: mood, kit, width, height, doors, objects, rules" in feedback
+    assert (
+        "missing: mood, kit, width, height, shape, boundary, decor, doors, objects, zones, rules"
+        in feedback
+    )
 
 
 def test_interview_retries_a_complete_draft_that_does_not_fit(fake_llm, make_spec):
@@ -184,3 +198,55 @@ def test_interview_keeps_asking_while_the_draft_does_not_fit(fake_llm, make_spec
     assert len(fake_llm.requests) == 1
     assert result.spec is None
     assert result.draft.missing() == []
+
+
+SCENE = [ChatMessage(role="user", content="a small farm by the woods with a house and a pen")]
+
+
+@pytest.mark.parametrize(
+    ("field", "suggestions"),
+    [
+        ("shape", ["Irregular, like a clearing", "Rectangular"]),
+        ("boundary", ["Forest all around", "Fences"]),
+        ("zones", ["A house and a pen", "A house, a pen, and a farm plot", "Add a plaza"]),
+        ("decor", ["Sparse", "Normal", "Lush"]),
+    ],
+)
+def test_interview_asks_about_the_scene_fields(fake_llm, field, suggestions):
+    draft = SpecDraft(theme="farm by the woods", kit="farm").model_dump()
+    question = {
+        "field": field,
+        "reason": "It sets the look of the scene.",
+        "suggestions": suggestions,
+    }
+    fake_llm.reply("What should it look like?", submit={"draft": draft, "question": question})
+    *_, result = run_interview(SCENE)
+    # What Claude asks is up to the prompt; this checks the prompt says to ask, and the answer.
+    assert (
+        "For an outdoor scene, ask about shape, boundary, zones, and decor"
+        in (fake_llm.requests[0]["system"])
+    )
+    assert result.question == Question.model_validate(question)
+    assert field in result.draft.missing()
+
+
+def test_interview_returns_a_scene_spec(fake_llm, make_spec):
+    spec = make_spec(
+        kit="farm",
+        width=30,
+        height=20,
+        shape="organic",
+        boundary="forest",
+        decor="lush",
+        zones=[{"kind": "house", "count": 1}, {"kind": "pen", "count": 1}],
+        objects=[{"kind": "player_spawn", "count": 1}],
+    )
+    fake_llm.reply("The spec is ready.", submit={"draft": spec.model_dump(), "question": None})
+    *_, result = run_interview(SCENE)
+    assert result.spec == spec
+    assert (result.spec.shape, result.spec.boundary, result.spec.decor) == (
+        "organic",
+        "forest",
+        "lush",
+    )
+    assert [z.kind for z in result.spec.zones] == ["house", "pen"]

@@ -22,8 +22,12 @@ const ROWS: { label: string; fields: Field[] }[] = [
   { label: 'Mood', fields: ['mood'] },
   { label: 'Tile kit', fields: ['kit'] },
   { label: 'Size', fields: ['width', 'height'] },
+  { label: 'Shape', fields: ['shape'] },
+  { label: 'Boundary', fields: ['boundary'] },
+  { label: 'Decor', fields: ['decor'] },
   { label: 'Doors', fields: ['doors'] },
   { label: 'Objects', fields: ['objects'] },
+  { label: 'Zones', fields: ['zones'] },
   { label: 'Layout rules', fields: ['rules'] },
 ]
 
@@ -43,6 +47,10 @@ function describe(draft: SpecDraft, field: Field): string | null {
       if (!draft.objects) return null
       if (draft.objects.length === 0) return 'none'
       return draft.objects.map((o) => `${plain(o.kind)} ×${o.count}`).join(', ')
+    case 'zones':
+      if (!draft.zones) return null
+      if (draft.zones.length === 0) return 'none'
+      return draft.zones.map((z) => `${plain(z.kind)} ×${z.count}`).join(', ')
     case 'rules':
       if (!draft.rules) return null
       if (draft.rules.length === 0) return 'none'
