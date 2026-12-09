@@ -171,16 +171,24 @@ def _unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     return violations
 
 
+def _on_floor(game_map: GameMap, x: int, y: int) -> bool:
+    return (
+        0 <= y < game_map.height
+        and 0 <= x < game_map.width
+        and (game_map.tiles[y][x] == Tile.FLOOR)
+    )
+
+
 def _zone_spots(game_map: GameMap, spec: MapSpec, kind: str) -> list[set[Cell]]:
     """What stands for each zone of a kind, as the cells of each one: a house or pen's building,
     a landmark, a plot of tilled cells and crops, or an arranged zone's mark. A grove leaves
     only trees, so it has none."""
     zone = load_tileset().zone(spec.kit, kind)
     if zone.fill == "arrange":
-        # As with a landmark, a mark under a wall, door, or void doesn't show.
+        # As with a landmark, a mark under a wall, door, or void, or off the map, doesn't show.
         sizes = load_tileset().prop_sizes(spec.kit)
         marks = [prop_cells([p], sizes) for p in game_map.props if p.kind == zone.mark]
-        return [m for m in marks if all(game_map.tiles[y][x] == Tile.FLOOR for x, y in m)]
+        return [m for m in marks if all(_on_floor(game_map, x, y) for x, y in m)]
     return _fill_spots(game_map, spec)[zone.fill]
 
 

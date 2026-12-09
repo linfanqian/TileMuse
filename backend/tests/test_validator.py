@@ -631,3 +631,15 @@ def test_a_mark_under_a_wall_doesn_t_count(make_spec):
     tiles = [row[:] for row in marked.tiles]
     tiles[2][4] = Tile.WALL
     assert codes(marked.model_copy(update={"tiles": tiles}), spec) == ["missing_zone"]
+
+
+def test_a_mark_hanging_off_the_map_doesn_t_count(make_spec):
+    from app.models import Prop
+
+    # A well covers two cells down, so one on the last row reaches past the map.
+    spec = make_spec(kit="dungeon", zones=[{"kind": "shrine", "count": 1, "width": 1, "height": 2}])
+    game_map = room()
+    tiles = [row[:] for row in game_map.tiles]
+    tiles[-1][4] = Tile.FLOOR
+    off = game_map.model_copy(update={"tiles": tiles, "props": [Prop(kind="well", x=4, y=5)]})
+    assert "missing_zone" in codes(off, spec)
