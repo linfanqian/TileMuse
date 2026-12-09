@@ -193,11 +193,6 @@
   box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
 }
 
-.decoration-panel h3 {
-  margin: 0 0 8px;
-  font-size: 0.875rem;
-}
-
 .decoration-panel input {
   box-sizing: border-box;
   width: 100%;

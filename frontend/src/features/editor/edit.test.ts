@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { Decoration, GameMap, PropSizes } from '../../api/client'
+import type { GameMap, Placeable, PropSizes } from '../../api/client'
 import {
   blockedCell,
   boxOf,
@@ -26,8 +26,9 @@ import {
   paintTile,
   placeObject,
   propAt,
-  placeDecoration,
+  placePiece,
   placing,
+  sizedBox,
 } from './edit'
 
 const map: GameMap = {
@@ -441,7 +442,7 @@ test('erasing any cell of a prop erases all of it, and it hides decor under it',
   expect(decorAt(covered, 0, 1)).toBe(0)
 })
 
-const shelf: Decoration = {
+const shelf: Placeable = {
   kind: 'bookshelf',
   layer: 'prop',
   tiles: [7, 19],
@@ -449,7 +450,7 @@ const shelf: Decoration = {
   blocking: true,
   group: 'object',
 }
-const weeds: Decoration = {
+const weeds: Placeable = {
   kind: 'weeds',
   layer: 'decor',
   tiles: [3],
@@ -459,16 +460,16 @@ const weeds: Decoration = {
 }
 
 test('places a decoration on free floor, a prop whole', () => {
-  expect(placeDecoration(hall, shelf, 2, 0, SIZES).props).toEqual([
+  expect(placePiece(hall, shelf, 2, 0, SIZES).props).toEqual([
     ...hall.props,
     { kind: 'bookshelf', x: 2, y: 0 },
   ])
-  expect(placeDecoration(hall, weeds, 3, 1, SIZES).decor).toEqual([
+  expect(placePiece(hall, weeds, 3, 1, SIZES).decor).toEqual([
     ...hall.decor,
     { kind: 'weeds', x: 3, y: 1 },
   ])
   // A prop can cover decor, as when it moves.
-  expect(placeDecoration(hall, shelf, 4, 1, SIZES)).not.toBe(hall)
+  expect(placePiece(hall, shelf, 4, 1, SIZES)).not.toBe(hall)
   // Its size comes with it, even where `sizes` doesn't list it.
   expect(placing(hall, shelf, 2, 0).cells).toEqual([
     { x: 2, y: 0, blocked: false },
@@ -478,15 +479,83 @@ test('places a decoration on free floor, a prop whole', () => {
 
 test("doesn't place a decoration where any cell it covers is taken or off the floor", () => {
   // The shelf's lower cell would land on the table, the wall, or off the map; on the chest.
-  expect(placeDecoration(hall, shelf, 1, 2, SIZES)).toBe(hall)
-  expect(placeDecoration(hall, shelf, 5, 2, SIZES)).toBe(hall)
-  expect(placeDecoration(hall, shelf, 0, 3, SIZES)).toBe(hall)
-  expect(placeDecoration(hall, shelf, 5, 0, SIZES)).toBe(hall)
+  expect(placePiece(hall, shelf, 1, 2, SIZES)).toBe(hall)
+  expect(placePiece(hall, shelf, 5, 2, SIZES)).toBe(hall)
+  expect(placePiece(hall, shelf, 0, 3, SIZES)).toBe(hall)
+  expect(placePiece(hall, shelf, 5, 0, SIZES)).toBe(hall)
   expect(placing(hall, shelf, 5, 2, SIZES).cells).toEqual([
     { x: 5, y: 2, blocked: false },
     { x: 5, y: 3, blocked: true },
   ])
   // Decor can't go on other decor, or under a prop.
-  expect(placeDecoration(hall, weeds, 4, 2, SIZES)).toBe(hall)
-  expect(placeDecoration(hall, weeds, 0, 1, SIZES)).toBe(hall)
+  expect(placePiece(hall, weeds, 4, 2, SIZES)).toBe(hall)
+  expect(placePiece(hall, weeds, 0, 1, SIZES)).toBe(hall)
+})
+
+const guard: Placeable = {
+  kind: 'guard',
+  layer: 'object',
+  tiles: [85],
+  size: [1, 1],
+  blocking: false,
+}
+const house: Placeable = {
+  kind: 'house',
+  layer: 'building',
+  tiles: [],
+  size: [3, 2],
+  blocking: true,
+  smallest: [3, 2],
+  largest: [4, 3],
+}
+
+test('places an object or a building on free floor, a building at the size given', () => {
+  expect(placePiece(hall, guard, 2, 1, SIZES).objects).toEqual([
+    ...hall.objects,
+    { kind: 'guard', x: 2, y: 1 },
+  ])
+  // Not on the chest or the grave.
+  expect(placePiece(hall, guard, 5, 0, SIZES)).toBe(hall)
+  expect(placePiece(hall, guard, 0, 1, SIZES)).toBe(hall)
+  expect(placePiece(hall, house, 1, 0, SIZES).buildings).toEqual([
+    { kind: 'house', x: 1, y: 0, width: 3, height: 2, door: 1, animals: [] },
+  ])
+  // Three rows down from (1, 1) is the work table.
+  expect(placePiece(hall, house, 1, 1, SIZES, [4, 3])).toBe(hall)
+  expect(placePiece(hall, house, 1, 0, SIZES, [4, 2]).buildings[0]).toEqual({
+    kind: 'house',
+    x: 1,
+    y: 0,
+    width: 4,
+    height: 2,
+    door: 2,
+    animals: [],
+  })
+  // A building can cover decor, as when it moves; not off the map.
+  expect(placePiece(hall, house, 2, 1, SIZES)).not.toBe(hall)
+  expect(placePiece(hall, house, 4, 0, SIZES)).toBe(hall)
+})
+
+test("an animal can't be placed by itself", () => {
+  const sheep: Placeable = { ...guard, kind: 'sheep', layer: 'animal' }
+  expect(placePiece(hall, sheep, 2, 1, SIZES)).toBe(hall)
+})
+
+test('a drag sizes a building to the box it spans, clamped to its limits', () => {
+  expect(sizedBox(house, { x: 1, y: 1 }, { x: 1, y: 1 })).toEqual({
+    x: 1,
+    y: 1,
+    size: [3, 2],
+  })
+  expect(sizedBox(house, { x: 1, y: 1 }, { x: 4, y: 3 })).toEqual({
+    x: 1,
+    y: 1,
+    size: [4, 3],
+  })
+  // Up and left it grows from the cell the drag began on, at most as big as it can be.
+  expect(sizedBox(house, { x: 6, y: 6 }, { x: 0, y: 0 })).toEqual({
+    x: 3,
+    y: 4,
+    size: [4, 3],
+  })
 })
