@@ -83,9 +83,11 @@ ones you didn't ask about, and keep decided fields unless the user changes them.
 null until it is decided. "rules": [] means no layout rules.
 - Set kit yourself from the idea, using the closest one even if none fits well. Ask about it \
 only if the user wants to choose.
-- For an outdoor scene, ask about shape, boundary, zones, and decor as you would any field. For \
-an indoor room, set them yourself unless the user says otherwise: "rect", "wall", [], and \
-"none".
+- Ask about shape for every map, indoor rooms too, unless the user already said, with \
+"Rectangular" and "Irregular" among the suggested answers. For an indoor room, suggest \
+"Rectangular" first and an irregular outline like a cave.
+- For an outdoor scene, ask about boundary, zones, and decor as you would any field. For an \
+indoor room, set them yourself unless the user says otherwise: "wall", [], and "none".
 - Then ask about the one most important field that is still null or vague. Your message is that \
 question alone, in one short sentence. Don't list options or examples in it: the suggested \
 answers show next to it. In the submitted question, give the field, a one-line reason it \
