@@ -706,6 +706,24 @@ test('a pen carries everything in its yard, moved alone or with others', () => {
   }
 })
 
+test("a new pen can't enclose what's already there", () => {
+  const pen = {
+    ...sheep,
+    kind: 'pen',
+    layer: 'building',
+    size: [4, 4],
+  } satisfies Placeable
+  const open = { ...farmyard, buildings: [], animals: [] }
+  const crop = { plant: 'corn' as const, stage: 1, x: 2, y: 2 }
+  for (const map of [
+    { ...open, crops: [crop] },
+    { ...open, objects: [{ kind: 'guard' as const, x: 2, y: 2 }] },
+    { ...open, animals: [{ kind: 'sheep' as const, x: 2, y: 2 }] },
+  ])
+    expect(placePiece(map, pen, 1, 1)).toBe(map)
+  expect(placePiece(open, pen, 1, 1).buildings).toHaveLength(1)
+})
+
 test('erasing an animal leaves its pen, and erasing the pen takes the animals in its yard', () => {
   expect(erasePieces(farmyard, { ...NONE, animals: [0] }).animals).toEqual([])
   expect(eraseObject(farmyard, 1, 1).buildings).toHaveLength(2)

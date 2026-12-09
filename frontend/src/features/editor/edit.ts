@@ -510,7 +510,8 @@ export function landing(
   const others = <T>(list: T[], picked: number[]) =>
     list.filter((_, i) => !picked.includes(i))
   const keys = (cells: Cell[]) => new Set(cells.map((c) => cellKey(c.x, c.y)))
-  const p = carried(map, picked, sizes)
+  // A placed piece doesn't move, so a new pen carries nothing and can't enclose anything.
+  const p = dx === 0 && dy === 0 ? picked : carried(map, picked, sizes)
   const taken = keys([
     ...others(map.objects, p.objects),
     ...others(map.animals, p.animals),
