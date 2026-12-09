@@ -144,7 +144,8 @@ export default function SpecEditor({ spec, busy, error, onApply }: Props) {
             <span className="spec-name">At most</span>
             <NumberInput
               label="Max density, in percent"
-              value={Math.round(density.max * 1000) / 10}
+              // Exact, so what shows is what is sent, without float noise like 15.000000000000002.
+              value={Number((density.max * 100).toPrecision(12))}
               onChange={(n) =>
                 setRules({ type: 'max_density', max: n / 100 }, distances)
               }

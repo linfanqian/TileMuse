@@ -104,3 +104,19 @@ test('each error shows in its field', () => {
   const rules = screen.getByRole('group', { name: 'Layout rules' })
   expect(rules.textContent).toContain('Unknown kind')
 })
+
+test('the density shows exactly what is sent', () => {
+  const rules = [{ type: 'max_density' as const, max: 0.2499 }]
+  render(
+    <SpecEditor
+      spec={{ ...SPEC, rules }}
+      busy={false}
+      error={null}
+      onApply={vi.fn()}
+    />,
+  )
+  expect(screen.getByLabelText('Max density, in percent')).toHaveProperty(
+    'value',
+    '24.99',
+  )
+})
