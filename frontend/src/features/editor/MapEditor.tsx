@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
   type ReactNode,
   type Ref,
@@ -1376,6 +1377,29 @@ function DecorationPicker({
       window.removeEventListener('keydown', key)
     }
   }, [open])
+  // The panel is fixed to the window, so the editor's columns can't clip it. It hangs below the
+  // button, right-aligned to it, and is kept on screen as the window resizes or scrolls.
+  const [place, setPlace] = useState<CSSProperties>({})
+  useLayoutEffect(() => {
+    if (!open) return
+    const follow = () => {
+      const at = root.current?.getBoundingClientRect()
+      if (!at) return
+      const top = at.bottom + 6
+      setPlace({
+        top,
+        right: Math.max(8, window.innerWidth - at.right),
+        maxHeight: Math.max(160, window.innerHeight - top - 8),
+      })
+    }
+    follow()
+    window.addEventListener('resize', follow)
+    window.addEventListener('scroll', follow, true)
+    return () => {
+      window.removeEventListener('resize', follow)
+      window.removeEventListener('scroll', follow, true)
+    }
+  }, [open])
   const words = query.trim().toLowerCase()
   const groups = new Map<Decoration['group'], Decoration[]>()
   for (const d of decorations)
@@ -1408,6 +1432,7 @@ function DecorationPicker({
           role="dialog"
           aria-label="Decorations"
           className="decoration-panel"
+          style={place}
         >
           <h3>Decorations</h3>
           <input

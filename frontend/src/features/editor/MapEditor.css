@@ -163,7 +163,7 @@
   background: rgb(214 69 69 / 25%);
 }
 
-/* The decoration tool's button and its panel, which opens below it, kept to the editor's side. */
+/* The decoration tool's button and its panel, which opens below it. */
 .decoration-picker {
   position: relative;
 }
@@ -180,13 +180,11 @@
 }
 
 .decoration-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  position: fixed;
   z-index: 10;
+  box-sizing: border-box;
   width: 380px;
-  max-width: calc(100vw - 32px);
-  max-height: 60vh;
+  max-width: calc(100vw - 16px);
   overflow: auto;
   padding: 12px;
   border: 1px solid var(--border);
