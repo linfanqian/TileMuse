@@ -89,6 +89,15 @@ test('the palette has select, erase, four tiles, and every object kind', () => {
   ])
 })
 
+test('select and erase show icons, not text', () => {
+  setup()
+  for (const name of ['select', 'erase']) {
+    const button = screen.getByRole('button', { name })
+    expect(button.querySelector('svg')).not.toBeNull()
+    expect(button.textContent).toBe('')
+  }
+})
+
 test('paints tiles and skips edits that change nothing', () => {
   const { onChange, cell, tool } = setup()
   tool('wall')

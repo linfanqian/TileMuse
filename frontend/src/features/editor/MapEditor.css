@@ -32,6 +32,12 @@
   box-shadow: 0 0 0 2px #c9cdff;
 }
 
+.line-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--text);
+}
+
 .tool-gap {
   width: 1px;
   height: 24px;
