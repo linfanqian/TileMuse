@@ -88,6 +88,33 @@ export const inYard = (b: Building, x: number, y: number) =>
   y > b.y &&
   y < b.y + b.height - 1
 
+export type Side = 'top' | 'bottom' | 'left' | 'right'
+
+// The wall a door here is in, as the kit draws it: the first side, top, bottom, left, then
+// right, with the outside, off the map or void, beside it, and whose way out, straight across
+// the void, doesn't run into the map again. Null where a door leads nowhere.
+export function doorSide(map: GameMap, x: number, y: number): Side | null {
+  const sides: [Side, number, number][] = [
+    ['top', 0, -1],
+    ['bottom', 0, 1],
+    ['left', -1, 0],
+    ['right', 1, 0],
+  ]
+  const tile = (cx: number, cy: number) => map.tiles[cy]?.[cx]
+  const out = sides.find(([, dx, dy]) => {
+    let [cx, cy] = [x + dx, y + dy]
+    while (tile(cx, cy) === 3) [cx, cy] = [cx + dx, cy + dy]
+    return tile(cx, cy) === undefined
+  })
+  return out?.[0] ?? null
+}
+
+// Whether a door here leads out. A door anywhere else leads nowhere, and the kit draws it as
+// floor.
+export const atEdge = (map: GameMap, x: number, y: number) =>
+  doorSide(map, x, y) !== null
+
+// Paints a tile. A door goes only where it leads out.
 export function paintTile(
   map: GameMap,
   x: number,
@@ -95,6 +122,7 @@ export function paintTile(
   tile: Tile,
 ): GameMap {
   if (map.tiles[y][x] === tile) return map
+  if (tile === 2 && !atEdge(map, x, y)) return map
   const tiles = map.tiles.map((row) => [...row])
   tiles[y][x] = tile
   if (tile === 0 || map.decor === undefined) return { ...map, tiles }

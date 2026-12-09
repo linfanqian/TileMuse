@@ -382,7 +382,13 @@ function drawingOf(map: GameMap): Drawing {
     walls: Array.from({ length: rows }, () => Array(map.width).fill(null)),
     objects: map.objects.map((o) => ({ ...o, y: o.y + 1, tile: 85 })),
     // A three-tile door, like a fence opening, and one tile for each other tool.
-    tools: { floor: [48], wall: [25], door: [5, 48, 4], player_spawn: [85] },
+    tools: {
+      floor: [48],
+      wall: [25],
+      door: [5, 48, 4],
+      door_left: [7, 48, 6],
+      player_spawn: [85],
+    },
     prop_sizes: {},
     placeables: [],
   }
@@ -472,18 +478,59 @@ test('an edit shows at once, in color, until its drawing arrives', async () => {
 test('a door inside the room stays visible, since the kit draws it as floor', async () => {
   const context = stubCanvas() as { clearRect: ReturnType<typeof vi.fn> }
   vi.mocked(client.drawMap).mockImplementation(async (_, map) => drawingOf(map))
-  const { cell, tool } = setup()
-  await painted(cell(2, 1))
-  tool('door')
-  fireEvent.click(cell(2, 1))
-  // Wait until the canvas has painted the map with the door, so the cell isn't colored
-  // only because the canvas is behind.
-  // The map canvas clears its whole 4×4-tile area; tool icons clear one row of tiles.
+  const tiles = [
+    [1, 2, 1, 1],
+    [1, 0, 2, 1],
+    [1, 1, 1, 1],
+  ] satisfies GameMap['tiles']
+  const { cell } = setup({ ...start, tiles })
+  // Wait until the canvas has painted the map, so the cell isn't colored only because the
+  // canvas is behind. The map canvas clears its whole 4×4-tile area; tool icons clear one row.
   const mapPaints = () =>
     context.clearRect.mock.calls.filter((args) => args[3] === 4 * 16).length
-  await waitFor(() => expect(mapPaints()).toBe(2))
+  await waitFor(() => expect(mapPaints()).toBe(1))
   await waitFor(() => expect(cell(1, 1).style.background).toBe(''))
   expect(cell(2, 1).style.background).not.toBe('')
+})
+
+test('a door goes only on the map edge, and tile tools preview the cell they paint', async () => {
+  stubCanvas()
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) => drawingOf(map))
+  const { cell, tool, onChange, container } = setup()
+  await waitFor(() => expect(mapCanvas()).not.toBeNull())
+  const ghosts = () => container.querySelectorAll('.drag-ghost')
+  const blocked = () => container.querySelectorAll('.drag-ghost.blocked')
+
+  tool('door')
+  fireEvent.mouseEnter(cell(2, 1))
+  expect(screen.getByRole('status').textContent).toContain(
+    '(2, 1) · floor · paint door',
+  )
+  expect([ghosts().length, blocked().length]).toEqual([1, 1])
+  expect(container.querySelector('.place-sprite')).not.toBeNull()
+  fireEvent.mouseDown(cell(2, 1))
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(2, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toContain(
+    "Can't put a door there",
+  )
+
+  // On a side wall the opening runs down it, centered on the cell.
+  fireEvent.mouseEnter(cell(0, 1))
+  const sprite = container.querySelector<HTMLElement>('.place-sprite')!
+  expect([sprite.style.left, sprite.style.top]).toEqual(['0px', '0px'])
+
+  // On the edge it paints.
+  fireEvent.mouseEnter(cell(2, 0))
+  expect(blocked()).toHaveLength(0)
+  fireEvent.click(cell(2, 0))
+  expect(onChange.mock.lastCall?.[0].tiles[0]).toEqual([1, 2, 2, 1])
+
+  tool('wall')
+  fireEvent.mouseEnter(cell(2, 1))
+  expect(screen.getByRole('status').textContent).toContain('paint wall')
+  expect([ghosts().length, blocked().length]).toEqual([1, 0])
 })
 
 test('if the canvas cannot paint, cells keep their colors and markers', async () => {

@@ -28,11 +28,12 @@ Rules, from the tileset README:
 - A wall piece and a door's side come from which neighbors are outside the map, not from where
   the cell is, so the same rules draw any outline.
 - A forest boundary, in a kit with forest pieces, draws trees over grass on every wall and void
-  cell instead of walls. Each takes the clump piece for the sides where open ground shows;
-  cells beyond the drawing count as forest, so the mass runs off its edge. A cell with open
-  ground on opposite sides, and a few wall cells along the floor picked by a hash, take a lone
-  tree, which gives the forest a ragged inner edge. A door's void cells out to the drawing's
-  edge are a clearing, so the way out shows.
+  cell instead of walls. Tiny's tree pieces straddle cell edges and only join inside a whole
+  rectangle, so the trees pack into rectangular clumps, each block of a fixed grid on its own:
+  a change only repacks the blocks it touches. The cells no clump covers, and a few wall cells
+  along the floor picked by a hash, take a lone tree, which gives the forest a ragged inner
+  edge. A door's void cells straight out to the drawing's edge, on the side it leads out
+  of, are a clearing, so the way out shows.
 - A wall with the outside only at one diagonal, where the outline turns inward, is an inner
   corner, named for the corner its bend is in. Under a two-row top wall the bend is on the rim,
   one row up, over a face framed on the side the room is on.
@@ -56,7 +57,14 @@ from app.tileset import (
     WallPiece,
     load_tileset,
 )
-from app.walkable import BLOCKING_KINDS, is_outside, outside_sides, shown_decor
+from app.walkable import (
+    BLOCKING_KINDS,
+    SIDE_STEPS,
+    door_way,
+    is_outside,
+    outside_sides,
+    shown_decor,
+)
 
 Cell = tuple[int, int]  # x, y
 Layer = list[list[int | None]]  # [y][x] sheet ids; None draws nothing
@@ -297,6 +305,7 @@ def _tilled_piece(game_map: GameMap, x: int, y: int) -> TilledPiece:
 
 
 LONE_TREES = 4  # About one wall cell in this many along the floor gets a lone tree.
+FOREST_BLOCK = 4  # Trees pack into clumps within blocks of this many cells across and down.
 
 
 def _forest(
@@ -305,14 +314,8 @@ def _forest(
     tiles = game_map.tiles
     h, w = len(tiles), len(tiles[0])
     blocked = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] in (Tile.WALL, Tile.VOID)}
-    clearing: set[Cell] = set()
-    doors = [(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR]
-    for x, y in doors:
-        for (dx, dy), out in zip(SIDE_STEPS, outside_sides(tiles, (x, y)), strict=True):
-            cx, cy = x + dx, y + dy
-            while out and (cx, cy) in blocked and tiles[cy][cx] == Tile.VOID:
-                clearing.add((cx, cy))
-                cx, cy = cx + dx, cy + dy
+    doors = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR}
+    clearing = {cell for x, y in doors for cell in (door_way(tiles, (x, y)) or (None, []))[1]}
     near_door = {(x + dx, y + dy) for x, y in doors for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
     lone = {
         (x, y)
@@ -325,7 +328,6 @@ def _forest(
             for dx, dy in SIDE_STEPS
         )
     }
-
     pieces = _forest_clumps(blocked - clearing - lone)
     for x, y in sorted(blocked):
         floor[y][x] = entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
@@ -337,7 +339,16 @@ def _forest(
 def _forest_clumps(trees: set[Cell]) -> dict[Cell, ForestPiece]:
     """Packs the trees into rectangular clumps, at least 2 x 2, and gives each cell its clump's
     piece. Tiny's pieces only join inside one clump's 3 x 3 slice and edge to edge between
-    clumps, with no inner corners, so the cells no clump covers are lone trees."""
+    clumps, with no inner corners, so the cells no clump covers are lone trees. Each block of
+    the map's fixed grid packs on its own, so a change only repacks the blocks it touches."""
+    blocks: dict[Cell, set[Cell]] = {}
+    for x, y in trees:
+        blocks.setdefault((x // FOREST_BLOCK, y // FOREST_BLOCK), set()).add((x, y))
+    return {cell: piece for block in blocks.values() for cell, piece in _pack(block).items()}
+
+
+def _pack(trees: set[Cell]) -> dict[Cell, ForestPiece]:
+    """Packs one block's trees into clumps, greedily from the top left (see _forest_clumps)."""
     pieces: dict[Cell, ForestPiece] = {}
     for y0, x0 in sorted((y, x) for x, y in trees):
         if (x0, y0) in pieces:
@@ -364,9 +375,6 @@ def _forest_clumps(trees: set[Cell]) -> dict[Cell, ForestPiece]:
     return pieces
 
 
-SIDE_STEPS = ((0, -1), (0, 1), (-1, 0), (1, 0))  # the order of `outside_sides`
-
-
 def _cell_hash(x: int, y: int) -> int:
     """A well-mixed number for a cell, the same on every run: no RNG, so drawing stays a pure
     function of the map."""
@@ -378,7 +386,9 @@ def _cell_hash(x: int, y: int) -> int:
 
 def tool_tiles(kit_name: str) -> dict[str, list[int]]:
     """How each editor tool looks in this kit: the sheet ids it draws, left to right. A wall
-    painted inside the room, a top door (its whole opening), and one tile per object kind.
+    painted inside the room, a top door (its whole opening), a door on each other side
+    (`door_bottom`, `door_left`, `door_right`, top to bottom on the sides), and one tile per
+    object kind.
     Kits with ground add its brushes, grass, a lone dirt cell, and a lone tilled patch, and
     kits with forest pieces a lone tree. The editor offers those only where they're listed."""
     tileset = load_tileset()
@@ -389,6 +399,10 @@ def tool_tiles(kit_name: str) -> dict[str, list[int]]:
         "floor": [entries[kit.floor].id],
         "wall": [_lowest(entries[kit.walls["bottom"]])],
         "door": door.parts or [door.id],
+        **{
+            f"door_{side}": entries[kit.doors[side]].parts or [entries[kit.doors[side]].id]
+            for side in ("bottom", "left", "right")
+        },
         **{kind.value: [entries[name].id] for kind, name in kit.objects.items()},
         **({"grass": [entries[kit.grass[0]].id]} if kit.grass else {}),
         **({"dirt": [entries[kit.dirt].id]} if kit.grass and kit.dirt else {}),
@@ -632,12 +646,9 @@ def _door(
 
 
 def _door_side(tiles: list[list[Tile]], x: int, y: int) -> Side | None:
-    """The wall a door is in: the first side, in this order, that faces the outside. None for a
-    door inside the room."""
-    sides: tuple[Side, ...] = ("top", "bottom", "left", "right")
-    return next(
-        (side for side, out in zip(sides, outside_sides(tiles, (x, y)), strict=True) if out), None
-    )
+    """The wall a door is in. None for a door that leads nowhere."""
+    way = door_way(tiles, (x, y))
+    return cast(Side, way[0]) if way else None
 
 
 def _object_tile(kit: ThemeKit, entries: dict[str, TileEntry], kind: str) -> int | None:

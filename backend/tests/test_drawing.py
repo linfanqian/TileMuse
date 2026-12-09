@@ -3,7 +3,7 @@ from random import Random
 
 import pytest
 
-from app.drawing import draw
+from app.drawing import FOREST_BLOCK, draw
 from app.generator import generate
 from app.kits import read_kits
 from app.models import GameMap, Ground, Tile
@@ -225,12 +225,17 @@ def test_forest_masses_take_clump_pieces_facing_the_floor():
 
 
 def test_a_forest_block_is_one_clump_with_lone_trees_at_its_corners():
-    walls = forest_walls(
-        ["......", ".~~~~.", ".~~~~.", ".~~~~.", "......"]
-    )  # no ragged lone trees on void
-    assert walls[1][1:5] == ["lone", "forest_green_t", "forest_green_t", "lone"]
-    assert walls[2][1:5] == ["forest_green_l", "forest_green_c", "forest_green_c", "forest_green_r"]
-    assert walls[3][1:5] == ["lone", "forest_green_b", "forest_green_b", "lone"]
+    # Void, so no ragged lone trees, and inside one block of the grid the trees pack in.
+    walls = forest_walls(["~~~~..", "~~~~..", "~~~~..", "......", "......"])
+    assert walls[0][0:4] == ["lone", "forest_green_t", "forest_green_t", "lone"]
+    assert walls[1][0:4] == ["forest_green_l", "forest_green_c", "forest_green_c", "forest_green_r"]
+    assert walls[2][0:4] == ["lone", "forest_green_b", "forest_green_b", "lone"]
+
+
+def test_trees_pack_into_clumps_block_by_block():
+    # One wide mass across two blocks of the grid: a clump in each.
+    walls = forest_walls(["~~~~~~~~", "~~~~~~~~", "........"])
+    assert walls[0] == ["lone", "forest_green_t", "forest_green_t", "lone"] * 2
 
 
 def test_forest_pieces_have_no_corner_pieces():
@@ -273,6 +278,41 @@ def test_a_door_opens_a_clearing_out_to_the_edge():
     assert walls[1][2] in ("forest_green_r", "lone")
     assert walls[0][2] in ("forest_green_r", "lone")
     assert not cut_trees(walls)
+
+
+def test_a_door_clears_only_the_side_it_leads_out_of():
+    # Above the door, the void runs into the wall: a hole, which stays forest.
+    walls = forest_walls(["#####", "~...#", "+...#", "#####"])
+    assert walls[1][0] != ""
+    # A door whose only way out runs into the map again clears nothing.
+    walls = forest_walls(["#####", "#~~~#", "#.+.#", "#...#", "#####"])
+    assert walls[1][2] != ""
+
+
+@pytest.mark.parametrize("seed", range(1, 4))
+def test_a_forest_door_repacks_only_the_blocks_it_touches(seed, make_spec):
+    """Trees beyond the forest blocks that hold the door, its clearing, and the cells around
+    the door keep their pieces."""
+    spec = make_spec(kit="town", width=24, height=16, shape="organic", boundary="forest")
+    game_map = generate(spec, Random(seed))
+    before = draw(game_map, "town").walls
+    for y, row in enumerate(game_map.tiles):
+        for x, tile in enumerate(row):
+            if tile != Tile.WALL:
+                continue
+            tiles = [list(r) for r in game_map.tiles]
+            tiles[y][x] = Tile.DOOR
+            after = draw(game_map.model_copy(update={"tiles": tiles}), "town").walls
+            changed = {
+                (cx, cy)
+                for cy, r in enumerate(after)
+                for cx, t in enumerate(r)
+                if t != before[cy][cx]
+            }
+            cleared = {(cx, cy) for cx, cy in changed if after[cy][cx] is None}
+            near = {(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+            touched = {(cx // FOREST_BLOCK, cy // FOREST_BLOCK) for cx, cy in cleared | near}
+            assert all((cx // FOREST_BLOCK, cy // FOREST_BLOCK) in touched for cx, cy in changed)
 
 
 def test_forest_gives_a_ragged_edge_of_lone_trees():
@@ -374,7 +414,7 @@ def test_forest_town_matches_golden(make_spec):
     spec = make_spec(kit="town", width=24, height=18, shape="organic", boundary="forest", doors=2)
     drawing = draw(generate(spec, Random(7)), "town")
     assert hashlib.sha256(drawing.model_dump_json(exclude={"scenery"}).encode()).hexdigest() == (
-        "a88f05f713f6cee3b5ebb2ceb749333240c3b2f4db57c3ad85cacba6f6f30982"
+        "9a9aeb37708b269dcf56a963994d1303fcfa6852c3edc0a125917464dc0e3711"
     )
 
 

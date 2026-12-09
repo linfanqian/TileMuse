@@ -51,6 +51,8 @@ import {
   moveDecor,
   moveObject,
   paintGround,
+  atEdge,
+  doorSide,
   paintTile,
   placePiece,
   sizedBox,
@@ -537,6 +539,8 @@ export default function MapEditor({
     event.preventDefault()
     painted.current = new Set()
     last.current = { x, y }
+    if (tool === 'door' && !atEdge(saved, x, y))
+      setNotice({ map: saved, text: DOOR_INSIDE })
     stroking.current = brush(saved, [{ x, y }])
     setBase(saved)
     setStroke(stroking.current)
@@ -785,6 +789,8 @@ export default function MapEditor({
       else if (!moveGroup(x, y)) select(x, y)
     } else if (tool === 'erase') edit(eraseObject(map, x, y, sizes))
     else if (tool === 'place') place(x, y)
+    else if (tool === 'door' && !atEdge(map, x, y))
+      setNotice({ map, text: DOOR_INSIDE })
     else if (isTileTool(tool)) edit(paintTile(map, x, y, TILE_TOOLS[tool]))
     else if (isGroundTool(tool))
       edit(paintGround(map, x, y, GROUND_TOOLS[tool]))
@@ -855,6 +861,24 @@ export default function MapEditor({
     const { cells } = placing(map, toPlace, x, y, sizes, size)
     blockedAt('place', cells.find((c) => c.blocked) ?? null)
   }
+  // A tile tool or brush paints the hovered cell, with the kit's tiles for it.
+  const painting = isTileTool(tool) || isGroundTool(tool) ? tool : null
+  const paintName = painting === 'wall' ? tileName(TILE_TOOLS.wall) : painting
+  const tools = drawn?.drawing.tools
+  const paintTiles = (paintName && tools?.[paintName]) || NO_TILES
+  // What painting the cell shows. A door takes the tiles of the side it's on, its opening
+  // centered on the cell, down a side wall; in a forest it clears the way out to the ground.
+  function paintSprite(at: Cell): Ghost {
+    if (tool !== 'door') return { ...at, tiles: paintTiles }
+    if (forest) return { ...at, tiles: tools?.grass ?? NO_TILES }
+    const side = doorSide(map, at.x, at.y)
+    const tiles =
+      (side && side !== 'top' && tools?.[`door_${side}`]) || paintTiles
+    const half = Math.floor(tiles.length / 2)
+    return side === 'left' || side === 'right'
+      ? { x: at.x, y: at.y - half, tiles, width: 1 }
+      : { x: at.x - half, y: at.y, tiles }
+  }
   const placingWith = tool === 'place' && toPlace ? toPlace : null
   // Where a drag that sizes a building began, and the cell the pointer is on.
   const sizeFrom = useRef<Cell | null>(null)
@@ -863,7 +887,11 @@ export default function MapEditor({
   // Where the chosen piece would go with the pointer at `at`: a building being dragged spans
   // the drag, at a size it allows. Its sprite shows only at its default size, the one drawn.
   function aimed(at: Cell) {
-    if (!placingWith) return { cells: [], sprite: null }
+    if (!placingWith) {
+      if (!painting) return { cells: [], sprite: null }
+      const blocked = tool === 'door' && !atEdge(map, at.x, at.y)
+      return { cells: [{ ...at, blocked }], sprite: paintSprite(at) }
+    }
     const from = placingWith.layer === 'building' ? sizeFrom.current : null
     const box = from
       ? sizedBox(placingWith, from, at)
@@ -871,7 +899,8 @@ export default function MapEditor({
     const { cells } = placing(map, placingWith, box.x, box.y, sizes, box.size)
     const drawn =
       box.size[0] === placingWith.size[0] && box.size[1] === placingWith.size[1]
-    return { cells, sprite: drawn ? box : null }
+    const sprite = { ...box, tiles: placingWith.tiles, width: box.size[0] }
+    return { cells, sprite: drawn ? sprite : null }
   }
   // Ends a drag that sizes a building. A release on the cell it began on is a click, which
   // places it at its default size.
@@ -1160,10 +1189,9 @@ export default function MapEditor({
                 }}
               />
             )}
-            {placingWith && drawn && (
+            {(placingWith || painting) && drawn && (
               <PlacePreview
                 setAimRef={setAim}
-                piece={placingWith}
                 drawing={drawn.drawing}
                 cell={cell}
                 aimed={aimed}
@@ -1189,7 +1217,11 @@ export default function MapEditor({
       <StatusLine
         setHoverRef={setHover}
         describe={describe}
-        action={placingWith && `place ${about(placingWith)}`}
+        action={
+          placingWith
+            ? `place ${about(placingWith)}`
+            : paintName && `paint ${paintName}`
+        }
         size={`${map.width} × ${map.height}`}
       >
         {shownNotice && (
@@ -1575,23 +1607,21 @@ function PlacePicker({
   )
 }
 
-// Where the place tool would place with the pointer on a cell: the piece's tiles, see-through,
-// over the cells it would cover, outlined red if it can't go there. It owns the hovered cell, as
-// the status line does, so hovering doesn't redraw the grid.
+// What a click on the hovered cell would place or paint: its tiles, see-through, over the
+// cells it would cover, outlined red if it can't go there. It owns the hovered cell, as the
+// status line does, so hovering doesn't redraw the grid.
 function PlacePreview({
   setAimRef,
-  piece,
   drawing,
   cell,
   aimed,
 }: {
   setAimRef: Ref<SetHover>
-  piece: Placeable
   drawing: Drawing
   cell: number
   aimed: (at: Cell) => {
     cells: (Cell & { blocked: boolean })[]
-    sprite: Cell | null
+    sprite: Ghost | null
   }
 }) {
   const [aim, setAim] = useState<Cell | null>(null)
@@ -1608,9 +1638,9 @@ function PlacePreview({
           style={{ left: sprite.x * cell, top: sprite.y * cell }}
         >
           <ToolIcon
-            tiles={piece.tiles}
+            tiles={sprite.tiles}
             drawing={drawing}
-            width={piece.size[0]}
+            width={sprite.width}
             tile={cell}
             fallback={null}
           />
@@ -1627,6 +1657,12 @@ function PlacePreview({
     </>
   )
 }
+
+const NO_TILES: number[] = []
+// Tiles a preview shows, from its top-left cell, `width` to a row, or one row.
+type Ghost = Cell & { tiles: number[]; width?: number }
+const DOOR_INSIDE =
+  "Can't put a door there: a door goes on the map's edge, where it leads out."
 
 // The hovered cell's position and contents, the map size, and the zoom controls.
 function StatusLine({

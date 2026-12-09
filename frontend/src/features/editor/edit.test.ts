@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest'
 import type { GameMap, Placeable, PropSizes } from '../../api/client'
 import {
+  atEdge,
+  doorSide,
   blockedCell,
   boxOf,
   buildingAt,
@@ -52,6 +54,36 @@ test('paints a tile without changing the old map', () => {
   expect(next.tiles[0]).toEqual([1, 1, 1])
   expect(map.tiles[0]).toEqual([1, 2, 1])
   expect(paintTile(map, 1, 0, 2)).toBe(map)
+})
+
+test('paints a door only where it leads out', () => {
+  expect(atEdge(map, 0, 1)).toBe(true)
+  expect(paintTile(map, 0, 1, 2).tiles[1]).toEqual([2, 0, 1])
+  // Inside the room, it would lead nowhere.
+  expect(atEdge(map, 1, 1)).toBe(false)
+  expect(paintTile(map, 1, 1, 2)).toBe(map)
+  // Beside void is the edge too.
+  const holed = paintTile(map, 1, 0, 3)
+  expect(paintTile(holed, 1, 1, 2).tiles[1]).toEqual([1, 2, 1])
+  // Unless the way out across the void runs into the map again.
+  const bay: GameMap = {
+    ...map,
+    tiles: [
+      [1, 1, 1],
+      [1, 0, 1],
+      [1, 3, 1],
+      [1, 1, 1],
+    ],
+  }
+  expect(doorSide(bay, 1, 1)).toBe(null)
+  expect(paintTile(bay, 1, 1, 2)).toBe(bay)
+  expect(doorSide(bay, 0, 2)).toBe('left')
+  // Another side that leads out still takes it.
+  const corner: GameMap = {
+    ...bay,
+    tiles: bay.tiles.map((row, y) => (y === 1 ? [3, 0, 1] : row)),
+  }
+  expect(doorSide(corner, 1, 1)).toBe('left')
 })
 
 test('places an object, replacing the one on the cell', () => {

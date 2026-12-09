@@ -35,6 +35,18 @@ def test_exits_follow_the_outline_not_the_rectangle():
     assert exits(tiles) == [(2, 1)]
 
 
+def test_a_door_beside_a_hole_that_runs_into_the_map_leads_nowhere():
+    tiles = [
+        [W, W, W, W, W],
+        [W, V, V, V, W],
+        [W, F, D, F, W],
+        [D, V, F, F, W],
+        [W, W, W, W, W],
+    ]
+    # (2, 2) faces only the hole above it; (0, 3) faces a hole too, but its left side is out.
+    assert exits(tiles) == [(0, 3)]
+
+
 def test_void_is_outside_the_map():
     # An L-shaped room: the top-right corner is cut away.
     tiles = [
