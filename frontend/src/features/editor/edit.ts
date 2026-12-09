@@ -209,7 +209,7 @@ export function moveDecor(
   return { ...map, decor: decor.with(i, { ...decor[i], x, y }) }
 }
 
-// Paints a cell's ground. A wall or void cell turns to floor, so a brush clears forest; a door
+// Paints a cell's ground. A wall or void cell turns to floor, so a brush clears a wall; a door
 // stays a door. A map without ground is grass everywhere.
 export function paintGround(
   map: GameMap,

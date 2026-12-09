@@ -684,12 +684,11 @@ const farmDrawing = (map: GameMap): Drawing => {
       grass: [1],
       dirt: [2],
       tilled: [3],
-      forest: [4],
     },
   }
 }
 
-test('a kit with ground offers ground brushes, and a forest map a forest brush', async () => {
+test('a kit with ground offers ground brushes, and a forest map a wall tool', async () => {
   stubCanvas()
   vi.mocked(client.drawMap).mockImplementation(async (_, map) =>
     farmDrawing(map),
@@ -698,12 +697,11 @@ test('a kit with ground offers ground brushes, and a forest map a forest brush',
   await screen.findByRole('button', { name: 'dirt' })
   expect(screen.getByRole('button', { name: 'grass' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'tilled' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'wall' })).toBeNull()
 
-  // A dirt drag lays dirt, and clears the forest it crosses.
-  tool('forest')
+  // A dirt drag lays dirt, and clears the wall it crosses.
+  tool('wall')
   fireEvent.click(cell(5, 4))
-  expect(cell(5, 4).getAttribute('aria-label')).toBe('(5, 4) · forest')
+  expect(cell(5, 4).getAttribute('aria-label')).toBe('(5, 4) · wall')
   tool('dirt')
   fireEvent.mouseDown(cell(3, 4))
   fireEvent.mouseEnter(cell(5, 4), held)

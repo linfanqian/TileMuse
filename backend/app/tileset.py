@@ -11,7 +11,7 @@ import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.kits import ASSETS, read_kits
-from app.models import CROP_STAGES, AnimalKind, CropPlant, DecorKind, PropKind
+from app.models import CROP_STAGES, AnimalKind, Boundary, CropPlant, DecorKind, PropKind
 from app.spec import ObjectKind, ZoneKind
 from app.walkable import BLOCKING_KINDS
 
@@ -92,10 +92,6 @@ DirtPiece = Literal[
     "tl", "t", "tr", "l", "r", "bl", "b", "br", "inner_tl", "inner_tr", "inner_bl", "inner_br"
 ]
 
-
-# A forest piece names the sides where open ground shows, like a dirt piece; "c" is the inside
-# of the mass, and "lone" a tree standing by itself.
-ForestPiece = Literal["tl", "t", "tr", "l", "c", "r", "bl", "b", "br", "lone"]
 
 # House pieces: rows of roof over a row of eaves over a row of wall, with the door and windows.
 HousePiece = Literal[
@@ -191,8 +187,8 @@ class ThemeKit(BaseModel):
     dirt: str | None = None
     # Dirt pieces with grass along their edges, picked from which neighbors are grass.
     dirt_edges: dict[DirtPiece, str] = {}
-    # Tree clump pieces, for a map whose boundary is forest.
-    forest: dict[ForestPiece, str] = {}
+    # Wall pieces for a map whose boundary is forest: trees, drawn by the same rules as walls.
+    forest: dict[WallPiece, str] = {}
     # Pieces to draw houses with. Without them a house draws as the kit's bottom wall.
     house: dict[HousePiece, str] = {}
     # Tilled row pieces for farm plots, which draw as dirt without them, and each crop's tiles
@@ -236,8 +232,8 @@ class ThemeKit(BaseModel):
 
     @field_validator("forest")
     @classmethod
-    def check_forest(cls, forest: dict[ForestPiece, str]) -> dict[ForestPiece, str]:
-        return _require_all(forest, get_args(ForestPiece), "forest piece") if forest else forest
+    def check_forest(cls, forest: dict[WallPiece, str]) -> dict[WallPiece, str]:
+        return _require_all(forest, get_args(WallPiece), "forest piece") if forest else forest
 
     @field_validator("house")
     @classmethod
@@ -294,12 +290,6 @@ class ThemeKit(BaseModel):
                 raise ValueError(f"{kind} has a weight or is a landmark, but no decor tile")
         return self
 
-    @model_validator(mode="after")
-    def check_forest_grass(self) -> Self:
-        if self.forest and not self.grass:
-            raise ValueError("a kit with forest pieces needs grass to draw under the trees")
-        return self
-
     @field_validator("doors")
     @classmethod
     def check_doors(cls, doors: dict[Side, str]) -> dict[Side, str]:
@@ -309,6 +299,23 @@ class ThemeKit(BaseModel):
     @classmethod
     def check_objects(cls, objects: dict[ObjectKind, str]) -> dict[ObjectKind, str]:
         return _require_all(objects, OBJECT_TILE_KINDS, "object kind")
+
+    def bounded(self, boundary: Boundary) -> "ThemeKit":
+        """The kit as a map's edge draws with it. A forest, in a kit with forest pieces, draws
+        them in place of the walls, with no door pieces, so a door leaves a gap."""
+        if boundary != "forest" or not self.forest:
+            return self
+        return self.model_copy(
+            update={
+                "walls": self.forest,
+                "doors": {},
+                "floor_shadow_top": None,
+                "face_end_left": None,
+                "face_end_right": None,
+                "inner_face_left": None,
+                "inner_face_right": None,
+            }
+        )
 
     def slots(self) -> list[tuple[str, Kind | None]]:
         """Every catalog entry this kit uses, with the kind its slot needs. Decor and props need
@@ -324,10 +331,7 @@ class ThemeKit(BaseModel):
             (self.inner_face_left, "wall"),
             (self.inner_face_right, "wall"),
             *((name, "wall") for name in self.walls.values()),
-            *(
-                (name, "object" if piece == "lone" else "wall")
-                for piece, name in self.forest.items()
-            ),
+            *((name, None) for name in self.forest.values()),  # trees: objects or walls
             *((name, "door") for name in self.doors.values()),
             *((name, "door" if piece == "door" else "wall") for piece, name in self.house.items()),
             *((name, "floor") for name in self.tilled.values()),

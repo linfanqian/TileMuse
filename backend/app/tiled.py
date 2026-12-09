@@ -6,11 +6,9 @@ a game can find the exits. Tiles that block movement where the kit draws them (w
 ends, and blocking objects) carry a `blocking` property, so a game can set up collision. The
 tileset points to `tilesheet.png`, which must sit next to the exported file.
 
-For a kit that draws dirt edges or forest, the tileset also carries Tiled terrain sets (corner
-Wang sets), so Tiled's terrain brush extends dirt and forest with the edges TileMuse draws. They
-come from the kit's pieces: a piece's name says where grass shows, which are the corners that
-aren't dirt or forest. Forest is drawn on the walls layer over grass, so its open corners are
-empty.
+For a kit that draws dirt edges, the tileset also carries a Tiled terrain set (a corner Wang
+set), so Tiled's terrain brush extends dirt with the edges TileMuse draws. It comes from the
+kit's pieces: a piece's name says where grass shows, which are the corners that aren't dirt.
 
 Checked with Tiled 1.12.2 for every kit: `tmxrasterizer` draws the export as expected, and
 `tiled --export-map json` re-saves it with the same layers, tiles, and object types, and keeps
@@ -32,7 +30,7 @@ CORNERS = ("tr", "br", "bl", "tl")
 
 
 def _open_corners(piece: str) -> set[str]:
-    """The corners of a dirt or forest piece where grass shows: an inner corner's one corner,
+    """The corners of a dirt piece where grass shows: an inner corner's one corner,
     or else the corners on the sides it names (none for "c", the inside)."""
     if piece.startswith("inner_"):
         return {piece.removeprefix("inner_")}
@@ -44,8 +42,7 @@ def _wang_id(colors: dict[str, int]) -> list[int]:
 
 
 def _wang_sets(kit: ThemeKit, entries: dict[str, TileEntry]) -> list[dict[str, Any]]:
-    """The kit's terrain sets: grass-dirt where it draws dirt edges, forest where it draws
-    forest."""
+    """The kit's terrain sets: grass-dirt where it draws dirt edges."""
 
     def wang_tile(name: str, open_color: int, color: int, piece: str = "c") -> dict[str, Any]:
         shows = _open_corners(piece)
@@ -71,20 +68,6 @@ def _wang_sets(kit: ThemeKit, entries: dict[str, TileEntry]) -> list[dict[str, A
                     *(wang_tile(name, grass, grass) for name in dict.fromkeys(kit.grass)),
                     wang_tile(kit.dirt, grass, dirt),
                     *(wang_tile(n, grass, dirt, piece) for piece, n in kit.dirt_edges.items()),
-                ],
-            }
-        )
-    if kit.forest:
-        sets.append(
-            {
-                "name": "forest",
-                "type": "corner",
-                "tile": entries[kit.forest["c"]].id,
-                "colors": [color("forest", "#2f6b2a", kit.forest["c"])],
-                "wangtiles": [
-                    wang_tile(name, 0, 1, piece)
-                    for piece, name in kit.forest.items()
-                    if piece != "lone"
                 ],
             }
         )
