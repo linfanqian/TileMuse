@@ -3,7 +3,7 @@
 import logging
 from collections.abc import AsyncIterator, Sequence
 from contextlib import aclosing
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from anthropic.types.beta import BetaMessageParam
 from pydantic import BaseModel, Field, StringConstraints, ValidationError, model_validator
@@ -22,6 +22,7 @@ from app.spec import (
     Size,
     SpecDraft,
     SpecField,
+    ZoneKind,
     Zones,
 )
 from app.tileset import load_tileset
@@ -32,6 +33,24 @@ logger = logging.getLogger(__name__)
 _KITS = ", ".join(f"{name} for {kit.description}" for name, kit in load_tileset().kits.items())
 _ZONES = "; ".join(
     f"{name}: {', '.join(kit.zone_kinds) or 'none'}" for name, kit in load_tileset().kits.items()
+)
+
+
+def _either(items: list[str], last: str) -> str:
+    """Items joined as in a sentence: "a", "a and b", or "a, b, and c", with `last` for "and"."""
+    if len(items) < 3:
+        return f" {last} ".join(items)
+    return ", ".join(items[:-1]) + f", {last} " + items[-1]
+
+
+# Each zone kind once, as the first kit that has it describes it.
+_ZONE_KINDS = {
+    kind: load_tileset().zone(next(iter(load_tileset().kits)), kind) for kind in get_args(ZoneKind)
+}
+_ZONE_ABOUT = _either([zone.about for zone in _ZONE_KINDS.values()], "or")
+# Zones that fill in with decor, whatever the spec's decor density.
+_DECOR_ZONES = _either(
+    [kind for kind, zone in _ZONE_KINDS.items() if zone.fill in ("grove", "landmark")], "and"
 )
 
 
@@ -55,17 +74,17 @@ outline inside them, like a clearing or a cave. An organic map holds less than i
 - boundary is "wall" for the kit's walls or fences, or "forest" for a map edged by trees, like a \
 clearing in the woods. Only the {_FOREST_KITS} kits draw a forest; others draw their walls.
 - decor is how thickly flowers, rocks, bushes, and trees are scattered over open ground: \
-"none", "sparse", "normal", or "lush". Groves and plazas fill in even with "none". Only the \
-{_DECOR_KITS} kits have decor; use "none" for other kits.
+"none", "sparse", "normal", or "lush". The {_DECOR_ZONES} zones fill in even with "none". \
+Only the {_DECOR_KITS} kits have decor; use "none" for other kits.
 - doors is 1-8. Doors are the way out, so count any exits the user asks for as doors. At most \
 2 * ((width - 2) // 3) + 2 * ((height - 2) // 3) doors fit, rounding each division down, so a \
 4x4 room has none.
 - objects lists each kind at most once, and the counts must fit in the interior.
 - Include one player_spawn.
-- zones are areas of an outdoor scene: a house, a farm_plot of crops, a fenced pen of animals, \
-a grove of trees, or a plaza around a landmark. Each kind at most once, with a count; width and \
-height are optional. "zones": [] means none, as for an indoor room. A zone keeps a tile of floor \
-around it, clear of the tiles just inside the walls, so it fits in (width - 6) x (height - 6). \
+- zones are areas of an outdoor scene: {_ZONE_ABOUT}. Each kind at most once, with a count; \
+width and height are optional. "zones": [] means none, as for an indoor room. A zone keeps a \
+tile of floor around it, clear of the tiles just inside the walls, so it fits in \
+(width - 6) x (height - 6). \
 Use only the zones the kit fills in: {_ZONES}.
 - Every rule needs its type field: "type": "max_density" or "type": "min_distance".
 - rules are optional. At most one max_density: objects / interior tiles <= max. \

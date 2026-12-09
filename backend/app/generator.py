@@ -40,7 +40,6 @@ from app.spec import (
     MaxDensityRule,
     MinDistanceRule,
     ObjectKind,
-    ZoneKind,
     density,
     doors_on_wall,
 )
@@ -131,7 +130,7 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
     objects = {(o.x, o.y) for o in game_map.objects}
     taken = bare | objects | {c for b in game_map.buildings for c in _cells(b)}
     taken |= {(c.x, c.y) for c in game_map.crops}
-    grove = {c for z in zones if z.kind == ZoneKind.GROVE for c in _cells(z)}
+    grove = {c for z in zones if _fill(spec, z.kind) == "grove" for c in _cells(z)}
     zoned = {c for z in zones for c in _cells(z)}
     doors = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR}
     beside = {n for c in objects | doors for n in neighbors(c)} | {
@@ -152,7 +151,7 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
     flat = [k for k in scattered if k not in blocking]
     decor: dict[Cell, str] = {}
     for zone in zones:
-        if zone.kind != ZoneKind.PLAZA:
+        if _fill(spec, zone.kind) != "landmark":
             continue
         mid = zone.x + zone.width // 2
         spots = [c for c in _cells(zone) if c in floor and c not in taken | beside]
@@ -259,9 +258,9 @@ def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Ce
     rng.shuffle(free)
     homes = [
         _house(zone, rng)
-        if zone.kind == ZoneKind.HOUSE
+        if _fill(spec, zone.kind) == "house"
         else _pen(zone, rng, spec.kit)
-        if zone.kind == ZoneKind.PEN
+        if _fill(spec, zone.kind) == "pen"
         else None
         for zone in zones
     ]
@@ -359,7 +358,7 @@ def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Ce
 
     objects = [MapObject(kind=kind.value, x=x, y=y) for kind, (x, y) in placed]
     # Last, so a farm plot leaves the rest of the map as it would be without one.
-    fields = [_till(zone, rng, spec.kit) for zone in zones if zone.kind == ZoneKind.FARM_PLOT]
+    fields = [_till(zone, rng, spec.kit) for zone in zones if _fill(spec, zone.kind) == "tilled"]
     tilled = {cell for rows, _ in fields for cell in rows} - dirt
     crops = [crop for _, plot in fields for crop in plot if (crop.x, crop.y) in tilled]
 
@@ -378,6 +377,11 @@ def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Ce
         crops=crops,
     )
     return game_map, zones, (unreachable, missing_zones, missing_paths, too_close)
+
+
+def _fill(spec: MapSpec, kind: str) -> str:
+    """How a zone of this kind fills in, in the spec's kit."""
+    return load_tileset().zone(spec.kit, kind).fill
 
 
 def _cells(zone: Zone | Building) -> list[Cell]:
@@ -400,7 +404,7 @@ def _place_zones(
     farms: set[Cell] = set()
     zones: list[Zone] = []
     missing = 0
-    wanted = [(z.kind, *z.size()) for z in spec.zones for _ in range(z.count)]
+    wanted = [(z.kind, *z.size(spec.kit)) for z in spec.zones for _ in range(z.count)]
     for kind, zone_w, zone_h in sorted(wanted, key=lambda z: -z[1] * z[2]):
         spots = [
             (x, y)
@@ -412,7 +416,7 @@ def _place_zones(
                 for cx in range(x - 1, x + zone_w + 1)
             )
             and (
-                kind != ZoneKind.FARM_PLOT
+                _fill(spec, kind) != "tilled"
                 or all(
                     (cx, cy) not in farms
                     for cy in range(y - FARM_GAP, y + zone_h + FARM_GAP)
@@ -425,10 +429,10 @@ def _place_zones(
             continue
         budget -= zone_w * zone_h
         x, y = rng.choice(spots)
-        zone = Zone(kind=kind.value, x=x, y=y, width=zone_w, height=zone_h)
+        zone = Zone(kind=kind, x=x, y=y, width=zone_w, height=zone_h)
         zones.append(zone)
         taken.update(_cells(zone))
-        if kind == ZoneKind.FARM_PLOT:
+        if _fill(spec, kind) == "tilled":
             farms.update(_cells(zone))
     return zones, missing
 

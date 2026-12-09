@@ -5,19 +5,12 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.kits import read_kits
+from app.kits import kit_names
 
 # The largest width or height of any map, shared with MapSpec. It bounds what the API accepts.
 MAX_SIZE = 128
 # One object per cell of the largest map.
 MAX_OBJECTS = MAX_SIZE * MAX_SIZE
-
-
-def _kit_names(field: str) -> tuple[str, ...]:
-    """Every name the kits list under `field`, in the order kits.yaml first lists them."""
-    return tuple(
-        dict.fromkeys(name for kit in read_kits().values() for name in kit.get(field) or {})
-    )
 
 
 class Tile(IntEnum):
@@ -56,7 +49,7 @@ class Zone(BaseModel):
     height: int = Field(ge=1)
 
 
-AnimalKind = Literal[_kit_names("animals")]
+AnimalKind = Literal[kit_names("animals")]
 
 
 class Animal(BaseModel):
@@ -102,7 +95,7 @@ class Building(BaseModel):
         return self.x + self.door, self.y + self.height - 1
 
 
-CropPlant = Literal[_kit_names("crops")]
+CropPlant = Literal[kit_names("crops")]
 CROP_STAGES = 3
 
 
@@ -116,7 +109,7 @@ class Crop(BaseModel):
     y: int
 
 
-DecorKind = Literal[_kit_names("decor")]
+DecorKind = Literal[kit_names("decor")]
 
 
 class Decor(BaseModel):
@@ -129,7 +122,7 @@ class Decor(BaseModel):
     y: int
 
 
-PropKind = Literal[_kit_names("props")]
+PropKind = Literal[kit_names("props")]
 
 
 class Prop(BaseModel):

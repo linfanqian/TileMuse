@@ -4,9 +4,9 @@ from typing import Any, get_args
 import pytest
 from pydantic import ValidationError
 
-from app.kits import read_kits
+from app.kits import read_kits, zone_size
 from app.models import AnimalKind, CropPlant, DecorKind, PropKind
-from app.spec import ObjectKind
+from app.spec import ObjectKind, ZoneKind
 from app.tileset import (
     ASSETS,
     OBJECT_TILE_KINDS,
@@ -319,9 +319,15 @@ def test_decor_weights_and_landmarks_need_a_decor_tile():
 
 @pytest.mark.parametrize(
     ("kind", "field"),
-    [(DecorKind, "decor"), (CropPlant, "crops"), (AnimalKind, "animals"), (PropKind, "props")],
+    [
+        (DecorKind, "decor"),
+        (CropPlant, "crops"),
+        (AnimalKind, "animals"),
+        (PropKind, "props"),
+        (ZoneKind, "zones"),
+    ],
 )
-def test_decor_crop_animal_and_prop_names_are_the_ones_kits_yaml_lists(kind, field):
+def test_decor_crop_animal_prop_and_zone_names_are_the_ones_kits_yaml_lists(kind, field):
     listed = {name for k in read_kits().values() for name in k.get(field) or {}}
     assert set(get_args(kind)) == listed
 
@@ -339,3 +345,34 @@ def test_props_cover_their_footprint_and_block_where_their_tile_does():
     flat = entry("flat", kind="object", id=4, footprint=(1, 2), parts=[4, 4])
     with pytest.raises(ValidationError, match="flat is object, not decor"):
         Tileset(catalog=catalog(*tiles(), flat), kits={"dungeon": kit(props={"grave": "flat"})})
+
+
+def grove(fill: str = "grove") -> dict[str, Any]:
+    return {"grove": {"fill": fill, "size": [4, 3], "about": "a grove of trees"}}
+
+
+def test_a_zone_needs_the_pieces_it_fills_in_with():
+    decor = {"tree": "object", "signpost": "object"}
+    ThemeKit(**kit(decor=decor, zones=grove()))
+    with pytest.raises(ValidationError, match="grove fills in as grove, but the kit has no decor"):
+        ThemeKit(**kit(zones=grove()))
+    with pytest.raises(ValidationError, match="but the kit has no landmarks"):
+        ThemeKit(**kit(decor=decor, zones=grove("landmark")))
+    ThemeKit(**kit(decor=decor, landmarks=["signpost"], zones=grove("landmark")))
+
+
+def test_a_zone_fills_in_the_same_way_in_every_kit_that_lists_it():
+    decor = {"tree": "object", "signpost": "object"}
+    trees = kit(decor=decor, zones=grove())
+    signs = kit(decor=decor, landmarks=["signpost"], zones=grove("landmark"))
+    with pytest.raises(ValidationError, match="town kit: zone grove fills in as landmark"):
+        Tileset(catalog=catalog(*tiles()), kits={"dungeon": trees, "town": signs})
+
+
+def test_a_kit_without_a_zone_takes_it_from_the_first_kit_that_lists_it():
+    tileset = load_tileset()
+    assert tileset.kits["dungeon"].zones == {}
+    assert tileset.zone("dungeon", "house") == tileset.kits["town"].zones["house"]
+    for name in tileset.kits:
+        for kind in get_args(ZoneKind):
+            assert zone_size(name, kind) == tileset.zone(name, kind).size
