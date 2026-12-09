@@ -371,8 +371,77 @@ def test_a_zone_fills_in_the_same_way_in_every_kit_that_lists_it():
 
 def test_a_kit_without_a_zone_takes_it_from_the_first_kit_that_lists_it():
     tileset = load_tileset()
-    assert tileset.kits["dungeon"].zones == {}
-    assert tileset.zone("dungeon", "house") == tileset.kits["town"].zones["house"]
+    assert tileset.kits["factory"].zones == {}
+    assert tileset.zone("factory", "house") == tileset.kits["town"].zones["house"]
+    assert tileset.zone("town", "library") == tileset.kits["dungeon"].zones["library"]
     for name in tileset.kits:
         for kind in get_args(ZoneKind):
             assert zone_size(name, kind) == tileset.zone(name, kind).size
+
+
+def library(**fields):
+    return {"library": {"fill": "arrange", "size": [5, 4], "about": "a library", **fields}}
+
+
+def test_an_arranged_zone_lays_out_the_kit_s_props_around_its_mark():
+    props = {"table": "table", "stool": "stool"}
+    stools = [{"kinds": ["stool"], "place": "beside_mark"}]
+    ThemeKit(**kit(props=props, zones=library(mark="table", pieces=stools)))
+    with pytest.raises(ValidationError, match="an arranged zone, and only one, has a mark"):
+        ThemeKit(**kit(props=props, zones=library()))
+    with pytest.raises(ValidationError, match="an arranged zone, and only one, has a mark"):
+        ThemeKit(
+            **kit(
+                props=props,
+                decor={"tree": "t"},
+                zones=grove() | {"grove": {**grove()["grove"], "mark": "table"}},
+            )
+        )
+    with pytest.raises(ValidationError, match="but the kit has no props"):
+        ThemeKit(**kit(zones=library(mark="table")))
+    with pytest.raises(
+        ValidationError, match="zone library lays out anvil, but the kit has no such"
+    ):
+        ThemeKit(**kit(props=props, zones=library(mark="anvil")))
+    with pytest.raises(ValidationError, match="scattered pieces need a count"):
+        ThemeKit(
+            **kit(
+                props=props,
+                zones=library(mark="table", pieces=[{"kinds": ["stool"], "place": "scatter"}]),
+            )
+        )
+    with pytest.raises(ValidationError, match=r"count \[3, 1\] runs backward"):
+        ThemeKit(
+            **kit(
+                props=props,
+                zones=library(
+                    mark="table", pieces=[{"kinds": ["stool"], "place": "scatter", "count": [3, 1]}]
+                ),
+            )
+        )
+
+
+def test_no_zone_lays_out_another_zone_s_mark():
+    # The validator counts a zone by its mark, so another zone's would count too.
+    props = {"table": "table", "stool": "stool"}
+    stools = [{"kinds": ["stool"], "place": "beside_mark"}]
+    zones = library(mark="table") | {
+        "crypt": {
+            **library(mark="stool")["library"],
+            "pieces": [{"kinds": ["table"], "place": "corners"}],
+        }
+    }
+    with pytest.raises(ValidationError, match="zone crypt lays out table, zone library's mark"):
+        ThemeKit(**kit(props=props, zones=zones))
+    with pytest.raises(
+        ValidationError, match="zone library lays out its mark stool as a piece too"
+    ):
+        ThemeKit(**kit(props=props, zones=library(mark="stool", pieces=stools)))
+
+
+def test_props_on_the_floor_may_be_items():
+    potion = entry("potion", kind="item", id=5)
+    tileset = Tileset(
+        catalog=catalog(*tiles(), potion), kits={"dungeon": kit(props={"table": "potion"})}
+    )
+    assert tileset.blocking_props("dungeon") == set()

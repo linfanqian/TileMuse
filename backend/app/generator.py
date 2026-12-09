@@ -10,7 +10,8 @@ Each layout starts with a network: connected cells that join every door, spawn, 
 Other blocking objects stay off it, so they can't cut the player off.
 
 A spec with decor gets it scattered over the open grass last, in clusters, thickest by the map's
-edge and thinnest by the paths. Blocking decor never cuts off a cell the player could reach.
+edge and thinnest by the paths. Blocking decor never cuts off a cell the player could reach, and
+nor do the props an arranged zone lays out.
 """
 
 import heapq
@@ -30,6 +31,7 @@ from app.models import (
     GameMap,
     Ground,
     MapObject,
+    Prop,
     Tile,
     Zone,
 )
@@ -43,7 +45,7 @@ from app.spec import (
     density,
     doors_on_wall,
 )
-from app.tileset import load_tileset
+from app.tileset import ZoneEntry, ZonePiece, load_tileset
 from app.walkable import (
     BLOCKING_KINDS,
     FARM_GAP,
@@ -52,6 +54,7 @@ from app.walkable import (
     interior,
     neighbors,
     outside_sides,
+    prop_cells,
     reachable,
 )
 
@@ -128,7 +131,9 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
     dirt = {c for c in floor if ground and ground[c[1]][c[0]] == Ground.DIRT}
     bare = {c for c in floor if ground and ground[c[1]][c[0]] != Ground.GRASS}
     objects = {(o.x, o.y) for o in game_map.objects}
+    sizes = tileset.prop_sizes(spec.kit)
     taken = bare | objects | {c for b in game_map.buildings for c in _cells(b)}
+    taken |= prop_cells(game_map.props, sizes)
     taken |= {(c.x, c.y) for c in game_map.crops}
     grove = {c for z in zones if _fill(spec, z.kind) == "grove" for c in _cells(z)}
     zoned = {c for z in zones for c in _cells(z)}
@@ -173,6 +178,8 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
 
     base = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
     base |= building_walls(game_map.buildings)
+    blocking_props = tileset.blocking_props(spec.kit)
+    base |= prop_cells([p for p in game_map.props if p.kind in blocking_props], sizes)
     areas = _areas(tiles, base, doors or objects)
     while True:
         blocked = {c for c, k in decor.items() if k in blocking}
@@ -366,6 +373,7 @@ def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Ce
         return Ground.TILLED if cell in tilled else Ground.DIRT if cell in dirt else Ground.GRASS
 
     ground = [[ground_at((x, y)) for x in range(w)] for y in range(h)] if dirt or tilled else None
+    props = _furnish_zones(spec, rng, tiles, zones, placed, walls, doors)
     game_map = GameMap(
         width=w,
         height=h,
@@ -375,8 +383,165 @@ def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Ce
         boundary=spec.boundary,
         buildings=houses,
         crops=crops,
+        props=props,
     )
     return game_map, zones, (unreachable, missing_zones, missing_paths, too_close)
+
+
+def _furnish_zones(
+    spec: MapSpec,
+    rng: Random,
+    tiles: list[list[Tile]],
+    zones: list[Zone],
+    placed: list[tuple[ObjectKind, Cell]],
+    walls: set[Cell],
+    doors: list[Cell],
+) -> list[Prop]:
+    """The props the arranged zones lay out, less those that cut off a cell the player could
+    reach without them, leave a blocking object or a mark with no reachable cell beside it, or
+    fill the map past its max_density. Marks go last."""
+    tileset = load_tileset()
+    entries = [tileset.zone(spec.kit, z.kind) for z in zones]
+    if not any(e.fill == "arrange" for e in entries):
+        return []
+    sizes = tileset.prop_sizes(spec.kit)
+    props = [
+        (prop, prop.kind == entry.mark)
+        for zone, entry in zip(zones, entries, strict=True)
+        if entry.fill == "arrange"
+        for prop in _arrange(zone, entry, sizes, rng)
+    ]
+    blocking = tileset.blocking_props(spec.kit)
+    base = {cell for kind, cell in placed if kind in BLOCKING_KINDS} | walls
+    areas = _areas(tiles, base, set(doors))
+    open_floor = set().union(*(area for _, area in areas))
+    # The blocking objects the player can stand beside, which no prop may wall in.
+    beside = [
+        near
+        for kind, cell in placed
+        if kind in BLOCKING_KINDS
+        for near in [{cell, *neighbors(cell)}]
+        if not open_floor.isdisjoint(near)
+    ]
+    cap = next((r.max for r in spec.rules if isinstance(r, MaxDensityRule)), None)
+    room = interior(tiles)
+
+    def filled() -> float:
+        return density(len(placed) + len(prop_cells([p for p, _ in props], sizes)), room)
+
+    # Dropping a prop for density can bare floor that other props wall in, so each drop is
+    # checked for reachability again.
+    while True:
+        blocked = prop_cells([p for p, _ in props if p.kind in blocking], sizes)
+        reach = [reachable(tiles, base | blocked, start) for start, _ in areas]
+        cut_off = {
+            c for (_, area), near in zip(areas, reach, strict=True) for c in area - blocked - near
+        }
+        walkable = set().union(*reach)
+        marks = [prop_cells([p], sizes) for p, is_mark in props if is_mark]
+        stuck = set().union(
+            *(near for near in beside if walkable.isdisjoint(near)),
+            *(near for cells in marks for near in [cells.union(*map(neighbors, cells))]
+              if walkable.isdisjoint(near)),
+        )  # fmt: skip
+        if not cut_off and not stuck:
+            if cap is None or filled() <= cap or all(m for _, m in props):
+                break
+            last = max(i for i, (_, m) in enumerate(props) if not m)
+            props = props[:last] + props[last + 1 :]
+            continue
+        around = {n for c in cut_off for n in neighbors(c)} | stuck
+        # A mark that doesn't block may be what's stuck, so it goes too.
+        hit = [
+            (p, m)
+            for p, m in props
+            if (m or p.kind in blocking) and not prop_cells([p], sizes).isdisjoint(around)
+        ]
+        drop = [(p, m) for p, m in hit if not m] or hit
+        props = [pm for pm in props if pm not in drop]
+    return [p for p, _ in props]
+
+
+def _arrange(
+    zone: Zone, entry: ZoneEntry, sizes: dict[str, tuple[int, int]], rng: Random
+) -> list[Prop]:
+    """An arranged zone's mark and pieces, each wholly inside the zone and on no other. Kinds
+    the kit has no tile for are left out; without its mark, the zone lays out nothing."""
+    inside = set(_cells(zone))
+    taken: set[Cell] = set()
+    props: list[Prop] = []
+
+    def put(kind: str, x: int, y: int) -> bool:
+        w, h = sizes[kind]
+        cells = {(x + dx, y + dy) for dy in range(h) for dx in range(w)}
+        if not cells <= inside or not taken.isdisjoint(cells):
+            return False
+        taken.update(cells)
+        props.append(Prop(kind=kind, x=x, y=y))
+        return True
+
+    if entry.mark not in sizes:
+        return []
+    mark_w, mark_h = sizes[entry.mark]
+    mark_x = zone.x + (zone.width - mark_w) // 2
+    top = zone.height - mark_h if entry.mark_at == "bottom" else (zone.height - mark_h) // 2
+    if not put(entry.mark, mark_x, zone.y + top):
+        return []
+    mark = (mark_x, zone.y + top, mark_w, mark_h)
+    for piece in entry.pieces:
+        kinds = [k for k in piece.kinds if k in sizes]
+        if not kinds:
+            continue
+        size = (max(sizes[k][0] for k in kinds), max(sizes[k][1] for k in kinds))
+        spots = _piece_spots(zone, piece, size, mark)
+        if piece.place in ("column", "scatter"):
+            rng.shuffle(spots)
+        count = rng.randint(*piece.count) if piece.count else len(spots)
+        for x, y in spots:
+            if count == 0:
+                break
+            count -= put(rng.choice(kinds), x, y)
+    return props
+
+
+def _piece_spots(
+    zone: Zone, piece: ZonePiece, size: tuple[int, int], mark: tuple[int, int, int, int]
+) -> list[Cell]:
+    """The top-left cells a zone's piece may go on, in order."""
+    w, h = size
+    step_x, step_y = w + piece.gap, h + piece.gap
+    left, top, right, bottom = zone.x, zone.y, zone.x + zone.width, zone.y + zone.height
+    mark_x, mark_y, mark_w, _ = mark
+    column = mark_x + (mark_w - w) // 2
+
+    def run(start: int, length: int, size: int, step: int) -> range:
+        """As many pieces as fit in `length`, `step` apart and centered."""
+        fit = (length + piece.gap) // step
+        return range(
+            start + (length - fit * step + piece.gap) // 2, start + length - size + 1, step
+        )
+
+    match piece.place:
+        case "top_row":
+            return [(x, top) for x in run(left, zone.width, w, step_x)]
+        case "column":
+            return [(column, y) for y in range(top, bottom - h + 1, step_y)]
+        case "column_top":
+            return [(column, top)]
+        case "column_bottom":
+            return [(column, bottom - h)]
+        case "rows":
+            return [
+                (x, y)
+                for y in run(top, zone.height, h, step_y)
+                for x in run(left, zone.width, w, step_x)
+            ]
+        case "corners":
+            return [(left, top), (right - w, top), (left, bottom - h), (right - w, bottom - h)]
+        case "beside_mark":
+            return [(mark_x - w - piece.gap, mark_y), (mark_x + mark_w + piece.gap, mark_y)]
+        case "scatter":
+            return [(x, y) for y in range(top, bottom - h + 1) for x in range(left, right - w + 1)]
 
 
 def _fill(spec: MapSpec, kind: str) -> str:

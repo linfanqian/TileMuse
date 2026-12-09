@@ -111,9 +111,10 @@ TilledPiece = Literal["t", "v", "b", "l", "h", "r", "single"]
 # The fence posts on the left and the right of a pen's gate.
 GatePost = Literal["left", "right"]
 
-# How a zone fills in: a house, a pen of animals, tilled rows of crops, a grove of trees, or a
-# plaza around a landmark. The generator and validator know only these; zones are named in data.
-ZoneFill = Literal["house", "pen", "tilled", "grove", "landmark"]
+# How a zone fills in: a house, a pen of animals, tilled rows of crops, a grove of trees, a
+# plaza around a landmark, or props arranged around a mark. The generator and validator know
+# only these; zones are named in data.
+ZoneFill = Literal["house", "pen", "tilled", "grove", "landmark", "arrange"]
 # The kit field each fill draws its pieces from.
 FILL_PIECES: dict[ZoneFill, str] = {
     "house": "house",
@@ -121,7 +122,39 @@ FILL_PIECES: dict[ZoneFill, str] = {
     "tilled": "tilled",
     "grove": "decor",
     "landmark": "landmarks",
+    "arrange": "props",
 }
+# Where an arranged zone's pieces go: along its top row, down the column through its mark or at
+# that column's top or bottom end, in rows and columns over it, in its four corners, either side
+# of its mark, or anywhere in it.
+Placement = Literal[
+    "top_row",
+    "column",
+    "column_top",
+    "column_bottom",
+    "rows",
+    "corners",
+    "beside_mark",
+    "scatter",
+]
+
+
+class ZonePiece(BaseModel):
+    """Props an arranged zone lays out, each of a kind picked from `kinds`: a seeded number of
+    them between the two `count`s, or as many as fit, with `gap` cells between them."""
+
+    kinds: list[PropKind] = Field(min_length=1)
+    place: Placement
+    count: tuple[Annotated[int, Field(ge=1)], Annotated[int, Field(ge=1)]] | None = None
+    gap: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def check_count(self) -> Self:
+        if self.place == "scatter" and self.count is None:
+            raise ValueError("scattered pieces need a count")
+        if self.count and self.count[0] > self.count[1]:
+            raise ValueError(f"count {list(self.count)} runs backward")
+        return self
 
 
 class ZoneEntry(BaseModel):
@@ -129,6 +162,23 @@ class ZoneEntry(BaseModel):
     # Width and height when the spec doesn't give them.
     size: tuple[Annotated[int, Field(ge=1, le=32)], Annotated[int, Field(ge=1, le=32)]]
     about: str = Field(min_length=1)  # describes the zone to the LLM
+    # An arranged zone's mark: the one prop that shows it is there, set at its middle or the
+    # middle of its bottom row. Its other pieces go around it, in order.
+    mark: PropKind | None = None
+    mark_at: Literal["center", "bottom"] = "center"
+    pieces: list[ZonePiece] = []
+
+    @model_validator(mode="after")
+    def check_mark(self) -> Self:
+        if (self.fill == "arrange") != (self.mark is not None):
+            raise ValueError("an arranged zone, and only one, has a mark")
+        if self.pieces and self.fill != "arrange":
+            raise ValueError(f"a {self.fill} zone has no pieces")
+        return self
+
+    def kinds(self) -> list[str]:
+        """Every prop kind this zone lays out, its mark first."""
+        return [*([self.mark] if self.mark else []), *(k for p in self.pieces for k in p.kinds)]
 
 
 class ThemeKit(BaseModel):
@@ -225,6 +275,16 @@ class ThemeKit(BaseModel):
                     f"zone {kind} fills in as {zone.fill}, but the kit has no "
                     f"{FILL_PIECES[zone.fill]}"
                 )
+            for name in zone.kinds():
+                if name not in self.props:
+                    raise ValueError(f"zone {kind} lays out {name}, but the kit has no such prop")
+        # A zone is counted by its mark, so no other zone may lay one out.
+        for kind, zone in self.zones.items():
+            for other, entry in self.zones.items():
+                if zone.mark and other != kind and zone.mark in entry.kinds():
+                    raise ValueError(f"zone {other} lays out {zone.mark}, zone {kind}'s mark")
+            if zone.mark in (k for p in zone.pieces for k in p.kinds):
+                raise ValueError(f"zone {kind} lays out its mark {zone.mark} as a piece too")
         return self
 
     @model_validator(mode="after")
@@ -302,9 +362,14 @@ class Tileset(BaseModel):
                     raise ValueError(f"{theme} kit: no catalog entry named {name}")
                 if entries[name].confidence != "high":
                     raise ValueError(f"{theme} kit: {name} has not been reviewed")
-                want = kind or ("object" if entries[name].blocking else "decor")
-                if entries[name].kind != want:
-                    raise ValueError(f"{theme} kit: {name} is {entries[name].kind}, not {want}")
+                # A tile that blocks is an object, and one that doesn't is decor, or an item
+                # lying on the floor.
+                blocks = entries[name].blocking
+                wants = [kind] if kind else ["object"] if blocks else ["decor", "item"]
+                if entries[name].kind not in wants:
+                    raise ValueError(
+                        f"{theme} kit: {name} is {entries[name].kind}, not {' or '.join(wants)}"
+                    )
             # A MapObject fills one cell, so a larger tile would cover cells that look free. Only
             # props cover as many cells as their tiles do.
             crops = [(plant, name) for plant, stages in kit.crops.items() for name in stages]

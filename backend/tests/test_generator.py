@@ -5,6 +5,7 @@ import pytest
 
 from app.generator import _generate, _grow, generate
 from app.models import GameMap, Ground, Tile
+from app.spec import MaxDensityRule, density
 from app.tileset import load_tileset
 from app.validator import validate
 from app.walkable import (
@@ -15,6 +16,7 @@ from app.walkable import (
     farm_plots,
     neighbors,
     outside_sides,
+    prop_cells,
     reachable,
 )
 
@@ -1006,3 +1008,239 @@ def test_each_plaza_gets_a_landmark(make_spec, shape, seed):
     (plaza,) = [z for z in zones if z.kind == "plaza"]
     marks = [d for d in game_map.decor if (d.x, d.y) in _cells(plaza)]
     assert [d.kind in ("signpost", "notice_board") for d in marks] == [True]
+
+
+DUNGEON_AREAS = ["library", "shrine", "armory", "crypt", "mine", "vault"]
+
+
+def _area_spec(make_spec, shape="rect"):
+    return make_spec(
+        kit="dungeon",
+        width=34,
+        height=24,
+        shape=shape,
+        doors=2,
+        zones=[{"kind": k, "count": 1} for k in DUNGEON_AREAS],
+        objects=[
+            {"kind": "player_spawn", "count": 1},
+            {"kind": "guard", "count": 3},
+            {"kind": "chest", "count": 2},
+            {"kind": "cover", "count": 4},
+        ],
+    )
+
+
+def test_fixed_seed_dungeon_areas(make_spec):
+    spec = _area_spec(make_spec)
+    first, second = generate(spec, Random(5)), generate(spec, Random(5))
+    assert first == second
+    assert [(p.kind, p.x, p.y) for p in first.props] == GOLDEN_AREA_PROPS
+
+
+GOLDEN_AREA_PROPS = [
+    ("headstone", 19, 3),
+    ("grave", 16, 2),
+    ("grave", 18, 2),
+    ("grave", 20, 2),
+    ("grave", 22, 2),
+    ("grave", 16, 5),
+    ("grave", 18, 5),
+    ("grave", 20, 5),
+    ("grave", 22, 5),
+    ("mine_cart", 12, 17),
+    ("rail_top", 12, 14),
+    ("rail_bottom", 12, 20),
+    ("rail", 12, 16),
+    ("rail", 12, 15),
+    ("rail", 12, 18),
+    ("rail", 12, 19),
+    ("rocks", 14, 20),
+    ("rubble", 13, 17),
+    ("table", 26, 9),
+    ("bookshelf", 24, 7),
+    ("bookshelf", 25, 7),
+    ("bookshelf", 26, 7),
+    ("bookshelf", 27, 7),
+    ("bookshelf", 28, 7),
+    ("bookshelf", 29, 7),
+    ("stool", 25, 9),
+    ("stool", 27, 9),
+    ("anvil", 6, 4),
+    ("battle_axe", 4, 3),
+    ("shield", 5, 3),
+    ("battle_axe", 6, 3),
+    ("sword", 7, 3),
+    ("spear", 8, 3),
+    ("sword", 9, 3),
+    ("barrel", 4, 5),
+    ("barrel", 8, 5),
+    ("mimic", 5, 10),
+    ("railing", 3, 9),
+    ("railing", 6, 9),
+    ("open_chest", 3, 11),
+    ("blue_potion", 8, 11),
+    ("blue_potion", 4, 12),
+    ("well", 13, 10),
+    ("statue", 11, 9),
+    ("statue", 15, 9),
+    ("statue", 11, 12),
+    ("statue", 15, 12),
+    ("blue_potion", 11, 11),
+    ("red_potion", 14, 12),
+]
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(6))
+def test_each_area_lays_out_its_mark_and_pieces_inside_it(make_spec, shape, seed):
+    tileset = load_tileset()
+    sizes = tileset.prop_sizes("dungeon")
+    game_map, zones = _generate(_area_spec(make_spec, shape), Random(seed))
+    assert sorted(z.kind for z in zones) == sorted(DUNGEON_AREAS)
+    owner = {
+        (z.x + dx, z.y + dy): z.kind
+        for z in zones
+        for dy in range(z.height)
+        for dx in range(z.width)
+    }
+    marks = Counter()
+    for prop in game_map.props:
+        w, h = sizes[prop.kind]
+        (kind,) = {owner.get((prop.x + dx, prop.y + dy)) for dy in range(h) for dx in range(w)}
+        entry = tileset.zone("dungeon", kind)
+        assert prop.kind in entry.kinds(), (prop, kind)
+        marks[kind] += prop.kind == entry.mark
+    assert marks == Counter(DUNGEON_AREAS)
+    # No two pieces share a cell, and none sits on an object.
+    cells = [c for p in game_map.props for c in prop_cells([p], sizes)]
+    assert len(cells) == len(set(cells))
+    assert not set(cells) & {(o.x, o.y) for o in game_map.objects}
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+def test_generated_areas_pass(make_spec, shape):
+    spec = _area_spec(make_spec, shape)
+    for seed in range(10):
+        assert validate(generate(spec, Random(seed)), spec) == [], seed
+
+
+def test_areas_lay_out_their_pieces_where_the_kit_says(make_spec):
+    from app.generator import _arrange
+    from app.models import Zone
+
+    tileset = load_tileset()
+    sizes = tileset.prop_sizes("dungeon")
+
+    def laid(kind, w, h, seed=0):
+        zone = Zone(kind=kind, x=10, y=10, width=w, height=h)
+        entry = tileset.zone("dungeon", kind)
+        return [(p.kind, p.x - 10, p.y - 10) for p in _arrange(zone, entry, sizes, Random(seed))]
+
+    # A library's shelves line its top row, with stools either side of its table.
+    library = laid("library", 6, 5)
+    assert library[0] == ("table", 2, 2)
+    assert [p for p in library if p[0] == "bookshelf"] == [("bookshelf", x, 0) for x in range(6)]
+    assert [p for p in library if p[0] == "stool"] == [("stool", 1, 2), ("stool", 3, 2)]
+    # A shrine's statues stand in its corners around the well.
+    shrine = laid("shrine", 5, 4)
+    assert shrine[0] == ("well", 2, 1)
+    assert {p for p in shrine if p[0] == "statue"} == {
+        ("statue", 0, 0),
+        ("statue", 4, 0),
+        ("statue", 0, 3),
+        ("statue", 4, 3),
+    }
+    # A mine's cart sits in the middle of a track that runs down it, with an end at each end.
+    mine = laid("mine", 5, 7)
+    assert mine[:3] == [("mine_cart", 2, 3), ("rail_top", 2, 0), ("rail_bottom", 2, 6)]
+    assert sorted(y for k, x, y in mine if k == "rail" and x == 2) == [1, 2, 4, 5]
+    # A crypt's graves stand in rows a cell apart, around its headstone.
+    crypt = laid("crypt", 7, 5)
+    assert crypt[0] == ("headstone", 3, 1)
+    assert all(x % 2 == 0 and y in (0, 3) for k, x, y in crypt if k == "grave")
+    # Too small a zone keeps only what fits, and one too small for its mark lays out nothing.
+    assert laid("shrine", 1, 1) == []
+    assert laid("shrine", 1, 2) == [("well", 0, 0)]
+    assert laid("crypt", 7, 5, 3) == crypt
+
+
+def _walled_room(width=7, height=5):
+    tiles = [
+        [
+            Tile.WALL if x in (0, width - 1) or y in (0, height - 1) else Tile.FLOOR
+            for x in range(width)
+        ]
+        for y in range(height)
+    ]
+    tiles[0][3] = Tile.DOOR
+    return tiles
+
+
+def test_no_prop_walls_in_a_blocking_object(make_spec):
+    from app.generator import _furnish_zones
+    from app.models import Zone
+
+    # The chest at (1, 1) has a barrel to its right, so the vault's mimic at (1, 2) would wall
+    # it in: the mimic goes.
+    spec = make_spec(kit="dungeon")
+    vault = [Zone(kind="vault", x=1, y=2, width=1, height=1)]
+    placed = [("chest", (1, 1)), ("cover", (2, 1))]
+    tiles = _walled_room()
+    assert _furnish_zones(spec, Random(0), tiles, vault, placed, set(), [(3, 0)]) == []
+    kept = _furnish_zones(spec, Random(0), tiles, vault, placed[:1], set(), [(3, 0)])
+    assert [(p.kind, p.x, p.y) for p in kept] == [("mimic", 1, 2)]
+
+
+def test_a_walled_in_mark_that_doesn_t_block_goes_too(make_spec, monkeypatch):
+    from app import generator
+    from app.models import Zone
+    from app.tileset import ZoneEntry
+
+    # Barrels wall in the cell a rail marks, and nothing that blocks can be taken away instead.
+    tileset = load_tileset()
+    kit = tileset.kits["dungeon"]
+    rail = ZoneEntry(fill="arrange", size=(1, 1), about="a rail", mark="rail")
+    kits = {**tileset.kits, "dungeon": kit.model_copy(update={"zones": {"mine": rail}})}
+    monkeypatch.setattr(
+        generator, "load_tileset", lambda: tileset.model_copy(update={"kits": kits})
+    )
+    mine = [Zone(kind="mine", x=3, y=2, width=1, height=1)]
+    placed = [("cover", c) for c in ((2, 2), (4, 2), (3, 1), (3, 3))]
+    tiles = _walled_room()
+    spec = make_spec(kit="dungeon")
+    assert generator._furnish_zones(spec, Random(0), tiles, mine, placed, set(), [(3, 0)]) == []
+
+
+def test_areas_leave_out_pieces_past_max_density(make_spec):
+    spec = _area_spec(make_spec).model_copy(
+        update={"rules": [MaxDensityRule(type="max_density", max=0.05)]}
+    )
+    for seed in range(4):
+        game_map = generate(spec, Random(seed))
+        assert validate(game_map, spec) == [], seed
+        marks = {load_tileset().zone("dungeon", k).mark for k in DUNGEON_AREAS}
+        assert marks <= {p.kind for p in game_map.props}
+        assert len(game_map.props) < len(generate(_area_spec(make_spec), Random(seed)).props)
+
+
+def test_a_prop_dropped_for_density_doesn_t_bare_walled_in_floor(make_spec, monkeypatch):
+    from app import generator
+    from app.models import Prop, Zone
+    from app.walkable import interior, reachable
+
+    # Barrels ring one in the middle, which is laid out last, so max_density drops it first and
+    # bares a cell the ring walls in: a barrel of the ring goes too.
+    ring = [Prop(kind="barrel", x=x, y=y) for y in (2, 3, 4) for x in (4, 5, 6) if (x, y) != (5, 3)]
+    laid = [Prop(kind="mimic", x=1, y=4), *ring, Prop(kind="barrel", x=5, y=3)]
+    monkeypatch.setattr(generator, "_arrange", lambda *_: laid)
+    tiles = _walled_room(9, 7)
+    cap = density(len(laid) - 1, interior(tiles))
+    spec = make_spec(kit="dungeon").model_copy(
+        update={"rules": [MaxDensityRule(type="max_density", max=cap)]}
+    )
+    vault = [Zone(kind="vault", x=4, y=2, width=3, height=3)]
+    props = generator._furnish_zones(spec, Random(0), tiles, vault, [], set(), [(3, 0)])
+    assert Prop(kind="barrel", x=5, y=3) not in props
+    blocked = {(p.x, p.y) for p in props}
+    floor = {(x, y) for y, row in enumerate(tiles) for x, t in enumerate(row) if t == Tile.FLOOR}
+    assert floor - blocked <= reachable(tiles, blocked, (3, 0))

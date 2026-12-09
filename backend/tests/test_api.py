@@ -18,6 +18,7 @@ from app.main import app
 from app.models import MAX_OBJECTS, MAX_SIZE, GameMap
 from app.spec import MapSpec, SpecDraft
 from app.tiled import FIRST_GID, to_tiled
+from app.tileset import load_tileset
 
 client = TestClient(app)
 
@@ -109,7 +110,9 @@ def test_draw_returns_the_tiles_the_export_uses(make_spec):
     assert (drawing["width"], drawing["height"], drawing["shift"]) == (16, 13, 1)
     assert drawing["tools"] == tool_tiles("dungeon")  # So the palette shows the kit.
     # So the editor knows how many cells each prop covers.
-    assert drawing["prop_sizes"] == {"grave": [1, 2], "headstone": [1, 2]}
+    sizes = load_tileset().prop_sizes("dungeon")
+    assert drawing["prop_sizes"] == {kind: list(size) for kind, size in sizes.items()}
+    assert drawing["prop_sizes"]["grave"] == [1, 2]
 
     tiled = to_tiled(GameMap.model_validate(game_map), "dungeon")
     for name in ("floor", "walls"):

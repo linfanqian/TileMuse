@@ -594,3 +594,52 @@ def test_max_density_counts_every_cell_of_a_prop(make_spec):
     (violation,) = validate(room().model_copy(update={"props": graves}), spec)
     assert violation.code == "max_density"
     assert violation.details["objects"] == 7
+
+
+def test_missing_zone_counts_arranged_zones_by_their_mark(make_spec):
+    from app.models import Prop
+
+    spec = make_spec(kit="dungeon", zones=[{"kind": "crypt", "count": 1, "width": 2, "height": 2}])
+    graves = room().model_copy(update={"props": [Prop(kind="grave", x=4, y=2)]})
+    assert [(v.code, v.details) for v in validate(graves, spec)] == [
+        ("missing_zone", {"kind": "crypt", "expected": 1, "found": 0})
+    ]
+    marked = room().model_copy(update={"props": [Prop(kind="headstone", x=4, y=2)]})
+    assert validate(marked, spec) == []
+
+
+def test_arranged_zone_unreachable(make_spec):
+    from app.models import Prop
+
+    spec = make_spec(kit="dungeon", zones=[{"kind": "vault", "count": 1, "width": 1, "height": 1}])
+    mimic = [Prop(kind="mimic", x=5, y=3)]
+    assert validate(room().model_copy(update={"props": mimic}), spec) == []
+    walled_off = room(void=ISLAND_MOAT).model_copy(update={"props": mimic})
+    assert [(v.code, v.x, v.y, v.details) for v in validate(walled_off, spec)] == [
+        ("zone_unreachable", 5, 3, {"kind": "vault"})
+    ]
+    # A mark is only checked when the spec asks for its zone.
+    assert codes(walled_off, make_spec(kit="dungeon")) == []
+
+
+def test_a_mark_under_a_wall_doesn_t_count(make_spec):
+    from app.models import Prop
+
+    spec = make_spec(kit="dungeon", zones=[{"kind": "vault", "count": 1, "width": 1, "height": 1}])
+    marked = room().model_copy(update={"props": [Prop(kind="mimic", x=4, y=2)]})
+    assert validate(marked, spec) == []
+    tiles = [row[:] for row in marked.tiles]
+    tiles[2][4] = Tile.WALL
+    assert codes(marked.model_copy(update={"tiles": tiles}), spec) == ["missing_zone"]
+
+
+def test_a_mark_hanging_off_the_map_doesn_t_count(make_spec):
+    from app.models import Prop
+
+    # A well covers two cells down, so one on the last row reaches past the map.
+    spec = make_spec(kit="dungeon", zones=[{"kind": "shrine", "count": 1, "width": 1, "height": 2}])
+    game_map = room()
+    tiles = [row[:] for row in game_map.tiles]
+    tiles[-1][4] = Tile.FLOOR
+    off = game_map.model_copy(update={"tiles": tiles, "props": [Prop(kind="well", x=4, y=5)]})
+    assert "missing_zone" in codes(off, spec)

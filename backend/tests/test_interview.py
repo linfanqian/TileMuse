@@ -24,8 +24,11 @@ def test_prompt_describes_every_kit():
 
 def test_prompt_lists_the_zones_each_kit_fills_in():
     kits = load_tileset().kits
-    assert kits["dungeon"].zone_kinds == []
-    assert kits["farm"].zone_kinds == list(get_args(ZoneKind))
+    assert kits["factory"].zone_kinds == []
+    assert kits["dungeon"].zone_kinds == ["library", "shrine", "armory", "crypt", "mine", "vault"]
+    assert kits["farm"].zone_kinds == ["house", "farm_plot", "pen", "grove", "plaza"]
+    assert set(get_args(ZoneKind)) == {k for kit in kits.values() for k in kit.zone_kinds}
+    assert "a library of bookshelves, " in INTERVIEW_SYSTEM
     for name, kit in kits.items():
         assert f"{name}: {', '.join(kit.zone_kinds) or 'none'}" in INTERVIEW_SYSTEM
     assert "Only the town and farm kits draw a forest" in INTERVIEW_SYSTEM

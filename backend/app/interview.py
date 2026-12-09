@@ -81,8 +81,8 @@ Only the {_DECOR_KITS} kits have decor; use "none" for other kits.
 4x4 room has none.
 - objects lists each kind at most once, and the counts must fit in the interior.
 - Include one player_spawn.
-- zones are areas of an outdoor scene: {_ZONE_ABOUT}. Each kind at most once, with a count; \
-width and height are optional. "zones": [] means none, as for an indoor room. A zone keeps a \
+- zones are areas of a scene: {_ZONE_ABOUT}. Each kind at most once, with a count; \
+width and height are optional. "zones": [] means none. A zone keeps a \
 tile of floor around it, clear of the tiles just inside the walls, so it fits in \
 (width - 6) x (height - 6). \
 Use only the zones the kit fills in: {_ZONES}.
@@ -106,7 +106,8 @@ only if the user wants to choose.
 "Rectangular" and "Irregular" among the suggested answers. For an indoor room, suggest \
 "Rectangular" first and an irregular outline like a cave.
 - For an outdoor scene, ask about boundary, zones, and decor as you would any field. For an \
-indoor room, set them yourself unless the user says otherwise: "wall", [], and "none".
+indoor room, set boundary and decor yourself unless the user says otherwise: "wall" and "none". \
+Ask about zones if its kit fills any in, and otherwise set [].
 - Then ask about the one most important field that is still null or vague. Your message is that \
 question alone, in one short sentence. Don't list options or examples in it: the suggested \
 answers show next to it. In the submitted question, give the field, a one-line reason it \

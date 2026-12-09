@@ -7,10 +7,18 @@
 # A prop covers as many cells as its tile's footprint, from its top-left cell, and blocks on
 # every one of them where its catalog entry is `blocking`.
 # Zones are the areas the generator lays a scene out in. `fill` is how one fills in: house, pen
-# (a fence around animals), tilled (rows of crops), grove (trees), or landmark (a plaza around
-# one); `size` is its width and height when the spec doesn't give them, and `about` describes
-# it to the LLM. A zone named in two kits fills in the same way in both. A spec may ask for a
-# zone its kit doesn't list, which takes room but draws as plain ground.
+# (a fence around animals), tilled (rows of crops), grove (trees), landmark (a plaza around
+# one), or arrange (props); `size` is its width and height when the spec doesn't give them, and
+# `about` describes it to the LLM. A zone named in two kits fills in the same way in both. A
+# spec may ask for a zone its kit doesn't list, which takes room but draws as plain ground.
+# An arranged zone sets its `mark` prop at its center, or the middle of its bottom row with
+# `mark_at: bottom`; the validator counts the zone by it, so no other zone lays one out. Then
+# each of its `pieces` lays out props picked from `kinds`, `count` of them or as many as fit,
+# `gap` cells apart, in order: along the zone's top row (top_row), down the column through the
+# mark (column) or at its top or bottom end (column_top, column_bottom), in rows and columns
+# (rows), in its corners (corners), either side of the mark (beside_mark), or anywhere
+# (scatter). A piece that doesn't fit, or would cut the player off,
+# is left out.
 # Doors double as exits, so there is no `exit` tile.
 # No pack has a lamp or torch, so `light` uses the closest match, alarm_beacon.
 
@@ -48,6 +56,80 @@ dungeon:
   props:
     grave: grave_cross
     headstone: grave_headstone
+    bookshelf: bookshelf_tall
+    table: wooden_table
+    stool: wooden_stool
+    well: well
+    statue: spike_statue
+    blue_potion: potion_blue
+    red_potion: potion_red
+    anvil: anvil
+    barrel: wooden_barrel
+    sword: broadsword
+    battle_axe: double_axe
+    spear: spear
+    war_hammer: war_hammer
+    shield: round_shield
+    rail: rail_vertical
+    rail_top: rail_end_a
+    rail_bottom: rail_end_b
+    mine_cart: mine_cart_front
+    rocks: rocks_on_dirt
+    rubble: rubble_on_dirt
+    railing: iron_fence_left
+    open_chest: chest_open
+    mimic: mimic_chest
+  zones:
+    library:
+      fill: arrange
+      size: [6, 5]
+      about: a library of bookshelves
+      mark: table
+      pieces:
+        - {kinds: [bookshelf], place: top_row}
+        - {kinds: [stool], place: beside_mark}
+    shrine:
+      fill: arrange
+      size: [5, 4]
+      about: a shrine of statues around a well
+      mark: well
+      pieces:
+        - {kinds: [statue], place: corners}
+        - {kinds: [blue_potion, red_potion], place: scatter, count: [1, 2]}
+    armory:
+      fill: arrange
+      size: [6, 4]
+      about: an armory with an anvil and weapons
+      mark: anvil
+      pieces:
+        - {kinds: [sword, battle_axe, spear, war_hammer, shield], place: top_row}
+        - {kinds: [barrel], place: scatter, count: [1, 3]}
+    crypt:
+      fill: arrange
+      size: [7, 5]
+      about: a crypt of graves
+      mark: headstone
+      pieces:
+        - {kinds: [grave], place: rows, gap: 1}
+    mine:
+      fill: arrange
+      size: [5, 7]
+      about: a mine with a cart on its track
+      mark: mine_cart
+      pieces:
+        - {kinds: [rail_top], place: column_top}
+        - {kinds: [rail_bottom], place: column_bottom}
+        - {kinds: [rail], place: column}
+        - {kinds: [rocks, rubble], place: scatter, count: [2, 3]}
+    vault:
+      fill: arrange
+      size: [6, 4]
+      about: a vault of chests behind iron railings
+      mark: mimic
+      pieces:
+        - {kinds: [railing], place: top_row}
+        - {kinds: [open_chest], place: scatter, count: [1, 2]}
+        - {kinds: [blue_potion, red_potion], place: scatter, count: [1, 2]}
 
 town:
   description: fenced outdoor yards
