@@ -230,6 +230,33 @@ export interface components {
             /** Y */
             y: number;
         };
+        /**
+         * Decoration
+         * @description A prop or a piece of decor the editor can place, as its kit draws it.
+         */
+        Decoration: {
+            /** Kind */
+            kind: string;
+            /**
+             * Layer
+             * @enum {string}
+             */
+            layer: "prop" | "decor";
+            /** Tiles */
+            tiles: number[];
+            /** Size */
+            size: [
+                number,
+                number
+            ];
+            /** Blocking */
+            blocking: boolean;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "floor" | "wall" | "door" | "object" | "decor" | "character" | "item";
+        };
         /** DrawRequest */
         DrawRequest: {
             /**
@@ -276,6 +303,8 @@ export interface components {
                     number
                 ];
             };
+            /** Decorations */
+            decorations: components["schemas"]["Decoration"][];
         };
         /** DrawnObject */
         DrawnObject: {
