@@ -4,7 +4,7 @@ and the Tiled export."""
 from collections import deque
 from collections.abc import Collection, Sequence
 
-from app.models import BLOCKING_DECOR, Building, Decor, GameMap, Ground, Tile
+from app.models import Building, Decor, GameMap, Ground, Tile
 from app.spec import ObjectKind
 
 Cell = tuple[int, int]  # x, y
@@ -40,9 +40,9 @@ def shown_decor(game_map: GameMap) -> list[Decor]:
     ]
 
 
-def decor_blocks(game_map: GameMap) -> set[Cell]:
-    """The cells blocking decor stands on, where it shows."""
-    return {(d.x, d.y) for d in shown_decor(game_map) if d.kind in BLOCKING_DECOR}
+def decor_blocks(game_map: GameMap, blocking: Collection[str]) -> set[Cell]:
+    """The cells decor of a `blocking` kind stands on, where it shows."""
+    return {(d.x, d.y) for d in shown_decor(game_map) if d.kind in blocking}
 
 
 def neighbors(cell: Cell) -> tuple[Cell, Cell, Cell, Cell]:

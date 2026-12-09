@@ -5,13 +5,13 @@ any pack. Loading runs every check, so bad data fails here and not in a later st
 """
 
 from functools import lru_cache
-from typing import Any, Literal, Self, get_args
+from typing import Annotated, Any, Literal, Self, get_args
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.kits import ASSETS, read_kits
-from app.models import BLOCKING_DECOR, CROP_STAGES, AnimalKind, CropPlant, DecorKind
+from app.models import CROP_STAGES, AnimalKind, CropPlant, DecorKind
 from app.spec import ObjectKind, ZoneKind
 from app.walkable import BLOCKING_KINDS
 
@@ -134,8 +134,12 @@ class ThemeKit(BaseModel):
     # runs up to the gate. An animal without a tile isn't drawn.
     gate_posts: dict[GatePost, str] = {}
     animals: dict[AnimalKind, str] = {}
-    # Scattered decor; the generator places only the kinds a kit has tiles for.
+    # Scattered decor; the generator places only the kinds a kit has tiles for. Decor blocks
+    # where its entry does, and is picked as often as its weight, 1 if it has none. Landmarks
+    # are what a plaza is built around, and aren't scattered.
     decor: dict[DecorKind, str] = {}
+    decor_weights: dict[DecorKind, Annotated[int, Field(ge=1)]] = {}
+    landmarks: list[DecorKind] = []
     walls: dict[WallPiece, str]
     face_end_left: str | None = None  # ends of the lower row of a two-row top wall
     face_end_right: str | None = None
@@ -197,6 +201,13 @@ class ThemeKit(BaseModel):
         return [kind for kind, pieces in fills.items() if pieces]
 
     @model_validator(mode="after")
+    def check_decor_roles(self) -> Self:
+        for kind in (*self.decor_weights, *self.landmarks):
+            if kind not in self.decor:
+                raise ValueError(f"{kind} has a weight or is a landmark, but no decor tile")
+        return self
+
+    @model_validator(mode="after")
     def check_forest_grass(self) -> Self:
         if self.forest and not self.grass:
             raise ValueError("a kit with forest pieces needs grass to draw under the trees")
@@ -212,9 +223,10 @@ class ThemeKit(BaseModel):
     def check_objects(cls, objects: dict[ObjectKind, str]) -> dict[ObjectKind, str]:
         return _require_all(objects, OBJECT_TILE_KINDS, "object kind")
 
-    def slots(self) -> list[tuple[str, Kind]]:
-        """Every catalog entry this kit uses, with the kind its slot needs."""
-        slots: list[tuple[str | None, Kind]] = [
+    def slots(self) -> list[tuple[str, Kind | None]]:
+        """Every catalog entry this kit uses, with the kind its slot needs. Decor needs none:
+        it is an object if it blocks, and decor if not."""
+        slots: list[tuple[str | None, Kind | None]] = [
             (self.floor, "floor"),
             (self.floor_shadow_top, "floor"),
             *((name, "floor") for name in self.grass),
@@ -235,10 +247,7 @@ class ThemeKit(BaseModel):
             *((name, "decor") for stages in self.crops.values() for name in stages),
             *((name, "wall") for name in self.gate_posts.values()),
             *((name, "character") for name in self.animals.values()),
-            *(
-                (name, "object" if kind in BLOCKING_DECOR else "decor")
-                for kind, name in self.decor.items()
-            ),
+            *((name, None) for name in self.decor.values()),
             *((name, OBJECT_TILE_KINDS[kind]) for kind, name in self.objects.items()),
         ]
         return [(name, kind) for name, kind in slots if name is not None]
@@ -257,8 +266,9 @@ class Tileset(BaseModel):
                     raise ValueError(f"{theme} kit: no catalog entry named {name}")
                 if entries[name].confidence != "high":
                     raise ValueError(f"{theme} kit: {name} has not been reviewed")
-                if entries[name].kind != kind:
-                    raise ValueError(f"{theme} kit: {name} is {entries[name].kind}, not {kind}")
+                want = kind or ("object" if entries[name].blocking else "decor")
+                if entries[name].kind != want:
+                    raise ValueError(f"{theme} kit: {name} is {entries[name].kind}, not {want}")
             # A MapObject fills one cell, so a larger tile would cover cells that look free.
             crops = [(plant, name) for plant, stages in kit.crops.items() for name in stages]
             pieces = (
@@ -275,6 +285,13 @@ class Tileset(BaseModel):
                     raise ValueError(f"{theme} kit: {kind} tile {name} must fill one cell")
             _check_blocking(theme, kit, entries)
         return self
+
+    def blocking_decor(self, kit_name: str) -> frozenset[str]:
+        """The decor kinds that block movement in this kit."""
+        entries = {e.name: e for e in self.catalog.entries}
+        return frozenset(
+            k for k, name in self.kits[kit_name].decor.items() if entries[name].blocking
+        )
 
     def blocking_tiles(self, kit_name: str) -> list[int]:
         """The sheet ids that block movement where this kit draws them, in order."""
@@ -338,11 +355,6 @@ def _check_blocking(theme: str, kit: ThemeKit, entries: dict[str, TileEntry]) ->
         blocks = kind in BLOCKING_KINDS
         if entries[name].blocking != blocks:
             raise ValueError(f"{theme} kit: {kind} tile {name} must have blocking {blocks}")
-    for kind, name in kit.decor.items():
-        if entries[name].blocking != (kind in BLOCKING_DECOR):
-            raise ValueError(
-                f"{theme} kit: {kind} decor {name} must have blocking {kind in BLOCKING_DECOR}"
-            )
     blocking, walkable = _tile_use(kit, entries)
     if both := blocking & walkable:
         raise ValueError(f"{theme} kit: tiles {sorted(both)} both block and can be walked on")

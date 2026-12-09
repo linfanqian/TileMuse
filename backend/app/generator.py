@@ -20,16 +20,13 @@ from random import Random
 from typing import get_args
 
 from app.models import (
-    BLOCKING_DECOR,
     CROP_STAGES,
-    LANDMARKS,
     Animal,
     AnimalKind,
     Building,
     Crop,
     CropPlant,
     Decor,
-    DecorKind,
     GameMap,
     Ground,
     MapObject,
@@ -76,10 +73,6 @@ DECOR_PATCH = 4  # Cells between the seeded decor clumps, which blend in between
 EDGE_REACH = 4  # Decor thickens over this many cells toward the map's edge.
 PATH_CLEAR = 3  # Decor thins over this many cells toward a path.
 GROVE_CHANCE = 0.5  # How often a grove cell grows something.
-DECOR_WEIGHTS: dict[DecorKind, int] = {
-    "sprout": 3, "weeds": 3, "mushrooms": 1, "rocks": 2, "sunflower": 1,
-    "tree": 3, "pine": 2, "bush": 3, "berry_bush": 1, "log": 1, "boulder": 1,
-}  # fmt: skip
 
 
 def generate(spec: MapSpec, rng: Random) -> GameMap:
@@ -125,9 +118,11 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
     paths. Blocking decor
     keeps off the cells around zones, objects, doors, and building fronts, and is then cleared
     from wherever it cut off a cell the player could reach."""
-    kinds = load_tileset().kits[spec.kit].decor
-    if not kinds:
+    tileset = load_tileset()
+    kit = tileset.kits[spec.kit]
+    if not kit.decor:
         return []
+    blocking, landmarks = tileset.blocking_decor(spec.kit), kit.landmarks
     tiles, ground = game_map.tiles, game_map.ground
     w, h = game_map.width, game_map.height
     floor = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.FLOOR}
@@ -147,19 +142,21 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
     to_path = _distances(floor, dirt)
     noise = _blend(rng, w, h, DECOR_PATCH)
 
-    def pick(group: list[DecorKind]) -> DecorKind | None:
-        group = [k for k in group if k in kinds]
-        return rng.choices(group, [DECOR_WEIGHTS.get(k, 1) for k in group])[0] if group else None
+    def pick(group: list[str]) -> str | None:
+        return (
+            rng.choices(group, [kit.decor_weights.get(k, 1) for k in group])[0] if group else None
+        )
 
-    blockers = [k for k in DECOR_WEIGHTS if k in BLOCKING_DECOR]
-    flat = [k for k in DECOR_WEIGHTS if k not in BLOCKING_DECOR]
-    decor: dict[Cell, DecorKind] = {}
+    scattered = [k for k in kit.decor if k not in landmarks]
+    blockers = [k for k in scattered if k in blocking]
+    flat = [k for k in scattered if k not in blocking]
+    decor: dict[Cell, str] = {}
     for zone in zones:
         if zone.kind != ZoneKind.PLAZA:
             continue
         mid = zone.x + zone.width // 2
         spots = [c for c in _cells(zone) if c in floor and c not in taken | beside]
-        if spots and (landmark := pick(list(LANDMARKS))):
+        if spots and (landmark := pick(landmarks)):
             decor[min(spots, key=lambda c: (c[1], abs(c[0] - mid), c[0]))] = landmark
     for cell in sorted(floor - taken - (zoned - grove), key=lambda c: (c[1], c[0])):
         near_edge = max(0.0, 1 - (edge.get(cell, w) - 1) / EDGE_REACH)
@@ -179,7 +176,7 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
     base |= building_walls(game_map.buildings)
     areas = _areas(tiles, base, doors or objects)
     while True:
-        blocked = {c for c, k in decor.items() if k in BLOCKING_DECOR}
+        blocked = {c for c, k in decor.items() if k in blocking}
         cut_off = {
             c
             for start, area in areas
@@ -189,7 +186,7 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
             break
         # A landmark is all that shows of its plaza, so it goes last.
         around = {n for c in cut_off for n in neighbors(c)} & blocked
-        for cell in {c for c in around if decor[c] not in LANDMARKS} or around:
+        for cell in {c for c in around if decor[c] not in landmarks} or around:
             del decor[cell]
     return [
         Decor(kind=k, x=x, y=y) for (x, y), k in sorted(decor.items(), key=lambda d: d[0][::-1])
@@ -263,7 +260,7 @@ def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Ce
     homes = [
         _house(zone, rng)
         if zone.kind == ZoneKind.HOUSE
-        else _pen(zone, rng)
+        else _pen(zone, rng, spec.kit)
         if zone.kind == ZoneKind.PEN
         else None
         for zone in zones
@@ -362,7 +359,7 @@ def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Ce
 
     objects = [MapObject(kind=kind.value, x=x, y=y) for kind, (x, y) in placed]
     # Last, so a farm plot leaves the rest of the map as it would be without one.
-    fields = [_till(zone, rng) for zone in zones if zone.kind == ZoneKind.FARM_PLOT]
+    fields = [_till(zone, rng, spec.kit) for zone in zones if zone.kind == ZoneKind.FARM_PLOT]
     tilled = {cell for rows, _ in fields for cell in rows} - dirt
     crops = [crop for _, plot in fields for crop in plot if (crop.x, crop.y) in tilled]
 
@@ -468,10 +465,12 @@ def _house(zone: Zone, rng: Random) -> Building | None:
     return Building(x=x, y=zone.y, width=width, height=HOUSE_HEIGHT, door=door)
 
 
-def _till(zone: Zone, rng: Random) -> tuple[list[Cell], list[Crop]]:
+def _till(zone: Zone, rng: Random, kit: str) -> tuple[list[Cell], list[Crop]]:
     """Parallel rows of tilled soil across a farm plot, a row of grass between each two, with
-    crops on most cells: one plant a row, at mixed growth stages. The rows run down or across,
-    picked by the seed, unless the plot is one cell thick, when they run along it."""
+    crops on most cells: one of the kit's plants a row, or of any kit's if it has none, at mixed
+    growth stages. The rows run down or across, picked by the seed, unless the plot is one cell
+    thick, when they run along it."""
+    plants = list(load_tileset().kits[kit].crops) or get_args(CropPlant)
     if zone.width < 2 or zone.height < 2:
         across = zone.width >= zone.height
     else:
@@ -481,7 +480,7 @@ def _till(zone: Zone, rng: Random) -> tuple[list[Cell], list[Crop]]:
     tilled: list[Cell] = []
     crops: list[Crop] = []
     for row in range(first, breadth, 2):
-        plant = rng.choice(get_args(CropPlant))
+        plant = rng.choice(plants)
         for along in range(length):
             x, y = (zone.x + along, zone.y + row) if across else (zone.x + row, zone.y + along)
             tilled.append((x, y))
@@ -490,16 +489,17 @@ def _till(zone: Zone, rng: Random) -> tuple[list[Cell], list[Crop]]:
     return tilled, crops
 
 
-def _pen(zone: Zone, rng: Random) -> Building | None:
+def _pen(zone: Zone, rng: Random, kit: str) -> Building | None:
     """A fence around the zone but its last row, which is left in front of the gate. The gate is
     on the fence's bottom row, at a seeded place with a post on each side, and a seeded kind of
-    animal stands about the yard. None if the zone is too small for a yard and its front row."""
+    the kit's animals, or of any kit's if it has none, stands about the yard. None if the zone
+    is too small for a yard and its front row."""
     if zone.width < 3 or zone.height < 4:
         return None
     width, height = zone.width, zone.height - 1
     door = rng.randint(2, width - 3) if width >= 5 else 1
     yard = [(dx, dy) for dy in range(1, height - 1) for dx in range(1, width - 1)]
-    kind = rng.choice(get_args(AnimalKind))
+    kind = rng.choice(list(load_tileset().kits[kit].animals) or get_args(AnimalKind))
     herd = rng.sample(yard, rng.randint(1, min(PEN_ANIMALS, len(yard))))
     animals = [Animal(kind=kind, dx=dx, dy=dy) for dx, dy in sorted(herd)]
     return Building(

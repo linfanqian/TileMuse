@@ -1,14 +1,23 @@
-"""Shared contracts between pipeline stages. Imports nothing from app."""
+"""Shared contracts between pipeline stages. Imports nothing from app but kits."""
 
 from enum import IntEnum
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.kits import read_kits
+
 # The largest width or height of any map, shared with MapSpec. It bounds what the API accepts.
 MAX_SIZE = 128
 # One object per cell of the largest map.
 MAX_OBJECTS = MAX_SIZE * MAX_SIZE
+
+
+def _kit_names(field: str) -> tuple[str, ...]:
+    """Every name the kits list under `field`, in the order kits.yaml first lists them."""
+    return tuple(
+        dict.fromkeys(name for kit in read_kits().values() for name in kit.get(field) or {})
+    )
 
 
 class Tile(IntEnum):
@@ -47,7 +56,7 @@ class Zone(BaseModel):
     height: int = Field(ge=1)
 
 
-AnimalKind = Literal["sheep", "cow", "chicken"]
+AnimalKind = Literal[_kit_names("animals")]
 
 
 class Animal(BaseModel):
@@ -93,7 +102,7 @@ class Building(BaseModel):
         return self.x + self.door, self.y + self.height - 1
 
 
-CropPlant = Literal["carrot", "turnip", "corn", "tomato", "cabbage", "wheat"]
+CropPlant = Literal[_kit_names("crops")]
 CROP_STAGES = 3
 
 
@@ -107,21 +116,12 @@ class Crop(BaseModel):
     y: int
 
 
-DecorKind = Literal[
-    "sprout", "weeds", "mushrooms", "rocks", "sunflower",
-    "tree", "pine", "bush", "berry_bush", "log", "boulder", "signpost", "notice_board",
-]  # fmt: skip
-# The decor a plaza is built around, and what stands for it in a map.
-LANDMARKS: tuple[DecorKind, ...] = ("signpost", "notice_board")
-# Decor a player can't walk through. The rest is drawn on the ground and walked over.
-BLOCKING_DECOR: frozenset[str] = frozenset(
-    {"tree", "pine", "bush", "berry_bush", "log", "boulder", "signpost", "notice_board"}
-)
+DecorKind = Literal[_kit_names("decor")]
 
 
 class Decor(BaseModel):
-    """A small detail on the ground, like a flower or a tree. It is drawn, and blocks if it is
-    BLOCKING_DECOR, only on open floor: a wall, door, building, or object on its cell hides it."""
+    """A small detail on the ground, like a flower or a tree. It is drawn, and blocks if its
+    kit's tile does, only on open floor: a wall, door, building, or object on its cell hides it."""
 
     kind: DecorKind
     x: int

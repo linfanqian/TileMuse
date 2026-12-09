@@ -215,8 +215,8 @@ export interface components {
         };
         /**
          * Decor
-         * @description A small detail on the ground, like a flower or a tree. It is drawn, and blocks if it is
-         *     BLOCKING_DECOR, only on open floor: a wall, door, building, or object on its cell hides it.
+         * @description A small detail on the ground, like a flower or a tree. It is drawn, and blocks if its
+         *     kit's tile does, only on open floor: a wall, door, building, or object on its cell hides it.
          */
         Decor: {
             /**

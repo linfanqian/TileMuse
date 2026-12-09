@@ -3,6 +3,7 @@
 # A kit may use tiles from any pack.
 # `description` tells the LLM when to choose the kit. A new kit here is enough for the spec
 # and the prompts to offer it; then restart the backend and run `npm run gen:api`.
+# Decor blocks where its catalog entry is `blocking`.
 # Doors double as exits, so there is no `exit` tile.
 # No pack has a lamp or torch, so `light` uses the closest match, alarm_beacon.
 
@@ -134,6 +135,10 @@ town:
     boulder: boulder
     signpost: signpost
     notice_board: notice_board
+  # How often each decor is picked, against 1 for decor not listed here.
+  decor_weights: {sprout: 3, weeds: 3, rocks: 2, tree: 3, pine: 2, bush: 3}
+  # The decor a plaza is built around, and what stands for it in a map. It isn't scattered.
+  landmarks: [signpost, notice_board]
   objects:
     player_spawn: adventurer_a
     chest: chest_closed
@@ -238,6 +243,10 @@ farm:
     boulder: boulder
     signpost: signpost
     notice_board: notice_board
+  # How often each decor is picked, against 1 for decor not listed here.
+  decor_weights: {sprout: 3, weeds: 3, rocks: 2, tree: 3, pine: 2, bush: 3}
+  # The decor a plaza is built around, and what stands for it in a map. It isn't scattered.
+  landmarks: [signpost, notice_board]
   objects:
     player_spawn: farmer
     chest: wheat_crate
