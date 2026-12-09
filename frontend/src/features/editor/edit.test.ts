@@ -8,6 +8,7 @@ import {
   eraseObject,
   erasePieces,
   holds,
+  landing,
   movePieces,
   NONE,
   pieceAt,
@@ -329,4 +330,15 @@ test('erases everything in a selection, and tilled cells turn to grass', () => {
   })
   expect(erased.ground?.[0]).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
   expect(erasePieces(row, NONE)).toBe(row)
+})
+
+test('says where each piece would land, and which cells are blocked', () => {
+  const chest = pieceAt(row, 3, 0)
+  // The house isn't moving.
+  expect(landing(row, chest, 1, 0)).toEqual([{ x: 4, y: 0, blocked: true }])
+  expect(landing(row, chest, 0, 1)).toEqual([{ x: 3, y: 1, blocked: false }])
+  expect(landing(row, pieceAt(row, 0, 0), 7, 2)).toEqual([
+    { x: 7, y: 2, blocked: true },
+    { x: 7, y: 2, blocked: true },
+  ])
 })

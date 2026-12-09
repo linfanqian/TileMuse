@@ -1039,7 +1039,8 @@ test('Shift, Ctrl, or Cmd adds things to the selection, or takes them out', () =
   expect(screen.getByRole('alert').textContent).toBe(
     "Can't move there: it would go off the map.",
   )
-  drag(cell, [0, 0], [3, 0])
+  // Begun on a free cell, a drag draws a new box instead of carrying the selection.
+  drag(cell, [0, 1], [3, 0])
   fireEvent.click(cell(1, 0), { shiftKey: true })
   fireEvent.click(cell(1, 0), { shiftKey: true })
   // The move is measured from the last thing clicked in: the tilled cell at (1, 0).
@@ -1117,4 +1118,111 @@ test('a box begun on a house it leaves out lets a click there select the house',
   expect(onChange).not.toHaveBeenCalled()
   expect(cell(1, 1).ariaSelected).toBe('true')
   expect(cell(5, 4).ariaSelected).toBe('false')
+})
+
+// Where a dragged selection would land, and which of those cells are red.
+const ghosts = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll<HTMLElement>('.drag-ghost')).map(
+    (g) =>
+      `${parseInt(g.style.left) / 32},${parseInt(g.style.top) / 32}${g.classList.contains('blocked') ? ' blocked' : ''}`,
+  )
+
+test('dragging a selected thing moves it where it is dropped, as one edit', () => {
+  const { onChange, cell, container } = setup(field)
+  fireEvent.click(cell(3, 0))
+  fireEvent.mouseDown(cell(3, 0))
+  fireEvent.mouseEnter(cell(4, 1), held)
+  expect(ghosts(container)).toEqual(['4,1'])
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(4, 1))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(onChange.mock.lastCall?.[0].objects).toEqual([
+    { kind: 'chest', x: 4, y: 1 },
+  ])
+  expect(ghosts(container)).toEqual([])
+  expect(selectedCells()).toEqual([])
+})
+
+test('dragging any piece of a selection carries all of it from there', () => {
+  const { onChange, cell } = setup(field)
+  drag(cell, [0, 0], [3, 0])
+  drag(cell, [1, 0], [1, 1])
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const moved = onChange.mock.lastCall?.[0]
+  expect(moved.objects).toEqual([{ kind: 'chest', x: 3, y: 1 }])
+  expect(moved.decor).toEqual([{ kind: 'sunflower', x: 2, y: 1 }])
+  expect(moved.crops[0]).toMatchObject({ x: 0, y: 1 })
+  expect(moved.ground[1]).toEqual([2, 2, 0, 0, 0, 0])
+})
+
+test('a selected house drags whole, the pressed cell landing on the drop', () => {
+  const { onChange, cell } = setup(village)
+  fireEvent.click(cell(3, 1))
+  drag(cell, [1, 1], [2, 2])
+  expect(onChange.mock.lastCall?.[0].buildings).toEqual([
+    { ...village.buildings[0], x: 2, y: 2 },
+  ])
+})
+
+test("a blocked drop shows red where it can't land, and leaves everything", () => {
+  const { onChange, cell, container } = setup(field)
+  drag(cell, [0, 0], [3, 0])
+  fireEvent.mouseDown(cell(3, 0))
+  fireEvent.mouseEnter(cell(5, 2), held)
+  // The chest would land on the wall.
+  expect(ghosts(container)).toEqual(['5,2 blocked', '4,2', '2,2', '2,2', '3,2'])
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+  expect(selectedCells()).toHaveLength(4)
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't move there: (5, 2) · wall is in the way.",
+  )
+})
+
+test('Esc, leaving the map, or dropping where it began cancels a drag', () => {
+  const { onChange, cell, container } = setup(field)
+  fireEvent.click(cell(3, 0))
+  fireEvent.mouseDown(cell(3, 0))
+  fireEvent.mouseEnter(cell(4, 1), held)
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(ghosts(container)).toEqual([])
+  fireEvent.mouseUp(window)
+
+  fireEvent.mouseDown(cell(3, 0))
+  fireEvent.mouseEnter(cell(4, 1), held)
+  fireEvent.mouseLeave(screen.getByRole('grid'))
+  expect(ghosts(container)).toEqual([])
+  fireEvent.mouseUp(window)
+
+  // Back where it began, the release's click doesn't drop the selection either.
+  fireEvent.mouseDown(cell(3, 0))
+  fireEvent.mouseEnter(cell(4, 1), held)
+  fireEvent.mouseEnter(cell(3, 0), held)
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(3, 0))
+
+  // Released outside the window, where the release isn't seen.
+  fireEvent.mouseDown(cell(3, 0))
+  fireEvent.mouseEnter(cell(4, 1), held)
+  fireEvent.mouseEnter(cell(4, 1), { buttons: 0 })
+  expect(ghosts(container)).toEqual([])
+
+  expect(onChange).not.toHaveBeenCalled()
+  expect(selectedCells()).toEqual(['(3, 0)'])
+  // The next click still moves it.
+  fireEvent.click(cell(4, 1))
+  expect(onChange.mock.lastCall?.[0].objects).toEqual([
+    { kind: 'chest', x: 4, y: 1 },
+  ])
+})
+
+test('a drag begun off the selection, or with Shift, still draws a box', () => {
+  const { onChange, cell } = setup(field)
+  fireEvent.click(cell(3, 0))
+  drag(cell, [0, 0], [2, 0])
+  expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(2, 0)'])
+  drag(cell, [2, 0], [3, 0], { shiftKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(2, 0)', '(3, 0)'])
+  expect(onChange).not.toHaveBeenCalled()
 })
