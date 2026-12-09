@@ -52,6 +52,7 @@ import {
   paintTile,
   placeObject,
 } from './edit'
+import { EraserIcon, PointerIcon } from './icons'
 import { sprites, type Layers } from './sprites'
 import './MapEditor.css'
 
@@ -879,8 +880,8 @@ export default function MapEditor({
   return (
     <div className="map-editor" ref={root}>
       <div role="toolbar" aria-label="Tools" className="tool-strip">
-        {toolButton('select', '↖')}
-        {toolButton('erase', '⌫')}
+        {toolButton('select', <PointerIcon />)}
+        {toolButton('erase', <EraserIcon />)}
         <span className="tool-gap" aria-hidden />
         {(Object.keys(TILE_TOOLS) as TileTool[]).map((name) => {
           const shown = name === 'wall' && forest ? 'forest' : name
