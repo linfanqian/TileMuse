@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     # Backend then frontend on one runner per OS, so a PR waits for 3 runners, not 6.
-    timeout-minutes: 25
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
