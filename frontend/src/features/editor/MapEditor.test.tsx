@@ -1108,3 +1108,13 @@ test('a box begun on a free cell moves from there, and a click there does nothin
   expect(moved.objects).toEqual([{ kind: 'chest', x: 2, y: 1 }])
   expect(moved.decor).toEqual([{ kind: 'sunflower', x: 1, y: 1 }])
 })
+
+test('a box begun on a house it leaves out lets a click there select the house', () => {
+  const { onChange, cell } = setup(farm)
+  drag(cell, [2, 1], [5, 4])
+  expect(selectedCells()).toEqual(['(5, 4)'])
+  fireEvent.click(cell(2, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(cell(1, 1).ariaSelected).toBe('true')
+  expect(cell(5, 4).ariaSelected).toBe('false')
+})

@@ -554,7 +554,6 @@ export default function MapEditor({
       setGroup({ ...held, grab: { x, y } })
       return true
     }
-    if (held.grab?.x === x && held.grab.y === y) return true
     // Objects and buildings can land on decor, so with them in the group a click on decor
     // moves there, as with one selected; a click on anything else selects that.
     const piece = pieceAt(map, x, y)
@@ -562,6 +561,7 @@ export default function MapEditor({
       held.pieces.objects.length > 0 || held.pieces.buildings.length > 0
     const target = isEmpty(piece) || (coversDecor && piece.decor.length > 0)
     if (held.grab && target) {
+      if (held.grab.x === x && held.grab.y === y) return true
       const moved = movePieces(
         map,
         held.pieces,
