@@ -191,7 +191,7 @@ def draw_map(req: DrawRequest) -> DrawResult:
         **dict(drawing),
         tile_size=catalog.tile_size,
         columns=catalog.columns,
-        tools=tool_tiles(req.kit),
+        tools=tool_tiles(req.kit, req.map.boundary),
         prop_sizes=load_tileset().prop_sizes(req.kit),
         placeables=placeables(req.kit),
     )

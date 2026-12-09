@@ -796,11 +796,6 @@ export default function MapEditor({
       edit(paintGround(map, x, y, GROUND_TOOLS[tool]))
   }
 
-  // On a forest map, in a kit with forest pieces, walls are drawn as forest.
-  const forest = map.boundary === 'forest' && !!drawn?.drawing.tools?.forest
-  const tileName = (tile: Tile) =>
-    tile === TILE_TOOLS.wall && forest ? 'forest' : TILE_NAMES[tile]
-
   // A cell's color while the kit's tiles aren't drawn there, minus the hidden layers.
   function fill(x: number, y: number): string | undefined {
     const tile = map.tiles[y][x]
@@ -832,7 +827,7 @@ export default function MapEditor({
     const prop = p ? ` · ${plain(p.kind)}` : ''
     const g = map.ground?.[y]?.[x] ?? 0
     const ground = g && map.tiles[y][x] !== VOID ? ` · ${GROUND_NAMES[g]}` : ''
-    return `(${x}, ${y}) · ${tileName(map.tiles[y][x])}${ground}${obj}${house}${prop}`
+    return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${ground}${obj}${house}${prop}`
   }
 
   // Says why moving the pieces by (dx, dy) did nothing.
@@ -863,14 +858,13 @@ export default function MapEditor({
   }
   // A tile tool or brush paints the hovered cell, with the kit's tiles for it.
   const painting = isTileTool(tool) || isGroundTool(tool) ? tool : null
-  const paintName = painting === 'wall' ? tileName(TILE_TOOLS.wall) : painting
   const tools = drawn?.drawing.tools
-  const paintTiles = (paintName && tools?.[paintName]) || NO_TILES
+  const paintTiles = (painting && tools?.[painting]) || NO_TILES
   // What painting the cell shows. A door takes the tiles of the side it's on, its opening
-  // centered on the cell, down a side wall; in a forest it clears the way out to the ground.
+  // centered on the cell, down a side wall. An edge with no door for a side, like a forest,
+  // shows the one `door` tile: the gap.
   function paintSprite(at: Cell): Ghost {
     if (tool !== 'door') return { ...at, tiles: paintTiles }
-    if (forest) return { ...at, tiles: tools?.grass ?? NO_TILES }
     const side = doorSide(map, at.x, at.y)
     const tiles =
       (side && side !== 'top' && tools?.[`door_${side}`]) || paintTiles
@@ -1016,20 +1010,18 @@ export default function MapEditor({
         {toolButton('select', <PointerIcon />)}
         {toolButton('erase', <EraserIcon />)}
         <span className="tool-gap" aria-hidden />
-        {(Object.keys(TILE_TOOLS) as TileTool[]).map((name) => {
-          const shown = name === 'wall' && forest ? 'forest' : name
-          return toolButton(
+        {(Object.keys(TILE_TOOLS) as TileTool[]).map((name) =>
+          toolButton(
             name,
             kitIcon(
-              shown,
+              name,
               <span
                 className={`swatch swatch-${name}`}
                 style={{ background: TILE_COLORS[TILE_TOOLS[name]] }}
               />,
             ),
-            shown,
-          )
-        })}
+          ),
+        )}
         {(Object.keys(GROUND_TOOLS) as GroundTool[])
           .filter((name) => drawn?.drawing.tools?.[name])
           .map((name) =>
@@ -1220,7 +1212,7 @@ export default function MapEditor({
         action={
           placingWith
             ? `place ${about(placingWith)}`
-            : paintName && `paint ${paintName}`
+            : painting && `paint ${painting}`
         }
         size={`${map.width} × ${map.height}`}
       >
