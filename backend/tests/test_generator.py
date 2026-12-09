@@ -5,7 +5,7 @@ import pytest
 
 from app.generator import _generate, _grow, generate
 from app.models import GameMap, Ground, Tile
-from app.spec import MaxDensityRule
+from app.spec import MaxDensityRule, density
 from app.tileset import load_tileset
 from app.validator import validate
 from app.walkable import (
@@ -1221,3 +1221,26 @@ def test_areas_leave_out_pieces_past_max_density(make_spec):
         marks = {load_tileset().zone("dungeon", k).mark for k in DUNGEON_AREAS}
         assert marks <= {p.kind for p in game_map.props}
         assert len(game_map.props) < len(generate(_area_spec(make_spec), Random(seed)).props)
+
+
+def test_a_prop_dropped_for_density_doesn_t_bare_walled_in_floor(make_spec, monkeypatch):
+    from app import generator
+    from app.models import Prop, Zone
+    from app.walkable import interior, reachable
+
+    # Barrels ring one in the middle, which is laid out last, so max_density drops it first and
+    # bares a cell the ring walls in: a barrel of the ring goes too.
+    ring = [Prop(kind="barrel", x=x, y=y) for y in (2, 3, 4) for x in (4, 5, 6) if (x, y) != (5, 3)]
+    laid = [Prop(kind="mimic", x=1, y=4), *ring, Prop(kind="barrel", x=5, y=3)]
+    monkeypatch.setattr(generator, "_arrange", lambda *_: laid)
+    tiles = _walled_room(9, 7)
+    cap = density(len(laid) - 1, interior(tiles))
+    spec = make_spec(kit="dungeon").model_copy(
+        update={"rules": [MaxDensityRule(type="max_density", max=cap)]}
+    )
+    vault = [Zone(kind="vault", x=4, y=2, width=3, height=3)]
+    props = generator._furnish_zones(spec, Random(0), tiles, vault, [], set(), [(3, 0)])
+    assert Prop(kind="barrel", x=5, y=3) not in props
+    blocked = {(p.x, p.y) for p in props}
+    floor = {(x, y) for y, row in enumerate(tiles) for x, t in enumerate(row) if t == Tile.FLOOR}
+    assert floor - blocked <= reachable(tiles, blocked, (3, 0))

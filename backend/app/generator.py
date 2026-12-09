@@ -423,6 +423,14 @@ def _furnish_zones(
         for near in [{cell, *neighbors(cell)}]
         if not open_floor.isdisjoint(near)
     ]
+    cap = next((r.max for r in spec.rules if isinstance(r, MaxDensityRule)), None)
+    room = interior(tiles)
+
+    def filled() -> float:
+        return density(len(placed) + len(prop_cells([p for p, _ in props], sizes)), room)
+
+    # Dropping a prop for density can bare floor that other props wall in, so each drop is
+    # checked for reachability again.
     while True:
         blocked = prop_cells([p for p, _ in props if p.kind in blocking], sizes)
         reach = [reachable(tiles, base | blocked, start) for start, _ in areas]
@@ -437,7 +445,11 @@ def _furnish_zones(
               if walkable.isdisjoint(near)),
         )  # fmt: skip
         if not cut_off and not stuck:
-            break
+            if cap is None or filled() <= cap or all(m for _, m in props):
+                break
+            last = max(i for i, (_, m) in enumerate(props) if not m)
+            props = props[:last] + props[last + 1 :]
+            continue
         around = {n for c in cut_off for n in neighbors(c)} | stuck
         # A mark that doesn't block may be what's stuck, so it goes too.
         hit = [
@@ -447,15 +459,6 @@ def _furnish_zones(
         ]
         drop = [(p, m) for p, m in hit if not m] or hit
         props = [pm for pm in props if pm not in drop]
-    cap = next((r.max for r in spec.rules if isinstance(r, MaxDensityRule)), None)
-    room = interior(tiles)
-
-    def filled() -> float:
-        return density(len(placed) + len(prop_cells([p for p, _ in props], sizes)), room)
-
-    while cap is not None and filled() > cap and not all(m for _, m in props):
-        last = max(i for i, (_, m) in enumerate(props) if not m)
-        props = props[:last] + props[last + 1 :]
     return [p for p, _ in props]
 
 
