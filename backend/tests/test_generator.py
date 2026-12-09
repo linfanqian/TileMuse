@@ -320,22 +320,22 @@ def test_fixed_seed_golden_organic_map(make_spec):
     )
     game_map = generate(spec, Random(42))
     assert game_map.tiles == [
-        [3, 3, 3, 3, 3, 3, 1, 1, 1, 1, 1, 1, 2, 1],
-        [3, 3, 3, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1],
-        [3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [3, 3, 3, 3, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1],
+        [3, 3, 3, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1],
+        [3, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
         [3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
         [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-        [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3],
-        [1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 3],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1],
+        [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 3],
+        [1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 3, 3, 3],
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3],
     ]
     assert [(o.kind, o.x, o.y) for o in game_map.objects] == [
-        ("player_spawn", 10, 6),
-        ("cover", 6, 2),
-        ("cover", 5, 5),
-        ("cover", 7, 1),
+        ("player_spawn", 2, 3),
+        ("cover", 2, 7),
+        ("cover", 10, 6),
+        ("cover", 3, 5),
     ]
 
 
@@ -359,7 +359,14 @@ def test_organic_map_has_an_outline_and_valid_doors(make_spec, width, height, do
         top, bottom, left, right = outside_sides(game_map.tiles, (x, y))
         assert top + bottom + left + right == 1
         along = [(x - 1, y), (x + 1, y)] if top or bottom else [(x, y - 1), (x, y + 1)]
+        # The door's ends are on the same straight wall as the door, not on a corner.
         assert all(game_map.tiles[b][a] == Tile.WALL for a, b in along)
+        assert all(
+            outside_sides(game_map.tiles, cell) == (top, bottom, left, right) for cell in along
+        )
+        # Nor is the wall past each end an inner corner, whose bend an end would cover.
+        past = [(x - 2, y), (x + 2, y)] if top or bottom else [(x, y - 2), (x, y + 2)]
+        assert all(any(outside_sides(game_map.tiles, cell)) for cell in past)
     assert validate(game_map, spec) == []
 
 
@@ -472,10 +479,10 @@ def test_a_spec_without_zones_keeps_its_map(make_spec):
 
 
 GOLDEN_ZONES = [
-    ("farm_plot", 6, 5, 6, 4),
-    ("house", 11, 10, 5, 4),
-    ("house", 20, 8, 5, 4),
-    ("plaza", 13, 3, 4, 4),
+    ("farm_plot", 10, 5, 6, 4),
+    ("house", 10, 12, 5, 4),
+    ("house", 16, 10, 5, 4),
+    ("plaza", 18, 4, 4, 4),
 ]
 
 
@@ -598,7 +605,7 @@ def test_fixed_seed_paths(make_spec):
     assert (len(dirt), dirt[0], dirt[-1]) == GOLDEN_PATH
 
 
-GOLDEN_PATH = (93, (1, 4), (28, 6))
+GOLDEN_PATH = (94, (5, 3), (30, 17))
 
 
 def test_a_zone_free_map_places_objects_as_before(make_spec):
@@ -679,7 +686,7 @@ def test_fixed_seed_houses(make_spec):
     assert [(b.x, b.y, b.width, b.height, b.door) for b in first.buildings] == GOLDEN_HOUSES
 
 
-GOLDEN_HOUSES = [(20, 4, 3, 3, 1), (5, 9, 5, 3, 2), (17, 12, 5, 3, 2)]
+GOLDEN_HOUSES = [(23, 6, 5, 3, 3), (13, 12, 4, 3, 2), (6, 9, 5, 3, 2)]
 
 
 def test_only_house_zones_get_houses(make_spec):
@@ -754,7 +761,7 @@ def test_fixed_seed_farm_plots(make_spec):
     assert (len(tilled), tilled[0], tilled[-1], len(crops), crops[0]) == GOLDEN_FARM
 
 
-GOLDEN_FARM = (40, (3, 8), (18, 11), 33, ("corn", 1, 12, 7))
+GOLDEN_FARM = (41, (3, 7), (21, 12), 32, ("wheat", 1, 15, 9))
 
 
 def test_only_farm_plots_are_tilled(make_spec):
@@ -831,8 +838,8 @@ def test_fixed_seed_pens(make_spec):
 
 
 GOLDEN_PENS = [
-    (14, 5, 5, 3, 2, [("chicken", 1, 1), ("chicken", 2, 1), ("chicken", 3, 1)]),
-    (6, 13, 5, 3, 2, [("sheep", 1, 1), ("sheep", 2, 1), ("sheep", 3, 1)]),
+    (20, 5, 5, 3, 2, [("cow", 1, 1), ("cow", 2, 1)]),
+    (12, 10, 5, 3, 2, [("cow", 1, 1), ("cow", 2, 1), ("cow", 3, 1)]),
 ]
 
 
@@ -940,7 +947,7 @@ def test_fixed_seed_decor(make_spec):
     assert first.model_copy(update={"decor": []}) == plain.model_copy(update={"decor": []})
 
 
-GOLDEN_DECOR = (70, ("sprout", 8, 1), ("berry_bush", 10, 18))
+GOLDEN_DECOR = (58, ("rocks", 14, 1), ("sprout", 24, 16))
 
 
 def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make_spec):

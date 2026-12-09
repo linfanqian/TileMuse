@@ -32,6 +32,9 @@ Rules, from the tileset README:
   ground on opposite sides, and a few wall cells along the floor picked by a hash, take a lone
   tree, which gives the forest a ragged inner edge. A door's void cells out to the drawing's
   edge are a clearing, so the way out shows.
+- A wall with the outside only at one diagonal, where the outline turns inward, is an inner
+  corner, named for the corner its bend is in. Under a two-row top wall the bend is on the rim,
+  one row up, over a face framed on the side the room is on.
 - A wall with the room on every side uses the kit's bottom wall piece. A door tile inside the
   room leads nowhere, so it is drawn as floor.
 """
@@ -415,6 +418,13 @@ def _wall(
         # Fills every top-wall row: its lowest row is drawing row y + shift.
         _place(walls, x, y, entries[kit.walls[piece]])
         return
+    if shift and piece in ("inner_bl", "inner_br") and tiles[y - 1][x] == Tile.WALL:
+        # The outside is above, so the top wall's rim bends a row up, into the wall above, over
+        # the end of its face.
+        walls[y + shift - 1][x] = _lowest(entries[kit.walls[piece]])
+        face = kit.inner_face_left if piece == "inner_bl" else kit.inner_face_right
+        walls[y + shift][x] = entries[face].id if face else _lowest(entries[kit.walls["top"]])
+        return
     # Below the top wall there is room for one row, so a tall piece gives only its lowest tile.
     walls[y + shift][x] = _lowest(entries[kit.walls[piece or "bottom"]])
 
@@ -451,8 +461,8 @@ def _under_top_wall(tiles: list[list[Tile]], x: int, y: int) -> bool:
 
 
 def _wall_piece(tiles: list[list[Tile]], x: int, y: int) -> WallPiece | None:
-    """The kit wall piece for a cell, from which of its sides face the outside. None for a cell
-    with no side outside, which is inside the room."""
+    """The kit wall piece for a cell, from which of its sides face the outside, or for a cell
+    with none, which of its diagonals do. None for a cell inside the room."""
     top, bottom, left, right = outside_sides(tiles, (x, y))
     if top:
         return "corner_tl" if left else "corner_tr" if right else "top"
@@ -462,7 +472,17 @@ def _wall_piece(tiles: list[list[Tile]], x: int, y: int) -> WallPiece | None:
         return "left"
     if right:
         return "right"
-    return None
+    bends = [piece for dx, dy, piece in INNER_CORNERS if is_outside(tiles, (x + dx, y + dy))]
+    return bends[0] if len(bends) == 1 else None
+
+
+# Each diagonal step to the outside, and the inner corner across from it.
+INNER_CORNERS: tuple[tuple[int, int, WallPiece], ...] = (
+    (-1, -1, "inner_br"),
+    (1, -1, "inner_bl"),
+    (-1, 1, "inner_tr"),
+    (1, 1, "inner_tl"),
+)
 
 
 def _face_ends(

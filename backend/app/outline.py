@@ -2,8 +2,9 @@
 
 An outline is a blob inside the map's bounding box: an ellipse whose radius wobbles with the
 angle, clipped by the box, so some sides run flat along the box and others curve. Cells outside
-it are void. The blob is then tidied so the room inside is one connected piece: a cell with a
-side outside is a wall, every other cell is floor, and floor never touches the void.
+it are void. The blob is then tidied so the room inside is one connected piece: a cell next to
+the outside, diagonally included, is a wall, every other cell is floor, and floor never touches
+the void. So the wall ring has no gaps: where the outline steps, its walls join side to side.
 """
 
 import math
@@ -11,7 +12,7 @@ from collections import deque
 from random import Random
 
 from app.models import Tile
-from app.walkable import Cell, neighbors, outside_sides
+from app.walkable import Cell, neighbors, outside_sides, touches_outside
 
 HARMONICS = range(2, 6)  # Lobes around the outline. 1 would only shift it off center.
 WOBBLE = 0.3  # The radius stays within this fraction of the ellipse's.
@@ -42,8 +43,8 @@ def organic(width: int, height: int, rng: Random) -> list[list[Tile]]:
 
 def tidy(blob: list[list[Tile]]) -> list[list[Tile]]:
     """The blob's largest room, walled in. Its inside cells (no side outside) keep only their
-    largest 4-connected piece, the map becomes that piece and the cells around it, and any floor
-    cut off from the piece becomes wall."""
+    largest 4-connected piece, the map becomes that piece and the cells around it, the cells
+    next to the outside become wall, and any floor cut off from the piece becomes wall."""
     h, w = len(blob), len(blob[0])
     inner = {
         (x, y)
@@ -63,7 +64,7 @@ def tidy(blob: list[list[Tile]]) -> list[list[Tile]]:
     floor = set()
     for y in range(h):
         for x in range(w):
-            if tiles[y][x] == Tile.FLOOR and any(outside_sides(tiles, (x, y))):
+            if tiles[y][x] == Tile.FLOOR and touches_outside(tiles, (x, y)):
                 tiles[y][x] = Tile.WALL
             elif tiles[y][x] == Tile.FLOOR:
                 floor.add((x, y))

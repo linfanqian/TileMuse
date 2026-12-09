@@ -64,6 +64,14 @@ def interior(tiles: Sequence[Sequence[Tile]]) -> int:
     )
 
 
+def touches_outside(tiles: Sequence[Sequence[Tile]], cell: Cell) -> bool:
+    """True if any of the eight cells around `cell` is outside the map."""
+    x, y = cell
+    return any(
+        is_outside(tiles, (x + dx, y + dy)) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy
+    )
+
+
 def outside_sides(tiles: Sequence[Sequence[Tile]], cell: Cell) -> tuple[bool, bool, bool, bool]:
     """Whether the cell above, below, left of, and right of `cell` is outside the map."""
     x, y = cell

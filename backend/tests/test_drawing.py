@@ -291,6 +291,78 @@ def test_kits_without_forest_pieces_draw_walls_for_a_forest_boundary():
     )
 
 
+# A plus-shaped room: its outline turns inward at four inner corners, at (3, 2), (6, 2), (3, 5)
+# and (6, 5), each with the outside at one diagonal only.
+PLUS = [
+    "   ####   ",
+    "   #..#   ",
+    "####..####",
+    "#........#",
+    "#........#",
+    "####..####",
+    "   #..#   ",
+    "   ####   ",
+]
+
+
+def _plus_map() -> GameMap:
+    cells = {"#": Tile.WALL, ".": Tile.FLOOR, " ": Tile.VOID}
+    tiles = [[cells[c] for c in row] for row in PLUS]
+    return GameMap(width=len(PLUS[0]), height=len(PLUS), tiles=tiles)
+
+
+@pytest.mark.parametrize("kit", ["town", "farm"])
+def test_a_fence_turning_inward_takes_the_corner_for_the_sides_it_joins(kit):
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    walls = draw(_plus_map(), kit).walls
+    # The fence at (3, 2) joins the fence above and to its left, which is a bottom-right corner.
+    assert walls[2][3] == ids["fence_corner_br"]
+    assert walls[2][6] == ids["fence_corner_bl"]
+    assert walls[5][3] == ids["fence_corner_tr"]
+    assert walls[5][6] == ids["fence_corner_tl"]
+
+
+@pytest.mark.parametrize(
+    ("kit", "inner", "face_left", "face_right"),
+    [
+        (
+            "dungeon",
+            "stone_wall_inner_corner",
+            "stone_wall_face_edge_left",
+            "stone_wall_face_edge_right",
+        ),
+        (
+            "factory",
+            "metal_wall_inner_corner",
+            "metal_wall_face_end_left",
+            "metal_wall_face_end_right",
+        ),
+    ],
+)
+def test_a_two_row_wall_turning_inward_bends_its_rim_over_a_framed_face(
+    kit, inner, face_left, face_right
+):
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    drawing = draw(_plus_map(), kit)
+    walls, shift = drawing.walls, drawing.shift
+    assert shift == 1
+    # Under the outside: the rim bends a row up, and the face below ends on the room's side.
+    assert walls[2 + shift - 1][3] == ids[f"{inner}_br"]
+    assert walls[2 + shift][3] == ids[face_right]
+    assert walls[2 + shift - 1][6] == ids[f"{inner}_bl"]
+    assert walls[2 + shift][6] == ids[face_left]
+    # Over the outside: one tile, on the cell's own row.
+    assert walls[5 + shift][3] == ids[f"{inner}_tr"]
+    assert walls[5 + shift][6] == ids[f"{inner}_tl"]
+
+
+def test_an_inner_corner_under_painted_floor_draws_no_wall_over_it():
+    game_map = _plus_map()
+    game_map.tiles[1][3] = Tile.FLOOR
+    drawing = draw(game_map, "dungeon")
+    assert drawing.walls[1 + drawing.shift][3] is None
+
+
 def test_forest_tiles_block_in_the_export():
     blocking = set(load_tileset().blocking_tiles("town"))
     kit = load_tileset().kits["town"]
@@ -302,7 +374,7 @@ def test_forest_town_matches_golden(make_spec):
     spec = make_spec(kit="town", width=24, height=18, shape="organic", boundary="forest", doors=2)
     drawing = draw(generate(spec, Random(7)), "town")
     assert hashlib.sha256(drawing.model_dump_json(exclude={"scenery"}).encode()).hexdigest() == (
-        "de219456651f73e1edfbccbb6a1485573d3c02e177179baa8740bdaf67fee142"
+        "a88f05f713f6cee3b5ebb2ceb749333240c3b2f4db57c3ad85cacba6f6f30982"
     )
 
 

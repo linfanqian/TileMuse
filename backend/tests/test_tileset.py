@@ -52,6 +52,7 @@ def kit(**overrides: Any) -> dict[str, Any]:
     """A complete kit that uses the entries from `tiles`."""
     pieces = ("top", "bottom", "left", "right")
     corners = ("corner_tl", "corner_tr", "corner_bl", "corner_br")
+    corners += ("inner_tl", "inner_tr", "inner_bl", "inner_br")
     return {
         "description": "a kit",
         "floor": "floor",

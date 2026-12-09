@@ -610,18 +610,29 @@ def _organic_outline(spec: MapSpec, rng: Random) -> tuple[list[list[Tile]], list
 
 def _outline_doors(tiles: list[list[Tile]], count: int, rng: Random) -> list[Cell] | None:
     """Door spots on straight runs of wall, spread out: the first at random, each next one as
-    far as it can be from those chosen. A spot needs wall on both sides along the run, for the
-    door's ends, and floor across from the outside. Spots stay 3 apart, so doors never share
-    a wall end. None if there aren't enough."""
+    far as it can be from those chosen. A spot needs straight wall on both sides along the run,
+    for the door's ends, so an end never covers a corner, and floor across from the outside.
+    The wall past each end isn't an inner corner either, whose bend a two-row wall draws into
+    the cell above it, so a side door's end there would cover it.
+    Spots stay 3 apart, so doors never share a wall end. None if there aren't enough."""
     spots = []
     for y, row in enumerate(tiles):
         for x, tile in enumerate(row):
             sides = outside_sides(tiles, (x, y))
             if tile != Tile.WALL or sum(sides) != 1:
                 continue
-            along = ((x - 1, y), (x + 1, y)) if sides[0] or sides[1] else ((x, y - 1), (x, y + 1))
+            across = sides[0] or sides[1]
+            along = ((x - 1, y), (x + 1, y)) if across else ((x, y - 1), (x, y + 1))
+            past = ((x - 2, y), (x + 2, y)) if across else ((x, y - 2), (x, y + 2))
             ix, iy = _inside(tiles, (x, y))
-            if tiles[iy][ix] == Tile.FLOOR and all(tiles[b][a] == Tile.WALL for a, b in along):
+            if (
+                tiles[iy][ix] == Tile.FLOOR
+                and all(
+                    tiles[b][a] == Tile.WALL and outside_sides(tiles, (a, b)) == sides
+                    for a, b in along
+                )
+                and all(any(outside_sides(tiles, cell)) for cell in past)
+            ):
                 spots.append((x, y))
     if not spots:
         return None

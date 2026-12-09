@@ -4,7 +4,7 @@ import pytest
 
 from app.models import Tile
 from app.outline import organic, tidy
-from app.walkable import outside_sides, reachable
+from app.walkable import outside_sides, reachable, touches_outside
 
 SIZES = [(6, 6), (12, 9), (20, 14), (40, 30), (128, 16)]
 
@@ -25,9 +25,10 @@ def test_outline_is_one_walled_room(width, height, seed):
     assert len(tiles) == height and all(len(row) == width for row in tiles)
     floor = floor_of(tiles)
     assert floor
-    # One piece, and no floor touches the outside: walls close it in.
+    # One piece, and no floor touches the outside, not even at a corner: walls close it in.
     assert reachable(tiles, set(), min(floor)) == floor
     assert not any(any(outside_sides(tiles, cell)) for cell in floor)
+    assert not any(touches_outside(tiles, cell) for cell in floor)
     # Every wall borders the floor, so there are no stray walls.
     for y, row in enumerate(tiles):
         for x, tile in enumerate(row):
