@@ -222,12 +222,28 @@ def test_interview_asks_about_the_scene_fields(fake_llm, field, suggestions):
     fake_llm.reply("What should it look like?", submit={"draft": draft, "question": question})
     *_, result = run_interview(SCENE)
     # What Claude asks is up to the prompt; this checks the prompt says to ask, and the answer.
-    assert (
-        "For an outdoor scene, ask about shape, boundary, zones, and decor"
-        in (fake_llm.requests[0]["system"])
-    )
+    system = fake_llm.requests[0]["system"]
+    assert "Ask about shape for every map, indoor rooms too" in system
+    assert "For an outdoor scene, ask about boundary, zones, and decor" in system
     assert result.question == Question.model_validate(question)
     assert field in result.draft.missing()
+
+
+def test_interview_asks_about_the_shape_of_an_indoor_room(fake_llm):
+    draft = SpecDraft(theme="dungeon", kit="dungeon").model_dump()
+    question = {
+        "field": "shape",
+        "reason": "It sets the outline of the room.",
+        "suggestions": ["Rectangular", "Irregular, like a cave"],
+    }
+    fake_llm.reply("What shape is it?", submit={"draft": draft, "question": question})
+    *_, result = run_interview([ChatMessage(role="user", content="a dungeon")])
+    # The prompt no longer sets an indoor room's shape without asking.
+    system = fake_llm.requests[0]["system"]
+    assert '"rect", "wall", [], and "none"' not in system
+    assert 'Rectangular" first' in system
+    assert result.question == Question.model_validate(question)
+    assert "shape" in result.draft.missing()
 
 
 def test_interview_returns_a_scene_spec(fake_llm, make_spec):
