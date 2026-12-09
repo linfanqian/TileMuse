@@ -925,3 +925,110 @@ test('a wheel step too small to change the cell size does not redraw the grid', 
   expect(cellSize()).toBe('33px')
   expect(commits).toHaveBeenCalled()
 })
+
+// Open grass: two tilled cells with a crop, a flower, a chest, and a wall at the bottom right.
+const field: GameMap = {
+  width: 6,
+  height: 3,
+  boundary: 'wall',
+  tiles: [
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 1],
+  ],
+  ground: [
+    [2, 2, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+  ],
+  objects: [{ kind: 'chest', x: 3, y: 0 }],
+  buildings: [],
+  crops: [{ plant: 'wheat', stage: 2, x: 0, y: 0 }],
+  decor: [{ kind: 'sunflower', x: 2, y: 0 }],
+}
+const selectedCells = () =>
+  screen
+    .getAllByRole('gridcell')
+    .filter((c) => c.ariaSelected === 'true')
+    .map((c) => c.getAttribute('aria-label')?.split(' · ')[0])
+
+function drag(
+  cell: (x: number, y: number) => HTMLElement,
+  from: [number, number],
+  to: [number, number],
+  keys = {},
+) {
+  fireEvent.mouseDown(cell(...from), keys)
+  fireEvent.mouseEnter(cell(...to), held)
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(...to))
+}
+
+test('a select drag boxes everything in it, which then moves together as one edit', () => {
+  const { onChange, cell } = setup(field)
+  drag(cell, [0, 0], [3, 1])
+  expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(2, 0)', '(3, 0)'])
+  expect(onChange).not.toHaveBeenCalled()
+  // A free cell does nothing until a selected cell is clicked to move from.
+  fireEvent.click(cell(4, 1))
+  expect(selectedCells()).toEqual([])
+  drag(cell, [0, 0], [3, 1])
+  fireEvent.click(cell(1, 0))
+  fireEvent.click(cell(2, 1))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const moved = onChange.mock.lastCall?.[0]
+  expect(moved.objects).toEqual([{ kind: 'chest', x: 4, y: 1 }])
+  expect(moved.decor).toEqual([{ kind: 'sunflower', x: 3, y: 1 }])
+  expect(moved.crops[0]).toMatchObject({ x: 1, y: 1 })
+  expect(moved.ground[1]).toEqual([0, 2, 2, 0, 0, 0])
+  expect(selectedCells()).toEqual([])
+})
+
+test('a blocked move leaves the map and the selection as they are', () => {
+  const { onChange, cell } = setup(field)
+  drag(cell, [0, 0], [3, 0])
+  fireEvent.click(cell(3, 0))
+  // The chest would land on the wall.
+  fireEvent.click(cell(5, 2))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(selectedCells()).toHaveLength(4)
+  // A box with nothing in it selects nothing.
+  drag(cell, [3, 1], [4, 2])
+  expect(selectedCells()).toEqual([])
+})
+
+test('Shift, Ctrl, or Cmd adds things to the selection, or takes them out', () => {
+  const { onChange, cell } = setup(field)
+  fireEvent.click(cell(3, 0))
+  fireEvent.click(cell(2, 0), { shiftKey: true })
+  fireEvent.click(cell(0, 0), { ctrlKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(2, 0)', '(3, 0)'])
+  fireEvent.click(cell(2, 0), { metaKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(3, 0)'])
+  // A box with Shift adds what it holds.
+  drag(cell, [1, 0], [2, 1], { shiftKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(2, 0)', '(3, 0)'])
+  // The move is measured from the last thing clicked in: the tilled cell at (0, 0).
+  fireEvent.click(cell(0, 1))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const moved = onChange.mock.lastCall?.[0]
+  expect(moved.objects).toEqual([{ kind: 'chest', x: 3, y: 1 }])
+  expect(moved.ground[1]).toEqual([2, 2, 0, 0, 0, 0])
+})
+
+test('a plain click on something outside the selection selects just that', () => {
+  const { cell } = setup(field)
+  drag(cell, [0, 0], [2, 0])
+  fireEvent.click(cell(3, 0))
+  expect(selectedCells()).toEqual(['(3, 0)'])
+})
+
+test('picking erase erases the whole selection as one edit', () => {
+  const { onChange, cell, tool } = setup(field)
+  drag(cell, [0, 0], [3, 0])
+  tool('erase')
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const erased = onChange.mock.lastCall?.[0]
+  expect(erased).toMatchObject({ objects: [], decor: [], crops: [] })
+  expect(erased.ground[0]).toEqual([0, 0, 0, 0, 0, 0])
+})

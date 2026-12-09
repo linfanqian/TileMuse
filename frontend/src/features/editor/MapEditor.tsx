@@ -20,9 +20,22 @@ import {
   type Tile,
 } from '../../api/client'
 import {
+  boxOf,
   cellKey,
+  cellsOfPieces,
   decorAt,
   eraseObject,
+  erasePieces,
+  holds,
+  isEmpty,
+  movePieces,
+  NONE,
+  pieceAt,
+  piecesIn,
+  union,
+  without,
+  type Box,
+  type Pieces,
   inYard,
   indexBuildings,
   indexObjects,
@@ -105,6 +118,10 @@ type Cell = { x: number; y: number }
 type Drawn = { map: GameMap; drawing: Drawing }
 type SetHover = (cell: Cell | null) => void
 
+// Shift, Ctrl, or Cmd: a click or box adds to the selection.
+const adds = (event: MouseEvent) =>
+  event.shiftKey || event.ctrlKey || event.metaKey
+
 const isTileTool = (tool: Tool): tool is TileTool => tool in TILE_TOOLS
 const isGroundTool = (tool: Tool): tool is GroundTool => tool in GROUND_TOOLS
 
@@ -152,6 +169,14 @@ export default function MapEditor({
 }: Props) {
   const [tool, setTool] = useState<Tool>('select')
   const [selected, setSelected] = useState<Cell | null>(null)
+  // Things selected together, by a box or Shift, Ctrl, or Cmd, in the map they were picked in,
+  // and the cell a move is measured from: the last one clicked into the selection.
+  const [group, setGroup] = useState<{
+    map: GameMap
+    pieces: Pieces
+    grab: Cell | null
+  } | null>(null)
+  const held = group?.map === saved ? group : null
   // The newest drawing from the backend. A failed request keeps the last one.
   const [drawn, setDrawn] = useState<Drawn | null>(null)
   // What the canvas shows right now, set by the canvas once it has painted. Null until then,
@@ -343,9 +368,12 @@ export default function MapEditor({
   const buildingOn = (x: number, y: number) =>
     buildingIndex.get(cellKey(x, y)) ?? -1
 
+  // Picking erase with things selected together erases them.
   function chooseTool(next: Tool) {
+    if (next === 'erase' && held) edit(erasePieces(map, held.pieces))
     setTool(next)
     setSelected(null)
+    setGroup(null)
   }
 
   function edit(next: GameMap) {
@@ -376,8 +404,19 @@ export default function MapEditor({
     return on
   }
 
+  // Where a select drag began, and whether it adds to the selection; and the box it spans
+  // once it reaches another cell.
+  const boxFrom = useRef<{ cell: Cell; add: boolean } | null>(null)
+  const [dragBox, setDragBox] = useState<Box | null>(null)
+  const endBox = useRef<(() => void) | null>(null)
+
   function press(event: MouseEvent, x: number, y: number) {
     stroked.current = false
+    if (event.button === 0 && tool === 'select') {
+      event.preventDefault()
+      boxFrom.current = { cell: { x, y }, add: adds(event) }
+      return
+    }
     if (event.button !== 0 || !strokes) return
     // Keeps the drag from selecting text.
     event.preventDefault()
@@ -392,12 +431,24 @@ export default function MapEditor({
   const endStroke = useRef<(() => void) | null>(null)
 
   function cross(event: MouseEvent, x: number, y: number) {
+    const from = boxFrom.current?.cell
+    if (from) {
+      if ((event.buttons & 1) === 0) {
+        boxFrom.current = null
+        return endBox.current?.()
+      }
+      if (dragBox || from.x !== x || from.y !== y)
+        setDragBox(boxOf(from, { x, y }))
+      return
+    }
     if (!stroking.current || !live) return
     // Released outside the window, where the release isn't seen: the drag ended there.
     if ((event.buttons & 1) === 0) return endStroke.current?.()
     // Back on the map after leaving it, the drag goes on from here.
-    const from = last.current ?? { x, y }
-    stroking.current = brush(stroking.current, line(from, { x, y }))
+    stroking.current = brush(
+      stroking.current,
+      line(last.current ?? { x, y }, { x, y }),
+    )
     last.current = { x, y }
     setStroke(stroking.current)
   }
@@ -420,6 +471,85 @@ export default function MapEditor({
       window.removeEventListener('mouseup', end)
     }
   }, [stroke, live, saved, onChange])
+
+  // What is selected before a Shift, Ctrl, or Cmd click or box adds to it.
+  const picked = (): Pieces =>
+    held?.pieces ?? (selected ? pieceAt(map, selected.x, selected.y) : NONE)
+
+  // A box drag selects everything in the box, or adds it to the selection.
+  useEffect(() => {
+    if (!dragBox) return
+    const end = () => {
+      const add = boxFrom.current?.add ?? false
+      boxFrom.current = null
+      stroked.current = true
+      setDragBox(null)
+      const inside = piecesIn(map, dragBox)
+      const pieces = add ? union(picked(), inside) : inside
+      setSelected(null)
+      setGroup(
+        isEmpty(pieces)
+          ? null
+          : { map, pieces, grab: add ? (held?.grab ?? selected) : null },
+      )
+    }
+    endBox.current = end
+    window.addEventListener('mouseup', end)
+    return () => {
+      endBox.current = null
+      window.removeEventListener('mouseup', end)
+    }
+  })
+
+  const groupCells = useMemo(
+    () => (held ? cellsOfPieces(held.map, held.pieces) : new Set<string>()),
+    [held],
+  )
+
+  // Shift, Ctrl, or Cmd with a click adds the thing on the cell to the selection, or takes it
+  // out if it is in.
+  function toggle(x: number, y: number) {
+    const piece = pieceAt(map, x, y)
+    if (isEmpty(piece)) return
+    const was = picked()
+    const out = holds(was, piece)
+    const pieces = out ? without(was, piece) : union(was, piece)
+    const grab = held?.grab ?? selected
+    const keepGrab =
+      grab && !(out && cellsOfPieces(map, piece).has(cellKey(grab.x, grab.y)))
+    setSelected(null)
+    setGroup(
+      isEmpty(pieces)
+        ? null
+        : { map, pieces, grab: out ? (keepGrab ? grab : null) : { x, y } },
+    )
+  }
+
+  // With things selected together, a click on one of them makes it the grab point, and a
+  // click on a free cell then moves them all by its offset from there. Returns false when the
+  // click is left to the single selection, which drops the group.
+  function moveGroup(x: number, y: number): boolean {
+    if (!held) return false
+    if (groupCells.has(cellKey(x, y))) {
+      setGroup({ ...held, grab: { x, y } })
+      return true
+    }
+    if (held.grab && isEmpty(pieceAt(map, x, y))) {
+      const moved = movePieces(
+        map,
+        held.pieces,
+        x - held.grab.x,
+        y - held.grab.y,
+      )
+      if (moved !== map) {
+        edit(moved)
+        setGroup(null)
+      }
+      return true
+    }
+    setGroup(null)
+    return false
+  }
 
   // The building the selection holds: one clicked on away from any object.
   const selectedHouse =
@@ -462,13 +592,16 @@ export default function MapEditor({
     }
   }
 
-  function click(x: number, y: number) {
+  function click(event: MouseEvent, x: number, y: number) {
+    boxFrom.current = null
     if (stroked.current) {
       stroked.current = false
       return
     }
-    if (tool === 'select') select(x, y)
-    else if (tool === 'erase') edit(eraseObject(map, x, y))
+    if (tool === 'select') {
+      if (adds(event)) toggle(x, y)
+      else if (!moveGroup(x, y)) select(x, y)
+    } else if (tool === 'erase') edit(eraseObject(map, x, y))
     else if (isTileTool(tool)) edit(paintTile(map, x, y, TILE_TOOLS[tool]))
     else if (isGroundTool(tool))
       edit(paintGround(map, x, y, GROUND_TOOLS[tool]))
@@ -629,9 +762,12 @@ export default function MapEditor({
             {map.tiles.flatMap((row, y) =>
               row.map((_, x) => {
                 const i = objectOn(x, y)
+                const isGrab = held?.grab?.x === x && held.grab.y === y
                 const isSelected =
                   (selected?.x === x && selected.y === y) ||
-                  (selectedHouse !== -1 && buildingOn(x, y) === selectedHouse)
+                  (selectedHouse !== -1 &&
+                    buildingOn(x, y) === selectedHouse) ||
+                  groupCells.has(cellKey(x, y))
                 const isShown = highlight?.x === x && highlight.y === y
                 const color = needsColor(x, y)
                 return (
@@ -640,7 +776,7 @@ export default function MapEditor({
                     role="gridcell"
                     aria-label={describe({ x, y })}
                     aria-selected={isSelected}
-                    onClick={() => click(x, y)}
+                    onClick={(event) => click(event, x, y)}
                     onMouseDown={(event) => press(event, x, y)}
                     onMouseEnter={(event) => {
                       setHover.current?.({ x, y })
@@ -652,8 +788,10 @@ export default function MapEditor({
                       display: 'grid',
                       placeItems: 'center',
                       background: color ? fill(x, y) : undefined,
-                      outline: isSelected ? '2px solid #2f7de1' : undefined,
-                      outlineOffset: -2,
+                      outline: isSelected
+                        ? `${isGrab ? 4 : 2}px solid #2f7de1`
+                        : undefined,
+                      outlineOffset: isGrab ? -4 : -2,
                       // Inside the cell, so it shows next to a selection outline. A small
                       // cell would be covered by it, so there it goes around the cell.
                       boxShadow: isShown
@@ -677,6 +815,18 @@ export default function MapEditor({
                   </div>
                 )
               }),
+            )}
+            {dragBox && (
+              <div
+                aria-hidden
+                className="select-box"
+                style={{
+                  left: dragBox.x0 * cell,
+                  top: dragBox.y0 * cell,
+                  width: (dragBox.x1 - dragBox.x0 + 1) * cell,
+                  height: (dragBox.y1 - dragBox.y0 + 1) * cell,
+                }}
+              />
             )}
           </div>
         </div>

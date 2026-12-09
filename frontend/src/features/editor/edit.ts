@@ -194,3 +194,240 @@ export function line(
     y: Math.round(from.y + ((to.y - from.y) * i) / (steps || 1)),
   }))
 }
+
+type Cell = { x: number; y: number }
+
+// The map with every list, as maps saved before buildings, decor, or crops existed lack some.
+const full = (map: GameMap): GameMap => ({
+  ...map,
+  buildings: map.buildings ?? [],
+  decor: map.decor ?? [],
+  crops: map.crops ?? [],
+})
+
+// A box of cells, both corners included.
+export type Box = { x0: number; y0: number; x1: number; y1: number }
+
+// The box with two cells at opposite corners.
+export const boxOf = (a: Cell, b: Cell): Box => ({
+  x0: Math.min(a.x, b.x),
+  y0: Math.min(a.y, b.y),
+  x1: Math.max(a.x, b.x),
+  y1: Math.max(a.y, b.y),
+})
+
+const inBox = (box: Box, x: number, y: number) =>
+  x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1
+
+// Things that move together, by index into the map's lists, and tilled cells by cellKey.
+export type Pieces = {
+  objects: number[]
+  buildings: number[]
+  decor: number[]
+  crops: number[]
+  tilled: string[]
+}
+
+export const NONE: Pieces = {
+  objects: [],
+  buildings: [],
+  decor: [],
+  crops: [],
+  tilled: [],
+}
+const LISTS = ['objects', 'buildings', 'decor', 'crops', 'tilled'] as const
+
+export const isEmpty = (p: Pieces) =>
+  LISTS.every((list) => p[list].length === 0)
+
+const isTilled = (map: GameMap, x: number, y: number) =>
+  map.tiles[y]?.[x] === 0 && map.ground?.[y]?.[x] === 2
+
+// The decor that shows: on open floor, with no object or building on its cell.
+function shownDecor(map: GameMap): number[] {
+  const objects = indexObjects(map)
+  const buildings = indexBuildings(map)
+  return map.decor.flatMap((d, i) =>
+    map.tiles[d.y]?.[d.x] === 0 &&
+    !objects.has(cellKey(d.x, d.y)) &&
+    !buildings.has(cellKey(d.x, d.y))
+      ? [i]
+      : [],
+  )
+}
+
+// Everything a box holds: its objects, the buildings wholly inside it, the decor that shows,
+// its crops, and its tilled floor.
+export function piecesIn(given: GameMap, box: Box): Pieces {
+  const map = full(given)
+  const within = (list: Cell[]) =>
+    list.flatMap((c, i) => (inBox(box, c.x, c.y) ? [i] : []))
+  const tilled = []
+  for (let y = box.y0; y <= box.y1; y++)
+    for (let x = box.x0; x <= box.x1; x++)
+      if (isTilled(map, x, y)) tilled.push(cellKey(x, y))
+  return {
+    objects: within(map.objects),
+    buildings: within(map.buildings).filter((i) => {
+      const b = map.buildings[i]
+      return inBox(box, b.x + b.width - 1, b.y + b.height - 1)
+    }),
+    decor: shownDecor(map).filter((i) =>
+      inBox(box, map.decor[i].x, map.decor[i].y),
+    ),
+    crops: within(map.crops),
+    tilled,
+  }
+}
+
+// The one thing a click on a cell picks: its object, or else the building covering it, or else
+// its decor, or else its tilled ground and crop together.
+export function pieceAt(given: GameMap, x: number, y: number): Pieces {
+  const map = full(given)
+  const object = objectAt(map, x, y)
+  if (object !== -1) return { ...NONE, objects: [object] }
+  const building = buildingAt(map, x, y)
+  if (building !== -1) return { ...NONE, buildings: [building] }
+  const decor = decorAt(map, x, y)
+  if (decor !== -1) return { ...NONE, decor: [decor] }
+  const crop = map.crops.findIndex((c) => c.x === x && c.y === y)
+  return {
+    ...NONE,
+    crops: crop === -1 ? [] : [crop],
+    tilled: isTilled(map, x, y) ? [cellKey(x, y)] : [],
+  }
+}
+
+export function union(a: Pieces, b: Pieces): Pieces {
+  const both = (list: (typeof LISTS)[number]) => [
+    ...new Set<number | string>([...a[list], ...b[list]]),
+  ]
+  return Object.fromEntries(LISTS.map((l) => [l, both(l)])) as Pieces
+}
+
+export function without(a: Pieces, b: Pieces): Pieces {
+  const left = (list: (typeof LISTS)[number]) =>
+    (a[list] as (number | string)[]).filter(
+      (item) => !(b[list] as (number | string)[]).includes(item),
+    )
+  return Object.fromEntries(LISTS.map((l) => [l, left(l)])) as Pieces
+}
+
+export const holds = (a: Pieces, b: Pieces) =>
+  !isEmpty(b) &&
+  LISTS.every((list) =>
+    (b[list] as (number | string)[]).every((item) =>
+      (a[list] as (number | string)[]).includes(item),
+    ),
+  )
+
+const cellsOf = (b: Building): Cell[] =>
+  Array.from({ length: b.width * b.height }, (_, i) => ({
+    x: b.x + (i % b.width),
+    y: b.y + Math.floor(i / b.width),
+  }))
+
+const parse = (key: string): Cell => {
+  const [x, y] = key.split(',').map(Number)
+  return { x, y }
+}
+
+// The cells the pieces are on, by cellKey.
+export function cellsOfPieces(given: GameMap, p: Pieces): Set<string> {
+  const map = full(given)
+  const cells = [
+    ...p.objects.map((i) => map.objects[i]),
+    ...p.buildings.flatMap((i) => cellsOf(map.buildings[i])),
+    ...p.decor.map((i) => map.decor[i]),
+    ...p.crops.map((i) => map.crops[i]),
+  ]
+  return new Set([...cells.map((c) => cellKey(c.x, c.y)), ...p.tilled])
+}
+
+// Moves the pieces by (dx, dy), as one edit. Does nothing unless every piece lands on floor
+// no other piece is on. An object or building can land on decor, which it hides, as when it
+// moves alone; decor, crops, and tilled cells can't. Tilled cells leave grass behind.
+export function movePieces(
+  given: GameMap,
+  p: Pieces,
+  dx: number,
+  dy: number,
+): GameMap {
+  if (isEmpty(p) || (dx === 0 && dy === 0)) return given
+  const map = full(given)
+  const others = <T>(list: T[], picked: number[]) =>
+    list.filter((_, i) => !picked.includes(i))
+  const keys = (cells: Cell[]) => new Set(cells.map((c) => cellKey(c.x, c.y)))
+  const blocked = keys([
+    ...others(map.objects, p.objects),
+    ...others(map.buildings, p.buildings).flatMap(cellsOf),
+    ...others(map.crops, p.crops),
+  ])
+  for (let y = 0; y < map.height; y++)
+    for (let x = 0; x < map.width; x++)
+      if (isTilled(map, x, y) && !p.tilled.includes(cellKey(x, y)))
+        blocked.add(cellKey(x, y))
+  const covered = keys(others(map.decor, p.decor))
+  const lands = (cells: Cell[], onDecor: boolean) =>
+    cells.every(({ x, y }) => {
+      const key = cellKey(x + dx, y + dy)
+      return (
+        map.tiles[y + dy]?.[x + dx] === 0 &&
+        !blocked.has(key) &&
+        (onDecor || !covered.has(key))
+      )
+    })
+  const tilled = p.tilled.map(parse)
+  const fits =
+    lands(
+      [
+        ...p.objects.map((i) => map.objects[i]),
+        ...p.buildings.flatMap((i) => cellsOf(map.buildings[i])),
+      ],
+      true,
+    ) &&
+    lands(
+      [
+        ...p.decor.map((i) => map.decor[i]),
+        ...p.crops.map((i) => map.crops[i]),
+        ...tilled,
+      ],
+      false,
+    )
+  if (!fits) return given
+  const shift = <T extends Cell>(list: T[], picked: number[]) =>
+    list.map((item, i) =>
+      picked.includes(i) ? { ...item, x: item.x + dx, y: item.y + dy } : item,
+    )
+  const next: GameMap = {
+    ...map,
+    objects: shift(map.objects, p.objects),
+    buildings: shift(map.buildings, p.buildings),
+    decor: shift(map.decor, p.decor),
+    crops: shift(map.crops, p.crops),
+  }
+  if (tilled.length === 0) return next
+  const ground = map.ground!.map((row) => [...row])
+  for (const { x, y } of tilled) ground[y][x] = 0
+  for (const { x, y } of tilled) ground[y + dy][x + dx] = 2
+  return { ...next, ground }
+}
+
+// Erases the pieces, as one edit. Tilled cells turn back to grass.
+export function erasePieces(given: GameMap, p: Pieces): GameMap {
+  if (isEmpty(p)) return given
+  const map = full(given)
+  const keep = <T>(list: T[], picked: number[]) =>
+    list.filter((_, i) => !picked.includes(i))
+  const next: GameMap = {
+    ...map,
+    objects: keep(map.objects, p.objects),
+    buildings: keep(map.buildings, p.buildings),
+    decor: keep(map.decor, p.decor),
+    crops: keep(map.crops, p.crops),
+  }
+  if (p.tilled.length === 0) return next
+  const ground = map.ground!.map((row) => [...row])
+  for (const { x, y } of p.tilled.map(parse)) ground[y][x] = 0
+  return { ...next, ground }
+}
