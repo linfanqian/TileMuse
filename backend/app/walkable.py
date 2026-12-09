@@ -4,13 +4,16 @@ and the Tiled export."""
 from collections import deque
 from collections.abc import Collection, Sequence
 
-from app.models import BLOCKING_DECOR, Building, Decor, GameMap, Tile
+from app.models import BLOCKING_DECOR, Building, Decor, GameMap, Ground, Tile
 from app.spec import ObjectKind
 
 Cell = tuple[int, int]  # x, y
 
 BLOCKING_KINDS = {ObjectKind.COVER, ObjectKind.CHEST, ObjectKind.LIGHT}
 WALKABLE = {Tile.FLOOR, Tile.DOOR}
+# Tilled cells and crops at most this many cells apart, across and down, are one farm plot. A
+# plot's rows have a row of grass between each two, and the generator keeps plots further apart.
+FARM_GAP = 2
 
 
 def building_walls(buildings: Collection[Building]) -> set[Cell]:
@@ -111,3 +114,28 @@ def reachable(tiles: Sequence[Sequence[Tile]], blocked: Collection[Cell], start:
                 seen.add(cell)
                 queue.append(cell)
     return seen
+
+
+def farm_plots(game_map: GameMap) -> list[set[Cell]]:
+    """The map's farm plots: its tilled floor and crops, in groups of cells at most FARM_GAP
+    apart. Ordered by each plot's first cell, top row first."""
+    tilled = {
+        (x, y)
+        for y, row in enumerate(game_map.ground or [])
+        for x, g in enumerate(row)
+        if g == Ground.TILLED and game_map.tiles[y][x] == Tile.FLOOR
+    } | {(c.x, c.y) for c in game_map.crops if game_map.tiles[c.y][c.x] == Tile.FLOOR}
+    plots: list[set[Cell]] = []
+    for start in sorted(tilled, key=lambda c: (c[1], c[0])):
+        if any(start in plot for plot in plots):
+            continue
+        plot, queue = {start}, deque([start])
+        while queue:
+            x, y = queue.popleft()
+            for dy in range(-FARM_GAP, FARM_GAP + 1):
+                for dx in range(-FARM_GAP, FARM_GAP + 1):
+                    if (cell := (x + dx, y + dy)) in tilled and cell not in plot:
+                        plot.add(cell)
+                        queue.append(cell)
+        plots.append(plot)
+    return plots

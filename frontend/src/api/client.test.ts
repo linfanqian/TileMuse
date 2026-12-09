@@ -87,7 +87,6 @@ const map = {
   tiles: [[0]],
   objects: [],
   boundary: 'wall',
-  zones: [],
   buildings: [],
   crops: [],
   decor: [],

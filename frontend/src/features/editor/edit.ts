@@ -5,7 +5,6 @@ import type {
   Ground,
   ObjectKind,
   Tile,
-  Zone,
 } from '../../api/client'
 
 export const cellKey = (x: number, y: number) => `${x},${y}`
@@ -78,8 +77,7 @@ export function placeObject(
 }
 
 // Erases the object on a cell, or else the whole building covering it, or else its decor, or
-// else its crop, or else the whole zone covering it. Maps saved before decor or crops existed
-// have none.
+// else its crop. Maps saved before decor or crops existed have none.
 export function eraseObject(map: GameMap, x: number, y: number): GameMap {
   const i = objectAt(map, x, y)
   if (i !== -1) return { ...map, objects: map.objects.toSpliced(i, 1) }
@@ -91,96 +89,34 @@ export function eraseObject(map: GameMap, x: number, y: number): GameMap {
   const crops = map.crops ?? []
   const c = crops.findIndex((c) => c.x === x && c.y === y)
   if (c !== -1) return { ...map, crops: crops.toSpliced(c, 1) }
-  return eraseZone(map, x, y)
+  return map
 }
 
-export const inZone = (z: Zone, x: number, y: number) =>
-  z.x <= x && x < z.x + z.width && z.y <= y && y < z.y + z.height
-
-// A building wholly inside a zone belongs to it.
-const holds = (z: Zone, b: Building) =>
-  inZone(z, b.x, b.y) && inZone(z, b.x + b.width - 1, b.y + b.height - 1)
-
-// Index of the zone covering a cell, or -1. The first zone wins.
-export function zoneAt(map: GameMap, x: number, y: number): number {
-  return (map.zones ?? []).findIndex((z) => inZone(z, x, y))
+// Index of the decor that shows on a cell, or -1: an object or building on it hides it.
+export function decorAt(map: GameMap, x: number, y: number): number {
+  if (objectAt(map, x, y) !== -1 || buildingAt(map, x, y) !== -1) return -1
+  return (map.decor ?? []).findIndex((d) => d.x === x && d.y === y)
 }
 
-// Erases the zone covering a cell, with what is in it: its buildings, crops, and decor. Its
-// farm rows turn back to grass; its paths stay. Maps saved before buildings or crops existed
-// have none.
-export function eraseZone(map: GameMap, x: number, y: number): GameMap {
-  const i = zoneAt(map, x, y)
-  if (i === -1) return map
-  const z = map.zones[i]
-  return {
-    ...map,
-    zones: map.zones.toSpliced(i, 1),
-    buildings: (map.buildings ?? []).filter((b) => !holds(z, b)),
-    crops: (map.crops ?? []).filter((c) => !inZone(z, c.x, c.y)),
-    decor: (map.decor ?? []).filter((d) => !inZone(z, d.x, d.y)),
-    ground: map.ground?.map((row, cy) =>
-      row.map((g, cx) => (g === 2 && inZone(z, cx, cy) ? 0 : g)),
-    ),
-  }
-}
-
-// Moves the zone covering `from` so that cell lands on (x, y), with its buildings, crops,
-// decor, and ground. The cells it leaves turn to grass, and decor it lands on is cleared. Does
-// nothing if it would leave the map, or cover anything but floor, an object, another zone, or
-// a building not its own.
-export function moveZone(
+// Moves the decor on one cell to an open floor cell. Does nothing if the target has an object,
+// a building, or decor of its own.
+export function moveDecor(
   map: GameMap,
   from: { x: number; y: number },
   x: number,
   y: number,
 ): GameMap {
-  const i = zoneAt(map, from.x, from.y)
-  if (i === -1) return map
-  const z = map.zones[i]
-  const dx = x - from.x
-  const dy = y - from.y
-  const moved = { ...z, x: z.x + dx, y: z.y + dy }
-  if (!dx && !dy) return map
-  if (moved.x < 0 || moved.y < 0) return map
-  if (moved.x + moved.width > map.width || moved.y + moved.height > map.height)
-    return map
-  const objects = indexObjects(map)
-  const buildings = indexBuildings(map)
-  for (let cy = moved.y; cy < moved.y + moved.height; cy++)
-    for (let cx = moved.x; cx < moved.x + moved.width; cx++) {
-      const b = buildings.get(cellKey(cx, cy))
-      if (
-        map.tiles[cy][cx] !== 0 ||
-        objects.has(cellKey(cx, cy)) ||
-        map.zones.some((other, j) => j !== i && inZone(other, cx, cy)) ||
-        (b !== undefined && !holds(z, map.buildings![b]))
-      )
-        return map
-    }
-  const shift = <T extends { x: number; y: number }>(t: T): T =>
-    inZone(z, t.x, t.y) ? { ...t, x: t.x + dx, y: t.y + dy } : t
-  const ground = map.ground?.map((row, cy) =>
-    row.map((g, cx) =>
-      inZone(moved, cx, cy)
-        ? map.ground![cy - dy][cx - dx]
-        : inZone(z, cx, cy)
-          ? 0
-          : g,
-    ),
+  const i = decorAt(map, from.x, from.y)
+  const decor = map.decor ?? []
+  if (
+    i === -1 ||
+    map.tiles[y]?.[x] !== 0 ||
+    objectAt(map, x, y) !== -1 ||
+    buildingAt(map, x, y) !== -1 ||
+    decor.some((d) => d.x === x && d.y === y)
   )
-  return {
-    ...map,
-    zones: map.zones.with(i, moved),
-    buildings: (map.buildings ?? []).map((b) =>
-      holds(z, b) ? { ...b, x: b.x + dx, y: b.y + dy } : b,
-    ),
-    crops: (map.crops ?? []).map(shift),
-    decor: (map.decor ?? [])
-      .filter((d) => inZone(z, d.x, d.y) || !inZone(moved, d.x, d.y))
-      .map(shift),
-    ground,
-  }
+    return map
+  return { ...map, decor: decor.with(i, { ...decor[i], x, y }) }
 }
 
 // Paints a cell's ground. A wall or void cell turns to floor, so a brush clears forest; a door

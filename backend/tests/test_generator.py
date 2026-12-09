@@ -3,14 +3,15 @@ from random import Random
 
 import pytest
 
-from app.generator import _grow, generate
-from app.models import GameMap, Ground, Tile
+from app.generator import _generate, _grow, generate
+from app.models import LANDMARKS, GameMap, Ground, Tile
 from app.validator import validate
 from app.walkable import (
     BLOCKING_KINDS,
     Cell,
     building_walls,
     exits,
+    farm_plots,
     neighbors,
     outside_sides,
     reachable,
@@ -437,10 +438,10 @@ def test_zones_sit_on_floor_apart_and_off_the_boundary(make_spec, shape, seed):
         zones=ZONES,
         objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}],
     )
-    game_map = generate(spec, Random(seed))
-    assert sorted(z.kind for z in game_map.zones) == ["farm_plot", "house", "house", "plaza"]
+    game_map, zones = _generate(spec, Random(seed))
+    assert sorted(z.kind for z in zones) == ["farm_plot", "house", "house", "plaza"]
     taken: set[tuple[int, int]] = set()
-    for zone in game_map.zones:
+    for zone in zones:
         ring = {
             (x, y)
             for y in range(zone.y - 1, zone.y + zone.height + 1)
@@ -467,15 +468,15 @@ def test_fixed_seed_zones(make_spec):
         zones=ZONES,
         objects=[{"kind": "player_spawn", "count": 1}],
     )
-    first, second = generate(spec, Random(7)), generate(spec, Random(7))
+    (first, zones), second = _generate(spec, Random(7)), generate(spec, Random(7))
     assert first == second
-    assert [(z.kind, z.x, z.y, z.width, z.height) for z in first.zones] == GOLDEN_ZONES
+    assert [(z.kind, z.x, z.y, z.width, z.height) for z in zones] == GOLDEN_ZONES
 
 
 def test_a_spec_without_zones_keeps_its_map(make_spec):
     spec = make_spec(objects=[{"kind": "player_spawn", "count": 1}])
     assert generate(spec, Random(3)) == generate(spec.model_copy(update={"zones": []}), Random(3))
-    assert generate(spec, Random(3)).zones == []
+    assert _generate(spec, Random(3))[1] == []
 
 
 GOLDEN_ZONES = [
@@ -495,9 +496,9 @@ def test_zones_leave_a_cell_for_every_object(make_spec):
     ]
     zones = [{"kind": "plaza", "count": 1, "width": 4, "height": 4}]
     spec = make_spec(kit="town", width=12, height=10, shape="organic", objects=objects, zones=zones)
-    game_map = generate(spec, Random(0))
+    game_map, zones = _generate(spec, Random(0))
     assert len(game_map.objects) == 64
-    assert len(game_map.zones) == 1  # From the rectangle fallback, which has room for both.
+    assert len(zones) == 1  # From the rectangle fallback, which has room for both.
 
 
 @pytest.mark.parametrize("doors", [1, 2, 4])
@@ -511,7 +512,7 @@ def test_a_zone_as_large_as_the_spec_allows_is_placed(make_spec, doors, seed):
         zones=[{"kind": "farm_plot", "count": 1}],
         objects=[{"kind": "player_spawn", "count": 1}],
     )
-    assert [z.kind for z in generate(spec, Random(seed)).zones] == ["farm_plot"]
+    assert [z.kind for z in _generate(spec, Random(seed))[1]] == ["farm_plot"]
 
 
 def test_grow_does_not_count_uncounted_cells():
@@ -549,7 +550,7 @@ def _path_spec(make_spec, shape):
 @pytest.mark.parametrize("shape", ["rect", "organic"])
 @pytest.mark.parametrize("seed", range(8))
 def test_paths_join_every_entrance_and_zone(make_spec, shape, seed):
-    game_map = generate(_path_spec(make_spec, shape), Random(seed))
+    game_map, zones = _generate(_path_spec(make_spec, shape), Random(seed))
     dirt = _dirt(game_map)
     start = next(iter(dirt))
     assert reachable_cells(dirt, start) == dirt  # One network.
@@ -565,7 +566,7 @@ def test_paths_join_every_entrance_and_zone(make_spec, shape, seed):
     assert doors
     for door in doors:
         assert not dirt.isdisjoint(neighbors(door))
-    for zone in game_map.zones:
+    for zone in zones:
         cells = _rect_cells(zone)
         if zone.kind == "house":  # The path comes to the house's door, inside its zone.
             house = next(b for b in game_map.buildings if _rect_cells(b) <= cells)
@@ -663,8 +664,8 @@ def _house_spec(make_spec, shape):
 @pytest.mark.parametrize("seed", range(6))
 def test_each_house_zone_holds_a_house_whose_door_a_path_reaches(make_spec, shape, seed):
     spec = _house_spec(make_spec, shape)
-    game_map = generate(spec, Random(seed))
-    house_zones = [z for z in game_map.zones if z.kind == "house"]
+    game_map, zones = _generate(spec, Random(seed))
+    house_zones = [z for z in zones if z.kind == "house"]
     assert len(game_map.buildings) == len(house_zones) == 3
     dirt = _dirt(game_map)
     walls = {cell for b in game_map.buildings for cell in _rect_cells(b) if cell != b.door_cell()}
@@ -730,9 +731,9 @@ def _tilled(game_map):
 @pytest.mark.parametrize("seed", range(6))
 def test_farm_plots_fill_with_rows_of_crops_with_grass_between(make_spec, shape, seed):
     spec = _farm_spec(make_spec, shape)
-    game_map = generate(spec, Random(seed))
+    game_map, zones = _generate(spec, Random(seed))
     tilled = _tilled(game_map)
-    plots = [z for z in game_map.zones if z.kind == "farm_plot"]
+    plots = [z for z in zones if z.kind == "farm_plot"]
     assert len(plots) == 2
     assert tilled == {cell for plot in plots for cell in _rect_cells(plot)} & tilled
     for plot in plots:
@@ -750,6 +751,10 @@ def test_farm_plots_fill_with_rows_of_crops_with_grass_between(make_spec, shape,
     start = next((o.x, o.y) for o in game_map.objects if o.kind == "player_spawn")
     assert tilled <= reachable(game_map.tiles, set(), start)  # Crops don't block.
     assert [v for v in validate(game_map, spec) if v.blocking] == []
+    # Each plot is far enough from the other to count as its own.
+    assert {frozenset(_rect_cells(p) & tilled) for p in plots} == set(
+        map(frozenset, farm_plots(game_map))
+    )
 
 
 def test_fixed_seed_farm_plots(make_spec):
@@ -761,7 +766,7 @@ def test_fixed_seed_farm_plots(make_spec):
     assert (len(tilled), tilled[0], tilled[-1], len(crops), crops[0]) == GOLDEN_FARM
 
 
-GOLDEN_FARM = (41, (3, 7), (21, 12), 32, ("wheat", 1, 15, 9))
+GOLDEN_FARM = (41, (3, 8), (21, 12), 32, ("wheat", 1, 15, 9))
 
 
 def test_only_farm_plots_are_tilled(make_spec):
@@ -804,8 +809,8 @@ def _fence(pen):
 @pytest.mark.parametrize("seed", range(6))
 def test_each_pen_zone_holds_a_fenced_pen_whose_gate_a_path_reaches(make_spec, shape, seed):
     spec = _pen_spec(make_spec, shape)
-    game_map = generate(spec, Random(seed))
-    pen_zones = [z for z in game_map.zones if z.kind == "pen"]
+    game_map, zones = _generate(spec, Random(seed))
+    pen_zones = [z for z in zones if z.kind == "pen"]
     pens = [b for b in game_map.buildings if b.kind == "pen"]
     assert len(pens) == len(pen_zones) == 2
     dirt = _dirt(game_map)
@@ -889,7 +894,7 @@ def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, 
     from app.walkable import decor_blocks
 
     spec = _decor_spec(make_spec, shape)
-    game_map = generate(spec, Random(seed))
+    game_map, zones = _generate(spec, Random(seed))
     assert game_map.decor
     bare = {
         (x, y)
@@ -905,7 +910,7 @@ def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, 
         cell = (d.x, d.y)
         assert game_map.tiles[d.y][d.x] == Tile.FLOOR
         assert cell not in bare and cell not in taken
-        zone = next((z for z in game_map.zones if cell in _cells(z)), None)
+        zone = next((z for z in zones if cell in _cells(z)), None)
         assert zone is None or zone.kind in ("grove", "plaza")
         if zone and zone.kind == "plaza":
             assert d.kind in ("signpost", "notice_board")
@@ -921,7 +926,7 @@ def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, 
     after = {c for door in doors for c in reachable(game_map.tiles, blocked | trees, door)}
     assert before - trees == after  # Every cell open before is still reachable.
     assert [v for v in validate(game_map, spec) if v.blocking] == []
-    assert validate(game_map, spec) == validate(plain, spec)
+    assert validate(game_map, spec) == validate(_landmarks_only(game_map), spec)
 
 
 def _cells(area):
@@ -933,7 +938,12 @@ def test_lush_decor_keeps_every_exit_and_object_reachable(make_spec, seed):
     # Three doors: decor that splits the map, with a door on each side, must not survive.
     spec = _decor_spec(make_spec, "organic", "lush", doors=3)
     game_map = generate(spec, Random(seed))
-    assert validate(game_map, spec) == validate(game_map.model_copy(update={"decor": []}), spec)
+    assert validate(game_map, spec) == validate(_landmarks_only(game_map), spec)
+
+
+def _landmarks_only(game_map):
+    """The map without its decor, but for the landmarks that stand for its plazas."""
+    return game_map.model_copy(update={"decor": [d for d in game_map.decor if d.kind in LANDMARKS]})
 
 
 def test_fixed_seed_decor(make_spec):
@@ -957,8 +967,8 @@ def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make
     ]
     assert counts == sorted(counts) and counts[0] < counts[-1]
     # With none, only groves and plazas fill in.
-    plain = generate(_decor_spec(make_spec, "organic", "none"), Random(1))
-    filled = [set(_cells(z)) for z in plain.zones if z.kind in ("grove", "plaza")]
+    plain, zones = _generate(_decor_spec(make_spec, "organic", "none"), Random(1))
+    filled = [set(_cells(z)) for z in zones if z.kind in ("grove", "plaza")]
     cells = {(d.x, d.y) for d in plain.decor}
     assert len(filled) == 2 and all(zone & cells for zone in filled)
     assert cells <= set().union(*filled)
@@ -988,7 +998,7 @@ def test_decor_is_thicker_by_the_edge_than_by_the_paths(make_spec):
 @pytest.mark.parametrize("shape", ["rect", "organic"])
 @pytest.mark.parametrize("seed", range(8))
 def test_each_plaza_gets_a_landmark(make_spec, shape, seed):
-    game_map = generate(_decor_spec(make_spec, shape), Random(seed))
-    (plaza,) = [z for z in game_map.zones if z.kind == "plaza"]
+    game_map, zones = _generate(_decor_spec(make_spec, shape), Random(seed))
+    (plaza,) = [z for z in zones if z.kind == "plaza"]
     marks = [d for d in game_map.decor if (d.x, d.y) in _cells(plaza)]
     assert [d.kind in ("signpost", "notice_board") for d in marks] == [True]

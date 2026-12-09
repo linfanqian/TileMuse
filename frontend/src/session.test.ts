@@ -42,7 +42,6 @@ const SESSION: Session = {
       tiles: [[1, 2]],
       objects: [],
       boundary: 'wall',
-      zones: [],
       buildings: [],
       crops: [],
       decor: [],

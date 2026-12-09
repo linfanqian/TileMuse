@@ -21,20 +21,19 @@ import {
 } from '../../api/client'
 import {
   cellKey,
+  decorAt,
   eraseObject,
   inYard,
-  inZone,
   indexBuildings,
   indexObjects,
   isDoor,
   line,
   moveBuilding,
+  moveDecor,
   moveObject,
-  moveZone,
   paintGround,
   paintTile,
   placeObject,
-  zoneAt,
 } from './edit'
 import { sprites, type Layers } from './sprites'
 import './MapEditor.css'
@@ -106,15 +105,6 @@ type Cell = { x: number; y: number }
 type Drawn = { map: GameMap; drawing: Drawing }
 type SetHover = (cell: Cell | null) => void
 
-// Outline colors for the zone overlay, one per zone kind.
-const ZONE_COLORS: Record<string, string> = {
-  house: '#d9822b',
-  farm_plot: '#8a5a2b',
-  pen: '#c94f7c',
-  grove: '#2e8b57',
-  plaza: '#3b6fd6',
-}
-
 const isTileTool = (tool: Tool): tool is TileTool => tool in TILE_TOOLS
 const isGroundTool = (tool: Tool): tool is GroundTool => tool in GROUND_TOOLS
 
@@ -124,8 +114,8 @@ const LAYERS = {
   decor: ['decor', 'scenery'],
   structures: ['walls'],
 } as const satisfies Record<string, readonly (keyof Layers)[]>
-type Toggle = keyof typeof LAYERS | 'zones'
-const TOGGLES = [...(Object.keys(LAYERS) as Toggle[]), 'zones' as const]
+type Toggle = keyof typeof LAYERS
+const TOGGLES = Object.keys(LAYERS) as Toggle[]
 
 const clampCell = (cell: number) => Math.min(MAX_CELL, Math.max(MIN_CELL, cell))
 
@@ -437,15 +427,12 @@ export default function MapEditor({
       ? buildingOn(selected.x, selected.y)
       : -1
 
-  // The zone the selection holds: one clicked on away from any object or building.
-  const selectedZone =
-    selected && objectOn(selected.x, selected.y) === -1 && selectedHouse === -1
-      ? zoneAt(map, selected.x, selected.y)
-      : -1
+  // The decor the selection holds: one clicked on away from any object or building.
+  const selectedDecor = selected ? decorAt(map, selected.x, selected.y) : -1
 
-  // Select: click an object, a building, or a zone, then an empty cell to move it there. A
-  // building or zone moves as a whole, with the clicked cell landing on the target. A zone
-  // takes what is in it along.
+  // Select: click an object, a building, or a piece of decor, then an empty cell to move it
+  // there. A building moves as a whole, with the clicked cell landing on the target. An object
+  // or building can land on decor, which it hides; decor can't.
   function select(x: number, y: number) {
     const house = buildingOn(x, y)
     // An object can move into a pen's yard, where the player walks.
@@ -457,14 +444,14 @@ export default function MapEditor({
     const here =
       objectOn(x, y) !== -1 ||
       (house !== -1 && house !== selectedHouse && !intoYard) ||
-      (selected === null && zoneAt(map, x, y) !== -1)
+      ((selected === null || selectedDecor !== -1) && decorAt(map, x, y) !== -1)
     const same = selected?.x === x && selected.y === y
     if (selected && !here && !same) {
       edit(
         selectedHouse !== -1
           ? moveBuilding(map, selected, x, y)
-          : selectedZone !== -1
-            ? moveZone(map, selected, x, y)
+          : selectedDecor !== -1
+            ? moveDecor(map, selected, x, y)
             : moveObject(map, selected, x, y),
       )
       setSelected(null)
@@ -515,15 +502,13 @@ export default function MapEditor({
   function describe({ x, y }: Cell): string {
     const i = objectOn(x, y)
     const obj = i === -1 ? '' : ` · ${plain(map.objects[i].kind)}`
-    const zone = map.zones?.find((z) => inZone(z, x, y))
-    const area = zone ? ` · ${plain(zone.kind)} area` : ''
     const b = map.buildings?.[buildingOn(x, y)]
     const house = b
       ? ` · ${plain(b.kind)}${isDoor(b, x, y) ? ' door' : ''}`
       : ''
     const g = map.ground?.[y]?.[x] ?? 0
     const ground = g && map.tiles[y][x] !== VOID ? ` · ${GROUND_NAMES[g]}` : ''
-    return `(${x}, ${y}) · ${tileName(map.tiles[y][x])}${ground}${obj}${house}${area}`
+    return `(${x}, ${y}) · ${tileName(map.tiles[y][x])}${ground}${obj}${house}`
   }
 
   const toolButton = (
@@ -693,34 +678,6 @@ export default function MapEditor({
                 )
               }),
             )}
-            {!hidden.has('zones') &&
-              map.zones?.map((zone, i) => (
-                <div
-                  key={`${zone.kind}@${zone.x},${zone.y}`}
-                  className="zone"
-                  data-zone={zone.kind}
-                  data-selected={i === selectedZone || undefined}
-                  title={`${plain(zone.kind)} area`}
-                  aria-hidden
-                  style={{
-                    position: 'absolute',
-                    left: zone.x * cell,
-                    top: zone.y * cell,
-                    width: zone.width * cell,
-                    height: zone.height * cell,
-                    border:
-                      i === selectedZone
-                        ? '2px solid #2f7de1'
-                        : `2px dashed ${ZONE_COLORS[zone.kind] ?? '#555'}`,
-                    background: `${ZONE_COLORS[zone.kind] ?? '#555'}22`,
-                    boxSizing: 'border-box',
-                    // The cells under a zone stay clickable.
-                    pointerEvents: 'none',
-                  }}
-                >
-                  <span className="zone-label">{plain(zone.kind)}</span>
-                </div>
-              ))}
           </div>
         </div>
       </div>
