@@ -384,7 +384,10 @@ function shownDecor(map: GameMap, sizes: PropSizes): number[] {
   return map.decor.flatMap((d, i) =>
     map.tiles[d.y]?.[d.x] === 0 &&
     !objects.has(cellKey(d.x, d.y)) &&
-    !buildings.has(cellKey(d.x, d.y)) &&
+    !(
+      buildings.has(cellKey(d.x, d.y)) &&
+      !inYard(map.buildings[buildings.get(cellKey(d.x, d.y))!], d.x, d.y)
+    ) &&
     !props.has(cellKey(d.x, d.y))
       ? [i]
       : [],

@@ -721,6 +721,9 @@ test('props and decor go in a yard, not on its fence, and are picked and erased 
   expect(weedy.decor).toEqual([{ kind: 'weeds', x: 1, y: 2 }])
   expect(pieceAt(weedy, 1, 2)).toEqual({ ...NONE, decor: [0] })
   expect(eraseObject(weedy, 1, 2).decor).toEqual([])
+  expect(piecesIn(weedy, boxOf({ x: 1, y: 1 }, { x: 2, y: 2 }))).toMatchObject({
+    decor: [0],
+  })
   expect(moveDecor(weedy, { x: 1, y: 2 }, 2, 2).decor).toEqual([
     { kind: 'weeds', x: 2, y: 2 },
   ])
