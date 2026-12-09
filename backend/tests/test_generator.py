@@ -364,6 +364,9 @@ def test_organic_map_has_an_outline_and_valid_doors(make_spec, width, height, do
         assert all(
             outside_sides(game_map.tiles, cell) == (top, bottom, left, right) for cell in along
         )
+        # Nor is the wall past each end an inner corner, whose bend an end would cover.
+        past = [(x - 2, y), (x + 2, y)] if top or bottom else [(x, y - 2), (x, y + 2)]
+        assert all(any(outside_sides(game_map.tiles, cell)) for cell in past)
     assert validate(game_map, spec) == []
 
 
@@ -835,8 +838,8 @@ def test_fixed_seed_pens(make_spec):
 
 
 GOLDEN_PENS = [
-    (12, 13, 5, 3, 2, [("cow", 1, 1), ("cow", 2, 1)]),
-    (14, 2, 5, 3, 2, [("cow", 1, 1), ("cow", 2, 1), ("cow", 3, 1)]),
+    (20, 5, 5, 3, 2, [("cow", 1, 1), ("cow", 2, 1)]),
+    (12, 10, 5, 3, 2, [("cow", 1, 1), ("cow", 2, 1), ("cow", 3, 1)]),
 ]
 
 
