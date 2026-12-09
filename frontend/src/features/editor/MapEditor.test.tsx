@@ -1066,3 +1066,30 @@ test('picking erase erases the whole selection as one edit', () => {
   expect(erased).toMatchObject({ objects: [], decor: [], crops: [] })
   expect(erased.ground[0]).toEqual([0, 0, 0, 0, 0, 0])
 })
+
+test('a group with an object can move onto decor, which it covers', () => {
+  const { onChange, cell } = setup(field)
+  drag(cell, [3, 0], [4, 1])
+  expect(selectedCells()).toEqual(['(3, 0)'])
+  fireEvent.click(cell(3, 0))
+  fireEvent.click(cell(2, 0))
+  expect(onChange.mock.lastCall?.[0].objects).toEqual([
+    { kind: 'chest', x: 2, y: 0 },
+  ])
+})
+
+test('a Shift box released outside the window still adds to the selection', () => {
+  const { onChange, cell } = setup(field)
+  fireEvent.click(cell(3, 0))
+  fireEvent.mouseDown(cell(0, 0), { shiftKey: true })
+  fireEvent.mouseEnter(cell(1, 1), held)
+  // Back on the map with the button up, and no mouseup seen.
+  fireEvent.mouseEnter(cell(1, 1), { buttons: 0 })
+  expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(3, 0)'])
+  // The chest is still the grab point, and the next click isn't swallowed.
+  fireEvent.click(cell(4, 1))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const moved = onChange.mock.lastCall?.[0]
+  expect(moved.objects).toEqual([{ kind: 'chest', x: 4, y: 1 }])
+  expect(moved.ground[1]).toEqual([0, 2, 2, 0, 0, 0])
+})

@@ -416,7 +416,7 @@ export default function MapEditor({
   // once it reaches another cell.
   const boxFrom = useRef<{ cell: Cell; add: boolean } | null>(null)
   const [dragBox, setDragBox] = useState<Box | null>(null)
-  const endBox = useRef<(() => void) | null>(null)
+  const endBox = useRef<((clicks: boolean) => void) | null>(null)
 
   function press(event: MouseEvent, x: number, y: number) {
     stroked.current = false
@@ -441,9 +441,11 @@ export default function MapEditor({
   function cross(event: MouseEvent, x: number, y: number) {
     const from = boxFrom.current?.cell
     if (from) {
+      // Released outside the window, where the release isn't seen: the box ended there.
       if ((event.buttons & 1) === 0) {
+        if (endBox.current) return endBox.current(false)
         boxFrom.current = null
-        return endBox.current?.()
+        return
       }
       if (dragBox || from.x !== x || from.y !== y)
         setDragBox(boxOf(from, { x, y }))
@@ -487,10 +489,11 @@ export default function MapEditor({
   // A box drag selects everything in the box, or adds it to the selection.
   useEffect(() => {
     if (!dragBox) return
-    const end = () => {
+    // A release seen in the window is followed by a click, which the box takes.
+    const end = (clicks: boolean) => {
       const add = boxFrom.current?.add ?? false
       boxFrom.current = null
-      stroked.current = true
+      stroked.current = clicks
       setDragBox(null)
       const inside = piecesIn(map, dragBox)
       const pieces = add ? union(picked(), inside) : inside
@@ -501,11 +504,12 @@ export default function MapEditor({
           : { map, pieces, grab: add ? (held?.grab ?? selected) : null },
       )
     }
+    const release = () => end(true)
     endBox.current = end
-    window.addEventListener('mouseup', end)
+    window.addEventListener('mouseup', release)
     return () => {
       endBox.current = null
-      window.removeEventListener('mouseup', end)
+      window.removeEventListener('mouseup', release)
     }
   })
 
@@ -542,7 +546,13 @@ export default function MapEditor({
       setGroup({ ...held, grab: { x, y } })
       return true
     }
-    if (held.grab && isEmpty(pieceAt(map, x, y))) {
+    // Objects and buildings can land on decor, so with them in the group a click on decor
+    // moves there, as with one selected; a click on anything else selects that.
+    const piece = pieceAt(map, x, y)
+    const coversDecor =
+      held.pieces.objects.length > 0 || held.pieces.buildings.length > 0
+    const target = isEmpty(piece) || (coversDecor && piece.decor.length > 0)
+    if (held.grab && target) {
       const moved = movePieces(
         map,
         held.pieces,
