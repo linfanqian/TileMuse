@@ -536,6 +536,18 @@ test('places an object or a building on free floor, a building at the size given
   expect(placePiece(hall, house, 4, 0, SIZES)).toBe(hall)
 })
 
+test("an object can go in a pen's yard, not on its fence", () => {
+  const pen = { ...house, kind: 'pen', size: [3, 3] } satisfies Placeable
+  const penned = placePiece(hall, pen, 1, 0, SIZES)
+  expect(penned.buildings).toHaveLength(1)
+  expect(placePiece(penned, guard, 2, 1, SIZES).objects).toContainEqual({
+    kind: 'guard',
+    x: 2,
+    y: 1,
+  })
+  expect(placePiece(penned, guard, 1, 1, SIZES)).toBe(penned)
+})
+
 test("an animal can't be placed by itself", () => {
   const sheep: Placeable = { ...guard, kind: 'sheep', layer: 'animal' }
   expect(placePiece(hall, sheep, 2, 1, SIZES)).toBe(hall)

@@ -614,14 +614,20 @@ export function placing(
     cells: landing(next, piece, 0, 0, with_),
   })
   switch (p.layer) {
-    case 'object':
-      return add(
-        {
-          ...map,
-          objects: [...map.objects, { kind: p.kind as ObjectKind, x, y }],
-        },
-        { ...NONE, objects: [map.objects.length] },
-      )
+    case 'object': {
+      // A pen's yard is open ground, where an object can go, as it can move there.
+      const pen = map.buildings.findIndex((b) => inYard(b, x, y))
+      const objects = [...map.objects, { kind: p.kind as ObjectKind, x, y }]
+      const piece = { ...NONE, objects: [map.objects.length] }
+      const open =
+        pen === -1
+          ? map
+          : { ...map, buildings: map.buildings.toSpliced(pen, 1) }
+      return {
+        next: { ...map, objects },
+        cells: landing({ ...open, objects }, piece, 0, 0, sizes),
+      }
+    }
     case 'building':
       return add(
         { ...map, buildings: [...map.buildings, newBuilding(p, x, y, size)] },
