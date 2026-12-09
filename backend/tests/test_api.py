@@ -220,6 +220,18 @@ def test_generate_rejects_invalid_spec(make_spec):
     assert res.status_code == 422
 
 
+def test_generate_tags_a_spec_conflict_with_its_field(make_spec):
+    spec = make_spec().model_dump(mode="json")
+    spec["doors"] = 8
+    spec["width"] = spec["height"] = 6
+    res = client.post("/api/generate", json={"spec": spec, "seed": 1})
+    assert res.status_code == 422
+    [error] = res.json()["detail"]
+    assert error["loc"] == ["body", "spec"]
+    assert error["ctx"] == {"field": "doors"}
+    assert "doors do not fit" in error["msg"]
+
+
 IDEA = {"role": "user", "content": "a creepy library where the player sneaks past guards"}
 QUESTION = {"field": "mood", "reason": "Mood sets the lighting.", "suggestions": ["creepy", "calm"]}
 

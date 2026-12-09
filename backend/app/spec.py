@@ -10,6 +10,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import BaseModel, Field, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.kits import kit_names, read_kits, zone_size
 from app.models import MAX_SIZE, Boundary
@@ -141,6 +142,12 @@ Shape = Literal["rect", "organic"]
 DecorDensity = Literal["none", "sparse", "normal", "lush"]
 
 
+def _conflict(field: SpecField, message: str) -> PydanticCustomError:
+    """Fields that don't fit together, tagged with the field to change, so the editor can show
+    the error next to it. FastAPI's 422 keeps the tag in the error's `ctx`."""
+    return PydanticCustomError("spec_conflict", message, {"field": field})
+
+
 class MapSpec(BaseModel):
     theme: Label
     mood: Label
@@ -159,34 +166,41 @@ class MapSpec(BaseModel):
     def check_consistency(self) -> Self:
         dupes = [kind for kind, n in Counter(o.kind for o in self.objects).items() if n > 1]
         if dupes:
-            raise ValueError(f"each object kind may appear once in objects: {', '.join(dupes)}")
+            raise _conflict(
+                "objects", f"each object kind may appear once in objects: {', '.join(dupes)}"
+            )
         door_room = 2 * doors_on_wall(self.width) + 2 * doors_on_wall(self.height)
         if self.doors > door_room:
-            raise ValueError(
+            raise _conflict(
+                "doors",
                 f"{self.doors} doors do not fit: a {self.width}x{self.height} room has room for "
-                f"{door_room}"
+                f"{door_room}",
             )
         interior = (self.width - 2) * (self.height - 2)
         total = sum(o.count for o in self.objects)
         if total > interior:
-            raise ValueError(f"{total} objects do not fit in {interior} interior tiles")
+            raise _conflict("objects", f"{total} objects do not fit in {interior} interior tiles")
         zone_dupes = [kind for kind, n in Counter(z.kind for z in self.zones).items() if n > 1]
         if zone_dupes:
-            raise ValueError(f"each zone kind may appear once in zones: {', '.join(zone_dupes)}")
+            raise _conflict(
+                "zones", f"each zone kind may appear once in zones: {', '.join(zone_dupes)}"
+            )
         for zone in self.zones:
             zone_w, zone_h = zone.size(self.kit)
             # A zone keeps a ring of floor around it, and that ring stays off the cells just
             # inside the walls, where the doors' entrances are.
             if zone_w > self.width - 6 or zone_h > self.height - 6:
-                raise ValueError(
+                raise _conflict(
+                    "zones",
                     f"a {zone_w}x{zone_h} {zone.kind} does not fit in a "
-                    f"{self.width}x{self.height} map"
+                    f"{self.width}x{self.height} map",
                 )
         zone_area = sum(z.count * math.prod(z.size(self.kit)) for z in self.zones)
         if total + zone_area > interior:
-            raise ValueError(
+            raise _conflict(
+                "objects",
                 f"{total} objects and {zone_area} zone tiles do not fit in {interior} interior "
-                "tiles"
+                "tiles",
             )
         counts = {o.kind: o.count for o in self.objects}
         # One max_density, and one min_distance per unordered pair of kinds.
@@ -194,7 +208,7 @@ class MapSpec(BaseModel):
             frozenset((r.a, r.b)) if isinstance(r, MinDistanceRule) else r.type for r in self.rules
         ]
         if len(set(keys)) != len(keys):
-            raise ValueError("rules may not repeat a max_density or a min_distance pair")
+            raise _conflict("rules", "rules may not repeat a max_density or a min_distance pair")
         # Farthest apart two interior tiles can be. Only rules out specs where no single pair
         # fits; whether all `count` objects fit at once is left to the validator.
         max_distance = (self.width - 3) + (self.height - 3)
@@ -203,20 +217,23 @@ class MapSpec(BaseModel):
                 isinstance(rule, MaxDensityRule)
                 and density(total, rect_interior(self.width, self.height)) > rule.max
             ):
-                raise ValueError(
-                    f"max_density {rule.max} allows fewer than the {total} required objects"
+                raise _conflict(
+                    "rules",
+                    f"max_density {rule.max} allows fewer than the {total} required objects",
                 )
             if isinstance(rule, MinDistanceRule):
                 missing = sorted({rule.a, rule.b} - counts.keys())
                 if missing:
-                    raise ValueError(
-                        f"min_distance uses kinds not in objects: {', '.join(missing)}"
+                    raise _conflict(
+                        "rules", f"min_distance uses kinds not in objects: {', '.join(missing)}"
                     )
                 if rule.a == rule.b and counts[rule.a] < 2:
-                    raise ValueError(f"min_distance between {rule.a} objects needs at least 2")
+                    raise _conflict(
+                        "rules", f"min_distance between {rule.a} objects needs at least 2"
+                    )
                 if rule.tiles > max_distance:
-                    raise ValueError(
-                        f"min_distance of {rule.tiles} exceeds the room's {max_distance}"
+                    raise _conflict(
+                        "rules", f"min_distance of {rule.tiles} exceeds the room's {max_distance}"
                     )
         return self
 
