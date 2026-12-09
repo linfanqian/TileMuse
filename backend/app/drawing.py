@@ -378,7 +378,9 @@ def _cell_hash(x: int, y: int) -> int:
 
 def tool_tiles(kit_name: str) -> dict[str, list[int]]:
     """How each editor tool looks in this kit: the sheet ids it draws, left to right. A wall
-    painted inside the room, a top door (its whole opening), and one tile per object kind.
+    painted inside the room, a top door (its whole opening), a door on each other side
+    (`door_bottom`, `door_left`, `door_right`, top to bottom on the sides), and one tile per
+    object kind.
     Kits with ground add its brushes, grass, a lone dirt cell, and a lone tilled patch, and
     kits with forest pieces a lone tree. The editor offers those only where they're listed."""
     tileset = load_tileset()
@@ -389,6 +391,10 @@ def tool_tiles(kit_name: str) -> dict[str, list[int]]:
         "floor": [entries[kit.floor].id],
         "wall": [_lowest(entries[kit.walls["bottom"]])],
         "door": door.parts or [door.id],
+        **{
+            f"door_{side}": entries[kit.doors[side]].parts or [entries[kit.doors[side]].id]
+            for side in ("bottom", "left", "right")
+        },
         **{kind.value: [entries[name].id] for kind, name in kit.objects.items()},
         **({"grass": [entries[kit.grass[0]].id]} if kit.grass else {}),
         **({"dirt": [entries[kit.dirt].id]} if kit.grass and kit.dirt else {}),

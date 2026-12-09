@@ -251,6 +251,14 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
     door = drawing.walls[y + shift][x - len(tools["door"]) // 2 :][: len(tools["door"])]
     floor_id = drawing.floor[H - 2 + shift][3]
     assert door == [None if tile == floor_id else tile for tile in tools["door"]]
+    for side in ("bottom", "left", "right"):
+        x, y = DOORS[side]
+        parts = tools[f"door_{side}"]
+        if side == "bottom":
+            door = drawing.walls[y + shift][x - len(parts) // 2 :][: len(parts)]
+        else:
+            door = [drawing.walls[y + shift - len(parts) // 2 + i][x] for i in range(len(parts))]
+        assert door == [None if tile == floor_id else tile for tile in parts], side
     for obj in drawing.objects:
         assert tools[obj.kind] == [obj.tile]
     kit = TILESET.kits[kit_name]
@@ -264,7 +272,8 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
         )
         if has
     }
-    assert set(tools) == {"floor", "wall", "door", *(kind.value for kind in ObjectKind), *brushes}
+    doors = {"door", "door_bottom", "door_left", "door_right"}
+    assert set(tools) == {"floor", "wall", *doors, *(kind.value for kind in ObjectKind), *brushes}
 
 
 @pytest.mark.parametrize("kit_name", list(TILESET.kits))

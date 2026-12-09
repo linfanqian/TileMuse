@@ -382,7 +382,13 @@ function drawingOf(map: GameMap): Drawing {
     walls: Array.from({ length: rows }, () => Array(map.width).fill(null)),
     objects: map.objects.map((o) => ({ ...o, y: o.y + 1, tile: 85 })),
     // A three-tile door, like a fence opening, and one tile for each other tool.
-    tools: { floor: [48], wall: [25], door: [5, 48, 4], player_spawn: [85] },
+    tools: {
+      floor: [48],
+      wall: [25],
+      door: [5, 48, 4],
+      door_left: [7, 48, 6],
+      player_spawn: [85],
+    },
     prop_sizes: {},
     placeables: [],
   }
@@ -509,6 +515,11 @@ test('a door goes only on the map edge, and tile tools preview the cell they pai
   expect(screen.getByRole('alert').textContent).toContain(
     "Can't put a door there",
   )
+
+  // On a side wall the opening runs down it, centered on the cell.
+  fireEvent.mouseEnter(cell(0, 1))
+  const sprite = container.querySelector<HTMLElement>('.place-sprite')!
+  expect([sprite.style.left, sprite.style.top]).toEqual(['0px', '0px'])
 
   // On the edge it paints.
   fireEvent.mouseEnter(cell(2, 0))

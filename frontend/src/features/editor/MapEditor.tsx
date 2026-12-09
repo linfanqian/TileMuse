@@ -52,6 +52,7 @@ import {
   moveObject,
   paintGround,
   atEdge,
+  doorSide,
   paintTile,
   placePiece,
   sizedBox,
@@ -863,8 +864,21 @@ export default function MapEditor({
   // A tile tool or brush paints the hovered cell, with the kit's tiles for it.
   const painting = isTileTool(tool) || isGroundTool(tool) ? tool : null
   const paintName = painting === 'wall' ? tileName(TILE_TOOLS.wall) : painting
-  const paintTiles =
-    (paintName && drawn?.drawing.tools?.[paintName]) || NO_TILES
+  const tools = drawn?.drawing.tools
+  const paintTiles = (paintName && tools?.[paintName]) || NO_TILES
+  // What painting the cell shows. A door takes the tiles of the side it's on, its opening
+  // centered on the cell, down a side wall; in a forest it clears the way out to the ground.
+  function paintSprite(at: Cell): Ghost {
+    if (tool !== 'door') return { ...at, tiles: paintTiles }
+    if (forest) return { ...at, tiles: tools?.grass ?? NO_TILES }
+    const side = doorSide(map, at.x, at.y)
+    const tiles =
+      (side && side !== 'top' && tools?.[`door_${side}`]) || paintTiles
+    const half = Math.floor(tiles.length / 2)
+    return side === 'left' || side === 'right'
+      ? { x: at.x, y: at.y - half, tiles, width: 1 }
+      : { x: at.x - half, y: at.y, tiles }
+  }
   const placingWith = tool === 'place' && toPlace ? toPlace : null
   // Where a drag that sizes a building began, and the cell the pointer is on.
   const sizeFrom = useRef<Cell | null>(null)
@@ -876,7 +890,7 @@ export default function MapEditor({
     if (!placingWith) {
       if (!painting) return { cells: [], sprite: null }
       const blocked = tool === 'door' && !atEdge(map, at.x, at.y)
-      return { cells: [{ ...at, blocked }], sprite: at }
+      return { cells: [{ ...at, blocked }], sprite: paintSprite(at) }
     }
     const from = placingWith.layer === 'building' ? sizeFrom.current : null
     const box = from
@@ -885,7 +899,8 @@ export default function MapEditor({
     const { cells } = placing(map, placingWith, box.x, box.y, sizes, box.size)
     const drawn =
       box.size[0] === placingWith.size[0] && box.size[1] === placingWith.size[1]
-    return { cells, sprite: drawn ? box : null }
+    const sprite = { ...box, tiles: placingWith.tiles, width: box.size[0] }
+    return { cells, sprite: drawn ? sprite : null }
   }
   // Ends a drag that sizes a building. A release on the cell it began on is a click, which
   // places it at its default size.
@@ -1177,10 +1192,6 @@ export default function MapEditor({
             {(placingWith || painting) && drawn && (
               <PlacePreview
                 setAimRef={setAim}
-                tiles={placingWith?.tiles ?? paintTiles}
-                // A door's tiles span its opening, which is centered on the cell.
-                width={placingWith?.size[0]}
-                from={placingWith ? 0 : Math.floor(paintTiles.length / 2)}
                 drawing={drawn.drawing}
                 cell={cell}
                 aimed={aimed}
@@ -1597,27 +1608,20 @@ function PlacePicker({
 }
 
 // What a click on the hovered cell would place or paint: its tiles, see-through, over the
-// cells it would cover, outlined red if it can't go there. Its tiles start `from` cells left of
-// the hovered one, `width` to a row. It owns the hovered cell, as the status line does, so
-// hovering doesn't redraw the grid.
+// cells it would cover, outlined red if it can't go there. It owns the hovered cell, as the
+// status line does, so hovering doesn't redraw the grid.
 function PlacePreview({
   setAimRef,
-  tiles,
-  width,
-  from,
   drawing,
   cell,
   aimed,
 }: {
   setAimRef: Ref<SetHover>
-  tiles: number[]
-  width?: number
-  from: number
   drawing: Drawing
   cell: number
   aimed: (at: Cell) => {
     cells: (Cell & { blocked: boolean })[]
-    sprite: Cell | null
+    sprite: Ghost | null
   }
 }) {
   const [aim, setAim] = useState<Cell | null>(null)
@@ -1631,12 +1635,12 @@ function PlacePreview({
         <div
           aria-hidden
           className="place-sprite"
-          style={{ left: (sprite.x - from) * cell, top: sprite.y * cell }}
+          style={{ left: sprite.x * cell, top: sprite.y * cell }}
         >
           <ToolIcon
-            tiles={tiles}
+            tiles={sprite.tiles}
             drawing={drawing}
-            width={width}
+            width={sprite.width}
             tile={cell}
             fallback={null}
           />
@@ -1655,6 +1659,8 @@ function PlacePreview({
 }
 
 const NO_TILES: number[] = []
+// Tiles a preview shows, from its top-left cell, `width` to a row, or one row.
+type Ghost = Cell & { tiles: number[]; width?: number }
 const DOOR_INSIDE =
   "Can't put a door there: a door goes on the map's edge, where it leads out."
 
