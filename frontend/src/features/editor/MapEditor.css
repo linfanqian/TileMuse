@@ -136,3 +136,9 @@
   background: rgb(47 125 225 / 15%);
   pointer-events: none;
 }
+
+/* Why the last move did nothing. */
+.editor-notice {
+  margin: 0;
+  color: #b3261e;
+}

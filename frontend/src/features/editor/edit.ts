@@ -344,16 +344,15 @@ export function cellsOfPieces(given: GameMap, p: Pieces): Set<string> {
   return new Set([...cells.map((c) => cellKey(c.x, c.y)), ...p.tilled])
 }
 
-// Moves the pieces by (dx, dy), as one edit. Does nothing unless every piece lands on floor
-// no other piece is on. An object or building can land on decor, which it hides, as when it
-// moves alone; decor, crops, and tilled cells can't. Tilled cells leave grass behind.
-export function movePieces(
+// Where the pieces can't move by (dx, dy): the first cell a piece would land on that isn't
+// floor no other piece is on, or null if they all fit. An object or building can land on
+// decor, which it hides, as when it moves alone; decor, crops, and tilled cells can't.
+export function blockedCell(
   given: GameMap,
   p: Pieces,
   dx: number,
   dy: number,
-): GameMap {
-  if (isEmpty(p) || (dx === 0 && dy === 0)) return given
+): Cell | null {
   const map = full(given)
   const others = <T>(list: T[], picked: number[]) =>
     list.filter((_, i) => !picked.includes(i))
@@ -368,33 +367,48 @@ export function movePieces(
       if (isTilled(map, x, y) && !p.tilled.includes(cellKey(x, y)))
         blocked.add(cellKey(x, y))
   const covered = keys(others(map.decor, p.decor))
-  const lands = (cells: Cell[], onDecor: boolean) =>
-    cells.every(({ x, y }) => {
-      const key = cellKey(x + dx, y + dy)
-      return (
-        map.tiles[y + dy]?.[x + dx] === 0 &&
-        !blocked.has(key) &&
-        (onDecor || !covered.has(key))
-      )
-    })
-  const tilled = p.tilled.map(parse)
-  const fits =
-    lands(
+  const misses = (cells: Cell[], onDecor: boolean) =>
+    cells
+      .map(({ x, y }) => ({ x: x + dx, y: y + dy }))
+      .find(({ x, y }) => {
+        const key = cellKey(x, y)
+        return (
+          map.tiles[y]?.[x] !== 0 ||
+          blocked.has(key) ||
+          (!onDecor && covered.has(key))
+        )
+      }) ?? null
+  return (
+    misses(
       [
         ...p.objects.map((i) => map.objects[i]),
         ...p.buildings.flatMap((i) => cellsOf(map.buildings[i])),
       ],
       true,
-    ) &&
-    lands(
+    ) ??
+    misses(
       [
         ...p.decor.map((i) => map.decor[i]),
         ...p.crops.map((i) => map.crops[i]),
-        ...tilled,
+        ...p.tilled.map(parse),
       ],
       false,
     )
-  if (!fits) return given
+  )
+}
+
+// Moves the pieces by (dx, dy), as one edit. Does nothing if any is blocked (see
+// blockedCell). Tilled cells leave grass behind.
+export function movePieces(
+  given: GameMap,
+  p: Pieces,
+  dx: number,
+  dy: number,
+): GameMap {
+  if (isEmpty(p) || (dx === 0 && dy === 0)) return given
+  if (blockedCell(given, p, dx, dy)) return given
+  const map = full(given)
+  const tilled = p.tilled.map(parse)
   const shift = <T extends Cell>(list: T[], picked: number[]) =>
     list.map((item, i) =>
       picked.includes(i) ? { ...item, x: item.x + dx, y: item.y + dy } : item,

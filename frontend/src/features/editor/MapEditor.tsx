@@ -20,6 +20,7 @@ import {
   type Tile,
 } from '../../api/client'
 import {
+  blockedCell,
   boxOf,
   cellKey,
   cellsOfPieces,
@@ -177,6 +178,12 @@ export default function MapEditor({
     grab: Cell | null
   } | null>(null)
   const held = group?.map === saved ? group : null
+  // Why the last move did nothing, until the next click, tool, or map.
+  const [notice, setNotice] = useState<{ map: GameMap; text: string } | null>(
+    null,
+  )
+  const shownNotice = notice?.map === saved ? notice.text : null
+
   // The newest drawing from the backend. A failed request keeps the last one.
   const [drawn, setDrawn] = useState<Drawn | null>(null)
   // What the canvas shows right now, set by the canvas once it has painted. Null until then,
@@ -371,6 +378,7 @@ export default function MapEditor({
   // Picking erase with things selected together erases them.
   function chooseTool(next: Tool) {
     if (next === 'erase' && held) edit(erasePieces(map, held.pieces))
+    setNotice(null)
     setTool(next)
     setSelected(null)
     setGroup(null)
@@ -544,7 +552,7 @@ export default function MapEditor({
       if (moved !== map) {
         edit(moved)
         setGroup(null)
-      }
+      } else blockedMove(held.pieces, x - held.grab.x, y - held.grab.y)
       return true
     }
     setGroup(null)
@@ -577,13 +585,22 @@ export default function MapEditor({
       ((selected === null || selectedDecor !== -1) && decorAt(map, x, y) !== -1)
     const same = selected?.x === x && selected.y === y
     if (selected && !here && !same) {
-      edit(
+      const moved =
         selectedHouse !== -1
           ? moveBuilding(map, selected, x, y)
           : selectedDecor !== -1
             ? moveDecor(map, selected, x, y)
-            : moveObject(map, selected, x, y),
-      )
+            : moveObject(map, selected, x, y)
+      if (moved === map) {
+        // A blocked move keeps the selection, to try another cell.
+        blockedMove(
+          pieceAt(map, selected.x, selected.y),
+          x - selected.x,
+          y - selected.y,
+        )
+        return
+      }
+      edit(moved)
       setSelected(null)
     } else if (here && !same) {
       setSelected({ x, y })
@@ -594,6 +611,7 @@ export default function MapEditor({
 
   function click(event: MouseEvent, x: number, y: number) {
     boxFrom.current = null
+    setNotice(null)
     if (stroked.current) {
       stroked.current = false
       return
@@ -642,6 +660,20 @@ export default function MapEditor({
     const g = map.ground?.[y]?.[x] ?? 0
     const ground = g && map.tiles[y][x] !== VOID ? ` · ${GROUND_NAMES[g]}` : ''
     return `(${x}, ${y}) · ${tileName(map.tiles[y][x])}${ground}${obj}${house}`
+  }
+
+  // Says why moving the pieces by (dx, dy) did nothing.
+  function blockedMove(p: Pieces, dx: number, dy: number) {
+    const at = blockedCell(map, p, dx, dy)
+    if (!at) return setNotice({ map, text: "Can't move there." })
+    const onMap =
+      at.x >= 0 && at.y >= 0 && at.x < map.width && at.y < map.height
+    const crop = map.crops?.find((c) => c.x === at.x && c.y === at.y)
+    const decor = map.decor?.[decorAt(map, at.x, at.y)]
+    const what = onMap
+      ? `${describe(at)}${crop ? ` · ${plain(crop.plant)}` : ''}${decor ? ` · ${plain(decor.kind)}` : ''} is in the way.`
+      : 'it would go off the map.'
+    setNotice({ map, text: `Can't move there: ${what}` })
   }
 
   const toolButton = (
@@ -842,6 +874,11 @@ export default function MapEditor({
         describe={describe}
         size={`${map.width} × ${map.height}`}
       >
+        {shownNotice && (
+          <p role="alert" className="editor-notice">
+            {shownNotice}
+          </p>
+        )}
         <div role="group" aria-label="Zoom" className="zoom">
           <button
             type="button"

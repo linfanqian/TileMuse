@@ -672,6 +672,18 @@ test('selects and moves a piece of decor on its own', () => {
   ])
 })
 
+test('a blocked move of one thing says why, and keeps it selected', () => {
+  const { onChange, cell } = setup(farm)
+  fireEvent.click(cell(1, 1))
+  // The house would go past the right edge.
+  fireEvent.click(cell(4, 3))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(cell(1, 1).ariaSelected).toBe('true')
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't move there: it would go off the map.",
+  )
+})
+
 test('decor moves onto open floor only, and a house can land on it', () => {
   const { onChange, cell } = setup(farm)
   // Clicking the house with decor selected selects the house instead.
@@ -988,10 +1000,21 @@ test('a blocked move leaves the map and the selection as they are', () => {
   const { onChange, cell } = setup(field)
   drag(cell, [0, 0], [3, 0])
   fireEvent.click(cell(3, 0))
-  // The chest would land on the wall.
+  // The chest would land on the wall, and the editor says so.
   fireEvent.click(cell(5, 2))
   expect(onChange).not.toHaveBeenCalled()
   expect(selectedCells()).toHaveLength(4)
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't move there: (5, 2) · wall is in the way.",
+  )
+  // The flower would go off the map.
+  fireEvent.click(cell(0, 1))
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't move there: it would go off the map.",
+  )
+  // The next click clears it.
+  fireEvent.click(cell(3, 0))
+  expect(screen.queryByRole('alert')).toBeNull()
   // A box with nothing in it selects nothing.
   drag(cell, [3, 1], [4, 2])
   expect(selectedCells()).toEqual([])
