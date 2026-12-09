@@ -649,7 +649,7 @@ test('a click on an animal picks it, not its pen, and it moves on its own', () =
   expect(movePieces(two, one, 5, 0)).toBe(two)
 })
 
-test('an object and an animal move into a yard together, and an object not onto an animal', () => {
+test('an object and an animal move into a yard together, and an object or decor not onto an animal', () => {
   const loose = {
     ...farmyard,
     objects: [{ kind: 'guard' as const, x: 4, y: 2 }],
@@ -659,6 +659,8 @@ test('an object and an animal move into a yard together, and an object not onto 
   expect(moved.objects).toEqual([{ kind: 'guard', x: 6, y: 2 }])
   expect(moved.animals).toEqual([{ kind: 'sheep', x: 6, y: 1 }])
   expect(moveObject(loose, { x: 4, y: 2 }, 4, 1)).toBe(loose)
+  const rocky = { ...loose, decor: [{ kind: 'rocks' as const, x: 4, y: 3 }] }
+  expect(moveDecor(rocky, { x: 4, y: 3 }, 4, 1)).toBe(rocky)
 })
 
 test('a pen carries the animals in its yard, once if they are picked too', () => {

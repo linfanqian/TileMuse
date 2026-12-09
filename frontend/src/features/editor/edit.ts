@@ -192,7 +192,7 @@ export function decorAt(
 }
 
 // Moves the decor on one cell to an open floor cell. Does nothing if the target has an object,
-// a building, a prop, or decor of its own.
+// an animal, a building, a prop, or decor of its own.
 export function moveDecor(
   map: GameMap,
   from: { x: number; y: number },
@@ -206,6 +206,7 @@ export function moveDecor(
     i === -1 ||
     map.tiles[y]?.[x] !== 0 ||
     objectAt(map, x, y) !== -1 ||
+    animalAt(map, x, y) !== -1 ||
     buildingAt(map, x, y) !== -1 ||
     propAt(map, x, y, sizes) !== -1 ||
     decor.some((d) => d.x === x && d.y === y)
