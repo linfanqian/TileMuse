@@ -1451,7 +1451,9 @@ function PlacePicker({
     }
   }, [open])
   // The panel is fixed to the window, so the editor's columns can't clip it. It hangs below the
-  // button, right-aligned to it, and is kept on screen as the window resizes or scrolls.
+  // button, right-aligned to it, and is kept on screen as the window resizes or scrolls: on a
+  // narrow screen, where the button is near the left, it moves right to fit.
+  const panel = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<CSSProperties>({})
   useLayoutEffect(() => {
     if (!open) return
@@ -1459,9 +1461,13 @@ function PlacePicker({
       const at = root.current?.getBoundingClientRect()
       if (!at) return
       const top = at.bottom + 6
+      const width = panel.current?.offsetWidth ?? 0
       setPlace({
         top,
-        right: Math.max(8, window.innerWidth - at.right),
+        right: Math.max(
+          8,
+          Math.min(window.innerWidth - at.right, window.innerWidth - width - 8),
+        ),
         maxHeight: Math.max(160, window.innerHeight - top - 8),
       })
     }
@@ -1502,6 +1508,7 @@ function PlacePicker({
       </button>
       {open && (
         <div
+          ref={panel}
           role="dialog"
           aria-label="Place"
           className="decoration-panel"
