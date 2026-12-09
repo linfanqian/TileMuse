@@ -158,8 +158,7 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
         if zone.kind != ZoneKind.PLAZA:
             continue
         mid = zone.x + zone.width // 2
-        open_cells = [c for c in _cells(zone) if c in floor and c not in taken]
-        spots = [c for c in open_cells if c not in beside] or open_cells
+        spots = [c for c in _cells(zone) if c in floor and c not in taken | beside]
         if spots and (landmark := pick(list(LANDMARKS))):
             decor[min(spots, key=lambda c: (c[1], abs(c[0] - mid), c[0]))] = landmark
     for cell in sorted(floor - taken - (zoned - grove), key=lambda c: (c[1], c[0])):
