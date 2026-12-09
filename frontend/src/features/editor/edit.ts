@@ -151,8 +151,8 @@ export function placeObject(
 }
 
 // Erases the object on a cell, or else its animal, or else the prop covering it, or else its
-// decor, or else its crop, or else the whole building covering it (a pen with the animals in
-// its yard). Maps saved before animals, decor, crops, or props existed have none.
+// decor, or else its crop, or else the whole building covering it. Maps saved before animals,
+// decor, crops, or props existed have none.
 export function eraseObject(
   map: GameMap,
   x: number,
@@ -634,8 +634,7 @@ export function movePieces(
   return { ...next, ground }
 }
 
-// Erases the pieces, as one edit. Tilled cells turn back to grass, and a pen takes the animals
-// in its yard.
+// Erases the pieces, as one edit. Tilled cells turn back to grass.
 export function erasePieces(given: GameMap, p: Pieces): GameMap {
   if (isEmpty(p)) return given
   const map = full(given)
@@ -645,7 +644,7 @@ export function erasePieces(given: GameMap, p: Pieces): GameMap {
     ...map,
     objects: keep(map.objects, p.objects),
     buildings: keep(map.buildings, p.buildings),
-    animals: keep(map.animals, carried(map, p).animals),
+    animals: keep(map.animals, p.animals),
     props: keep(map.props, p.props),
     decor: keep(map.decor, p.decor),
     crops: keep(map.crops, p.crops),

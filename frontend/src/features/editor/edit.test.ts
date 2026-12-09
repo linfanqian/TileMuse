@@ -764,13 +764,13 @@ test("a new pen can't enclose what's already there", () => {
   expect(placePiece(open, pen, 1, 1).buildings).toHaveLength(1)
 })
 
-test('erasing an animal leaves its pen, and erasing the pen takes the animals in its yard', () => {
+test('erasing an animal leaves its pen, and erasing the pen leaves its animals', () => {
   expect(erasePieces(farmyard, { ...NONE, animals: [0] }).animals).toEqual([])
   expect(eraseObject(farmyard, 1, 1).buildings).toHaveLength(2)
   expect(eraseObject(farmyard, 1, 1).animals).toEqual([])
-  const erased = eraseObject(placePiece(farmyard, sheep, 4, 1), 2, 2)
+  const erased = eraseObject(farmyard, 2, 2)
   expect(erased.buildings).toHaveLength(1)
-  expect(erased.animals).toEqual([{ kind: 'sheep', x: 4, y: 1 }])
+  expect(erased.animals).toEqual(farmyard.animals)
 })
 
 test('a drag sizes a building to the box it spans, clamped to its limits', () => {
