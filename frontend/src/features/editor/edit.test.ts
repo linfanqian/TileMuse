@@ -13,6 +13,7 @@ import {
   paintGround,
   paintTile,
   placeObject,
+  zoneOf,
 } from './edit'
 
 const map: GameMap = {
@@ -219,12 +220,50 @@ test('moveZone does nothing off the map, onto a wall, an object, or another zone
   expect(moveZone(plot, { x: 0, y: 0 }, 1, 0)).toBe(plot)
 })
 
-test('erase on a crop takes only the crop, and on a bare plot cell the whole plot', () => {
+test('erase on a crop takes only the crop, and on a bare farm row the whole plot', () => {
   const map = eraseObject(plot, 1, 1)
   expect(map.crops).toEqual([])
   expect(map.zones).toEqual(plot.zones)
   expect(map.ground).toBe(plot.ground)
   expect(eraseObject(map, 1, 1).zones).toEqual([])
+  // Grass in the plot is not the field.
+  expect(eraseObject(plot, 2, 2)).toBe(plot)
+})
+
+test('zoneOf finds the zone whose main object is on a cell', () => {
+  expect(zoneOf(plot, 1, 1)).toBe(0)
+  expect(zoneOf(plot, 2, 1)).toBe(0)
+  expect(zoneOf(plot, 2, 2)).toBe(-1)
+  expect(zoneOf(plot, 4, 1)).toBe(-1)
+  const lots: GameMap = {
+    ...plot,
+    ground: null,
+    crops: [],
+    zones: [
+      { kind: 'house', x: 0, y: 0, width: 3, height: 3 },
+      { kind: 'plaza', x: 3, y: 0, width: 2, height: 2 },
+      { kind: 'grove', x: 3, y: 2, width: 2, height: 2 },
+    ],
+    buildings: [
+      { kind: 'house', x: 0, y: 0, width: 3, height: 2, door: 1, animals: [] },
+    ],
+    decor: [
+      { kind: 'notice_board', x: 3, y: 0 },
+      { kind: 'sunflower', x: 4, y: 0 },
+      { kind: 'tree', x: 3, y: 2 },
+    ],
+  }
+  expect(zoneOf(lots, 1, 1)).toBe(0)
+  expect(zoneOf(lots, 1, 2)).toBe(-1)
+  expect(zoneOf(lots, 3, 0)).toBe(1)
+  expect(zoneOf(lots, 4, 0)).toBe(-1)
+  expect(zoneOf(lots, 3, 2)).toBe(-1)
+  // Its main object takes the zone along when erased; other decor goes on its own.
+  expect(eraseObject(lots, 2, 0).zones).toEqual(lots.zones.toSpliced(0, 1))
+  expect(eraseObject(lots, 3, 0).zones).toEqual(lots.zones.toSpliced(1, 1))
+  expect(eraseObject(lots, 4, 0).zones).toBe(lots.zones)
+  expect(eraseObject(lots, 3, 2).zones).toBe(lots.zones)
+  expect(eraseObject(lots, 4, 3)).toBe(lots)
 })
 
 test('eraseZone takes its crops and decor, and its farm rows back to grass', () => {

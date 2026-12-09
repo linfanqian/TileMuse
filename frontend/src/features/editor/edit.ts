@@ -77,21 +77,22 @@ export function placeObject(
   return { ...map, objects: map.objects.with(i, { kind, x, y }) }
 }
 
-// Erases the object on a cell, or else the whole building covering it, or else its decor, or
-// else its crop, or else the whole zone covering it. Maps saved before decor or crops existed
-// have none.
+// Erases the object on a cell, or else the building covering it, or else its decor, or else
+// its crop. A house, pen, plaza landmark, or bare farm row takes its zone along, as the zone's
+// main object. Maps saved before decor or crops existed have none.
 export function eraseObject(map: GameMap, x: number, y: number): GameMap {
   const i = objectAt(map, x, y)
   if (i !== -1) return { ...map, objects: map.objects.toSpliced(i, 1) }
+  const crops = map.crops ?? []
+  const c = crops.findIndex((c) => c.x === x && c.y === y)
+  if (c === -1 && zoneOf(map, x, y) !== -1) return eraseZone(map, x, y)
   const b = buildingAt(map, x, y)
   if (b !== -1) return { ...map, buildings: map.buildings.toSpliced(b, 1) }
   const decor = map.decor ?? []
   const d = decor.findIndex((d) => d.x === x && d.y === y)
   if (d !== -1) return { ...map, decor: decor.toSpliced(d, 1) }
-  const crops = map.crops ?? []
-  const c = crops.findIndex((c) => c.x === x && c.y === y)
   if (c !== -1) return { ...map, crops: crops.toSpliced(c, 1) }
-  return eraseZone(map, x, y)
+  return map
 }
 
 export const inZone = (z: Zone, x: number, y: number) =>
@@ -104,6 +105,30 @@ const holds = (z: Zone, b: Building) =>
 // Index of the zone covering a cell, or -1. The first zone wins.
 export function zoneAt(map: GameMap, x: number, y: number): number {
   return (map.zones ?? []).findIndex((z) => inZone(z, x, y))
+}
+
+// The decor a plaza is built around.
+const LANDMARKS: ReadonlySet<string> = new Set(['signpost', 'notice_board'])
+
+const covers = (b: Building, x: number, y: number) =>
+  b.x <= x && x < b.x + b.width && b.y <= y && y < b.y + b.height
+
+// Index of the zone whose main object is on a cell, or -1. That is a house or pen zone's
+// building, a farm plot's tilled rows and crops, or a plaza's landmark. A grove has none, nor
+// does a plaza without a landmark.
+export function zoneOf(map: GameMap, x: number, y: number): number {
+  const i = zoneAt(map, x, y)
+  if (i === -1) return -1
+  const z = map.zones[i]
+  const on = (t: { x: number; y: number }) => t.x === x && t.y === y
+  const main =
+    z.kind === 'house' || z.kind === 'pen'
+      ? (map.buildings ?? []).some((b) => covers(b, x, y) && holds(z, b))
+      : z.kind === 'farm_plot'
+        ? map.ground?.[y]?.[x] === 2 || (map.crops ?? []).some(on)
+        : z.kind === 'plaza' &&
+          (map.decor ?? []).some((d) => on(d) && LANDMARKS.has(d.kind))
+  return main ? i : -1
 }
 
 // Erases the zone covering a cell, with what is in it: its buildings, crops, and decor. Its
