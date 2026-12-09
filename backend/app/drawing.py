@@ -418,8 +418,9 @@ def _wall(
         # Fills every top-wall row: its lowest row is drawing row y + shift.
         _place(walls, x, y, entries[kit.walls[piece]])
         return
-    if shift and piece in ("inner_bl", "inner_br"):
-        # The outside is above, so the top wall's rim bends a row up, over the end of its face.
+    if shift and piece in ("inner_bl", "inner_br") and tiles[y - 1][x] == Tile.WALL:
+        # The outside is above, so the top wall's rim bends a row up, into the wall above, over
+        # the end of its face.
         walls[y + shift - 1][x] = _lowest(entries[kit.walls[piece]])
         face = kit.inner_face_left if piece == "inner_bl" else kit.inner_face_right
         walls[y + shift][x] = entries[face].id if face else _lowest(entries[kit.walls["top"]])
