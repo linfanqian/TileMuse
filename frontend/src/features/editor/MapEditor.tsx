@@ -29,6 +29,7 @@ import {
   erasePieces,
   holds,
   isEmpty,
+  landing,
   movePieces,
   NONE,
   pieceAt,
@@ -169,9 +170,15 @@ export default function MapEditor({
   highlight = null,
 }: Props) {
   const [tool, setTool] = useState<Tool>('select')
-  const [selected, setSelected] = useState<Cell | null>(null)
+  // The one thing selected, in the map it was picked in. An edit leaves it there, so it is back
+  // if App undoes the edit.
+  const [pick, setPick] = useState<{ map: GameMap; cell: Cell } | null>(null)
+  const selected = pick?.map === saved ? pick.cell : null
+  const setSelected = (cell: Cell | null) =>
+    setPick(cell && { map: saved, cell })
   // Things selected together, by a box or Shift, Ctrl, or Cmd, in the map they were picked in,
-  // and the cell a move is measured from: the last one clicked into the selection.
+  // and the cell a move is measured from: the last one clicked into the selection. Like a single
+  // selection, it is back if App undoes the edit that moved it.
   const [group, setGroup] = useState<{
     map: GameMap
     pieces: Pieces
@@ -417,12 +424,29 @@ export default function MapEditor({
   const boxFrom = useRef<{ cell: Cell; add: boolean } | null>(null)
   const [dragBox, setDragBox] = useState<Box | null>(null)
   const endBox = useRef<((clicks: boolean) => void) | null>(null)
+  // Where a drag of the selection began, in the map it began on, the cell it is over (null off
+  // the map), and whether it has left the cell it began on.
+  const carryFrom = useRef<{ map: GameMap; cell: Cell } | null>(null)
+  const [carry, setCarry] = useState<{
+    map: GameMap
+    from: Cell
+    to: Cell | null
+    moved: boolean
+  } | null>(null)
+  const carried = carry?.map === saved ? carry : null
+  const endCarry = useRef<((drops: boolean, clicks: boolean) => void) | null>(
+    null,
+  )
 
   function press(event: MouseEvent, x: number, y: number) {
     stroked.current = false
     if (event.button === 0 && tool === 'select') {
       event.preventDefault()
-      boxFrom.current = { cell: { x, y }, add: adds(event) }
+      setNotice(null)
+      if (!adds(event) && chosenCells.has(cellKey(x, y))) {
+        carryFrom.current = { map: saved, cell: { x, y } }
+        setCarry({ map: saved, from: { x, y }, to: { x, y }, moved: false })
+      } else boxFrom.current = { cell: { x, y }, add: adds(event) }
       return
     }
     if (event.button !== 0 || !strokes) return
@@ -439,6 +463,20 @@ export default function MapEditor({
   const endStroke = useRef<(() => void) | null>(null)
 
   function cross(event: MouseEvent, x: number, y: number) {
+    const start = carryFrom.current
+    if (start) {
+      // Released outside the window, where the release isn't seen, or App changed the map
+      // under the drag, as when it undoes the edit before: the drag is dropped.
+      if ((event.buttons & 1) === 0 || start.map !== saved) {
+        endCarry.current?.(false, false)
+        carryFrom.current = null
+        return
+      }
+      const moved =
+        (carried?.moved ?? false) || start.cell.x !== x || start.cell.y !== y
+      setCarry({ map: saved, from: start.cell, to: { x, y }, moved })
+      return
+    }
     const from = boxFrom.current?.cell
     if (from) {
       // Released outside the window, where the release isn't seen: the box ended there.
@@ -568,10 +606,8 @@ export default function MapEditor({
         x - held.grab.x,
         y - held.grab.y,
       )
-      if (moved !== map) {
-        edit(moved)
-        setGroup(null)
-      } else blockedMove(held.pieces, x - held.grab.x, y - held.grab.y)
+      if (moved !== map) edit(moved)
+      else blockedMove(held.pieces, x - held.grab.x, y - held.grab.y)
       return true
     }
     setGroup(null)
@@ -620,7 +656,6 @@ export default function MapEditor({
         return
       }
       edit(moved)
-      setSelected(null)
     } else if (here && !same) {
       setSelected({ x, y })
     } else {
@@ -630,11 +665,12 @@ export default function MapEditor({
 
   function click(event: MouseEvent, x: number, y: number) {
     boxFrom.current = null
-    setNotice(null)
+    carryFrom.current = null
     if (stroked.current) {
       stroked.current = false
       return
     }
+    setNotice(null)
     if (tool === 'select') {
       if (adds(event)) toggle(x, y)
       else if (!moveGroup(x, y)) select(x, y)
@@ -694,6 +730,70 @@ export default function MapEditor({
       : 'it would go off the map.'
     setNotice({ map, text: `Can't move there: ${what}` })
   }
+
+  // What is selected, together or alone, and its cells, which a drag can carry.
+  const chosen =
+    held?.pieces ?? (selected ? pieceAt(map, selected.x, selected.y) : NONE)
+  const chosenCells = held ? groupCells : cellsOfPieces(map, chosen)
+
+  // The map with the selection moved by (dx, dy), or the same map if it can't go there.
+  function moveBy(dx: number, dy: number): GameMap {
+    if (held) return movePieces(map, held.pieces, dx, dy)
+    if (!selected) return map
+    const x = selected.x + dx
+    const y = selected.y + dy
+    if (selectedHouse !== -1) return moveBuilding(map, selected, x, y)
+    if (selectedDecor !== -1) return moveDecor(map, selected, x, y)
+    // An object moves onto a building only into a pen's yard, as with a click.
+    const house = buildingOn(x, y)
+    if (house !== -1 && !inYard(map.buildings[house], x, y)) return map
+    return moveObject(map, selected, x, y)
+  }
+
+  // Dropping a dragged selection moves it, by where the drag ended from where it began. Esc,
+  // or a release off the map or where it began, leaves it.
+  useEffect(() => {
+    if (!carried) return
+    const end = (drops: boolean, clicks: boolean) => {
+      const { from, to, moved: left } = carried
+      carryFrom.current = null
+      setCarry(null)
+      // A release seen in the window may be followed by a click, which the drag takes, unless
+      // the press never left its cell: then it is a click.
+      stroked.current = clicks && (left || !drops)
+      if (!drops || !to || (to.x === from.x && to.y === from.y)) return
+      const moved = moveBy(to.x - from.x, to.y - from.y)
+      if (moved === map)
+        return blockedMove(chosen, to.x - from.x, to.y - from.y)
+      edit(moved)
+    }
+    const release = () => end(true, true)
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && end(false, true)
+    endCarry.current = end
+    window.addEventListener('mouseup', release)
+    window.addEventListener('keydown', key)
+    return () => {
+      endCarry.current = null
+      window.removeEventListener('mouseup', release)
+      window.removeEventListener('keydown', key)
+    }
+  })
+
+  // Where a dragged selection would land, outlined red where it can't if it can't move there.
+  const ghost = (() => {
+    if (!carried?.to) return []
+    const dx = carried.to.x - carried.from.x
+    const dy = carried.to.y - carried.from.y
+    if (dx === 0 && dy === 0) return []
+    const fits = moveBy(dx, dy) !== map
+    const cells = landing(map, chosen, dx, dy)
+    const anyBlocked = cells.some((c) => c.blocked)
+    return cells
+      .filter(
+        (c) => c.x >= 0 && c.y >= 0 && c.x < map.width && c.y < map.height,
+      )
+      .map((c) => ({ ...c, blocked: !fits && (c.blocked || !anyBlocked) }))
+  })()
 
   const toolButton = (
     name: Tool,
@@ -803,6 +903,7 @@ export default function MapEditor({
             onMouseLeave={() => {
               setHover.current?.(null)
               last.current = null
+              if (carried) setCarry({ ...carried, to: null, moved: true })
             }}
             style={{
               position: 'relative',
@@ -885,6 +986,20 @@ export default function MapEditor({
                 }}
               />
             )}
+            {ghost.map(({ x, y, blocked }, i) => (
+              <div
+                // A crop and its tilled cell land on the same cell.
+                key={i}
+                aria-hidden
+                className={blocked ? 'drag-ghost blocked' : 'drag-ghost'}
+                style={{
+                  left: x * cell,
+                  top: y * cell,
+                  width: cell,
+                  height: cell,
+                }}
+              />
+            ))}
           </div>
         </div>
       </div>

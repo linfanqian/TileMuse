@@ -142,3 +142,17 @@
   margin: 0;
   color: #b3261e;
 }
+
+/* Where a dragged selection would land; red where it can't. */
+.drag-ghost {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #2f7de1;
+  background: rgb(47 125 225 / 25%);
+  pointer-events: none;
+}
+
+.drag-ghost.blocked {
+  border-color: #d64545;
+  background: rgb(214 69 69 / 25%);
+}

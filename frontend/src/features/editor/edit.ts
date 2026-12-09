@@ -344,15 +344,15 @@ export function cellsOfPieces(given: GameMap, p: Pieces): Set<string> {
   return new Set([...cells.map((c) => cellKey(c.x, c.y)), ...p.tilled])
 }
 
-// Where the pieces can't move by (dx, dy): the first cell a piece would land on that isn't
-// floor no other piece is on, or null if they all fit. An object or building can land on
-// decor, which it hides, as when it moves alone; decor, crops, and tilled cells can't.
-export function blockedCell(
+// The cells the pieces would land on moved by (dx, dy), and whether each is blocked: not
+// floor, or with something not moving on it. An object or building can land on decor, which
+// it hides, as when it moves alone; decor, crops, and tilled cells can't.
+export function landing(
   given: GameMap,
   p: Pieces,
   dx: number,
   dy: number,
-): Cell | null {
+): (Cell & { blocked: boolean })[] {
   const map = full(given)
   const others = <T>(list: T[], picked: number[]) =>
     list.filter((_, i) => !picked.includes(i))
@@ -367,34 +367,49 @@ export function blockedCell(
       if (isTilled(map, x, y) && !p.tilled.includes(cellKey(x, y)))
         blocked.add(cellKey(x, y))
   const covered = keys(others(map.decor, p.decor))
-  const misses = (cells: Cell[], onDecor: boolean) =>
-    cells
-      .map(({ x, y }) => ({ x: x + dx, y: y + dy }))
-      .find(({ x, y }) => {
-        const key = cellKey(x, y)
-        return (
+  const land = (cells: Cell[], onDecor: boolean) =>
+    cells.map(({ x: fromX, y: fromY }) => {
+      const x = fromX + dx
+      const y = fromY + dy
+      const key = cellKey(x, y)
+      return {
+        x,
+        y,
+        blocked:
           map.tiles[y]?.[x] !== 0 ||
           blocked.has(key) ||
-          (!onDecor && covered.has(key))
-        )
-      }) ?? null
-  return (
-    misses(
+          (!onDecor && covered.has(key)),
+      }
+    })
+  return [
+    ...land(
       [
         ...p.objects.map((i) => map.objects[i]),
         ...p.buildings.flatMap((i) => cellsOf(map.buildings[i])),
       ],
       true,
-    ) ??
-    misses(
+    ),
+    ...land(
       [
         ...p.decor.map((i) => map.decor[i]),
         ...p.crops.map((i) => map.crops[i]),
         ...p.tilled.map(parse),
       ],
       false,
-    )
-  )
+    ),
+  ]
+}
+
+// Where the pieces can't move by (dx, dy): the first blocked cell they would land on (see
+// landing), or null if they all fit.
+export function blockedCell(
+  given: GameMap,
+  p: Pieces,
+  dx: number,
+  dy: number,
+): Cell | null {
+  const at = landing(given, p, dx, dy).find((c) => c.blocked)
+  return at ? { x: at.x, y: at.y } : null
 }
 
 // Moves the pieces by (dx, dy), as one edit. Does nothing if any is blocked (see
