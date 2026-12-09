@@ -1226,3 +1226,66 @@ test('a drag begun off the selection, or with Shift, still draws a box', () => {
   expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(2, 0)', '(3, 0)'])
   expect(onChange).not.toHaveBeenCalled()
 })
+
+// Renders the editor on a map the test can put back, as App does when it undoes an edit.
+function undoable(initial: GameMap) {
+  const onChange = vi.fn()
+  const show = (map: GameMap) => (
+    <MapEditor map={map} kit="dungeon" onChange={onChange} />
+  )
+  const { rerender } = render(show(initial))
+  const cell = (x: number, y: number) =>
+    screen.getAllByRole('gridcell')[y * initial.width + x]
+  return { onChange, cell, undo: () => rerender(show(initial)), show, rerender }
+}
+
+test('an undone move leaves what was selected still selected', () => {
+  const { onChange, cell, undo, show, rerender } = undoable(field)
+  fireEvent.click(cell(3, 0))
+  drag(cell, [3, 0], [4, 1])
+  rerender(show(onChange.mock.lastCall?.[0]))
+  expect(selectedCells()).toEqual([])
+  undo()
+  expect(selectedCells()).toEqual(['(3, 0)'])
+
+  drag(cell, [0, 0], [3, 0])
+  fireEvent.click(cell(0, 1))
+  rerender(show(onChange.mock.lastCall?.[0]))
+  undo()
+  expect(selectedCells()).toHaveLength(4)
+})
+
+test('a drag of the selection is dropped if the map changes under it', () => {
+  const { onChange, cell, undo, show, rerender } = undoable(field)
+  fireEvent.click(cell(3, 0))
+  fireEvent.click(cell(4, 1))
+  const moved = onChange.mock.lastCall?.[0]
+  rerender(show(moved))
+  fireEvent.click(cell(4, 1))
+  fireEvent.mouseDown(cell(4, 1))
+  undo()
+  fireEvent.mouseEnter(cell(5, 1), held)
+  fireEvent.mouseUp(window)
+  expect(onChange).toHaveBeenCalledTimes(1)
+})
+
+test('Esc before the pointer leaves the cell cancels the drag', () => {
+  const { onChange, cell, container } = setup(field)
+  fireEvent.click(cell(3, 0))
+  fireEvent.mouseDown(cell(3, 0))
+  fireEvent.keyDown(window, { key: 'Escape' })
+  fireEvent.mouseEnter(cell(4, 1), held)
+  expect(ghosts(container)).toEqual([])
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+  expect(selectedCells()).toEqual(['(3, 0)'])
+})
+
+test('a press and release on a selected thing is still a click', () => {
+  const { cell } = setup(field)
+  fireEvent.click(cell(3, 0))
+  fireEvent.mouseDown(cell(3, 0))
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(3, 0))
+  expect(selectedCells()).toEqual([])
+})

@@ -170,9 +170,15 @@ export default function MapEditor({
   highlight = null,
 }: Props) {
   const [tool, setTool] = useState<Tool>('select')
-  const [selected, setSelected] = useState<Cell | null>(null)
+  // The one thing selected, in the map it was picked in. An edit leaves it there, so it is back
+  // if App undoes the edit.
+  const [pick, setPick] = useState<{ map: GameMap; cell: Cell } | null>(null)
+  const selected = pick?.map === saved ? pick.cell : null
+  const setSelected = (cell: Cell | null) =>
+    setPick(cell && { map: saved, cell })
   // Things selected together, by a box or Shift, Ctrl, or Cmd, in the map they were picked in,
-  // and the cell a move is measured from: the last one clicked into the selection.
+  // and the cell a move is measured from: the last one clicked into the selection. Like a single
+  // selection, it is back if App undoes the edit that moved it.
   const [group, setGroup] = useState<{
     map: GameMap
     pieces: Pieces
@@ -418,13 +424,14 @@ export default function MapEditor({
   const boxFrom = useRef<{ cell: Cell; add: boolean } | null>(null)
   const [dragBox, setDragBox] = useState<Box | null>(null)
   const endBox = useRef<((clicks: boolean) => void) | null>(null)
-  // Where a drag of the selection began, and the cell it is over once it reaches another one:
-  // null off the map.
-  const carryFrom = useRef<Cell | null>(null)
+  // Where a drag of the selection began, in the map it began on, the cell it is over (null off
+  // the map), and whether it has left the cell it began on.
+  const carryFrom = useRef<{ map: GameMap; cell: Cell } | null>(null)
   const [carry, setCarry] = useState<{
     map: GameMap
     from: Cell
     to: Cell | null
+    moved: boolean
   } | null>(null)
   const carried = carry?.map === saved ? carry : null
   const endCarry = useRef<((drops: boolean, clicks: boolean) => void) | null>(
@@ -436,9 +443,10 @@ export default function MapEditor({
     if (event.button === 0 && tool === 'select') {
       event.preventDefault()
       setNotice(null)
-      if (!adds(event) && chosenCells.has(cellKey(x, y)))
-        carryFrom.current = { x, y }
-      else boxFrom.current = { cell: { x, y }, add: adds(event) }
+      if (!adds(event) && chosenCells.has(cellKey(x, y))) {
+        carryFrom.current = { map: saved, cell: { x, y } }
+        setCarry({ map: saved, from: { x, y }, to: { x, y }, moved: false })
+      } else boxFrom.current = { cell: { x, y }, add: adds(event) }
       return
     }
     if (event.button !== 0 || !strokes) return
@@ -457,14 +465,16 @@ export default function MapEditor({
   function cross(event: MouseEvent, x: number, y: number) {
     const start = carryFrom.current
     if (start) {
-      // Released outside the window, where the release isn't seen: the drag is dropped.
-      if ((event.buttons & 1) === 0) {
-        if (endCarry.current) return endCarry.current(false, false)
+      // Released outside the window, where the release isn't seen, or App changed the map
+      // under the drag, as when it undoes the edit before: the drag is dropped.
+      if ((event.buttons & 1) === 0 || start.map !== saved) {
+        endCarry.current?.(false, false)
         carryFrom.current = null
         return
       }
-      if (carry || start.x !== x || start.y !== y)
-        setCarry({ map, from: start, to: { x, y } })
+      const moved =
+        (carried?.moved ?? false) || start.cell.x !== x || start.cell.y !== y
+      setCarry({ map: saved, from: start.cell, to: { x, y }, moved })
       return
     }
     const from = boxFrom.current?.cell
@@ -596,10 +606,8 @@ export default function MapEditor({
         x - held.grab.x,
         y - held.grab.y,
       )
-      if (moved !== map) {
-        edit(moved)
-        setGroup(null)
-      } else blockedMove(held.pieces, x - held.grab.x, y - held.grab.y)
+      if (moved !== map) edit(moved)
+      else blockedMove(held.pieces, x - held.grab.x, y - held.grab.y)
       return true
     }
     setGroup(null)
@@ -648,7 +656,6 @@ export default function MapEditor({
         return
       }
       edit(moved)
-      setSelected(null)
     } else if (here && !same) {
       setSelected({ x, y })
     } else {
@@ -748,18 +755,17 @@ export default function MapEditor({
   useEffect(() => {
     if (!carried) return
     const end = (drops: boolean, clicks: boolean) => {
-      const { from, to } = carried
+      const { from, to, moved: left } = carried
       carryFrom.current = null
       setCarry(null)
-      // A release seen in the window may be followed by a click, which the drag takes.
-      stroked.current = clicks
+      // A release seen in the window may be followed by a click, which the drag takes, unless
+      // the press never left its cell: then it is a click.
+      stroked.current = clicks && (left || !drops)
       if (!drops || !to || (to.x === from.x && to.y === from.y)) return
       const moved = moveBy(to.x - from.x, to.y - from.y)
       if (moved === map)
         return blockedMove(chosen, to.x - from.x, to.y - from.y)
       edit(moved)
-      setSelected(null)
-      setGroup(null)
     }
     const release = () => end(true, true)
     const key = (e: KeyboardEvent) => e.key === 'Escape' && end(false, true)
@@ -897,7 +903,7 @@ export default function MapEditor({
             onMouseLeave={() => {
               setHover.current?.(null)
               last.current = null
-              if (carried) setCarry({ ...carried, to: null })
+              if (carried) setCarry({ ...carried, to: null, moved: true })
             }}
             style={{
               position: 'relative',
