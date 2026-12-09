@@ -91,8 +91,8 @@ export const inYard = (b: Building, x: number, y: number) =>
 export type Side = 'top' | 'bottom' | 'left' | 'right'
 
 // The wall a door here is in, as the kit draws it: the first side, top, bottom, left, then
-// right, with the outside, off the map or void, beside it. Null where a door leads nowhere:
-// no side is outside, or the way out, straight across the void, runs into the map again.
+// right, with the outside, off the map or void, beside it, and whose way out, straight across
+// the void, doesn't run into the map again. Null where a door leads nowhere.
 export function doorSide(map: GameMap, x: number, y: number): Side | null {
   const sides: [Side, number, number][] = [
     ['top', 0, -1],
@@ -101,12 +101,12 @@ export function doorSide(map: GameMap, x: number, y: number): Side | null {
     ['right', 1, 0],
   ]
   const tile = (cx: number, cy: number) => map.tiles[cy]?.[cx]
-  const out = sides.find(([, dx, dy]) => (tile(x + dx, y + dy) ?? 3) === 3)
-  if (!out) return null
-  const [side, dx, dy] = out
-  let [cx, cy] = [x + dx, y + dy]
-  while (tile(cx, cy) === 3) [cx, cy] = [cx + dx, cy + dy]
-  return tile(cx, cy) === undefined ? side : null
+  const out = sides.find(([, dx, dy]) => {
+    let [cx, cy] = [x + dx, y + dy]
+    while (tile(cx, cy) === 3) [cx, cy] = [cx + dx, cy + dy]
+    return tile(cx, cy) === undefined
+  })
+  return out?.[0] ?? null
 }
 
 // Whether a door here leads out. A door anywhere else leads nowhere, and the kit draws it as

@@ -78,6 +78,12 @@ test('paints a door only where it leads out', () => {
   expect(doorSide(bay, 1, 1)).toBe(null)
   expect(paintTile(bay, 1, 1, 2)).toBe(bay)
   expect(doorSide(bay, 0, 2)).toBe('left')
+  // Another side that leads out still takes it.
+  const corner: GameMap = {
+    ...bay,
+    tiles: bay.tiles.map((row, y) => (y === 1 ? [3, 0, 1] : row)),
+  }
+  expect(doorSide(corner, 1, 1)).toBe('left')
 })
 
 test('places an object, replacing the one on the cell', () => {
