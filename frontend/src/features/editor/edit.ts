@@ -615,8 +615,13 @@ export function placing(
   })
   switch (p.layer) {
     case 'object': {
-      // A pen's yard is open ground, where an object can go, as it can move there.
-      const pen = map.buildings.findIndex((b) => inYard(b, x, y))
+      // A pen's yard is open ground, where an object can go, as it can move there, but not
+      // onto an animal.
+      const pen = map.buildings.findIndex(
+        (b) =>
+          inYard(b, x, y) &&
+          !b.animals.some((a) => b.x + a.dx === x && b.y + a.dy === y),
+      )
       const objects = [...map.objects, { kind: p.kind as ObjectKind, x, y }]
       const piece = { ...NONE, objects: [map.objects.length] }
       const open =

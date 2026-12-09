@@ -546,6 +546,14 @@ test("an object can go in a pen's yard, not on its fence", () => {
     y: 1,
   })
   expect(placePiece(penned, guard, 1, 1, SIZES)).toBe(penned)
+  const [built] = penned.buildings
+  const flock = {
+    ...penned,
+    buildings: [
+      { ...built, animals: [{ kind: 'sheep' as const, dx: 1, dy: 1 }] },
+    ],
+  }
+  expect(placePiece(flock, guard, 2, 1, SIZES)).toBe(flock)
 })
 
 test("an animal can't be placed by itself", () => {
