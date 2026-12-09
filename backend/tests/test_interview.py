@@ -25,7 +25,7 @@ def test_prompt_describes_every_kit():
 def test_prompt_lists_the_zones_each_kit_fills_in():
     kits = load_tileset().kits
     assert kits["dungeon"].zone_kinds == []
-    assert kits["farm"].zone_kinds == list(ZoneKind)
+    assert kits["farm"].zone_kinds == list(get_args(ZoneKind))
     for name, kit in kits.items():
         assert f"{name}: {', '.join(kit.zone_kinds) or 'none'}" in INTERVIEW_SYSTEM
     assert "Only the town and farm kits draw a forest" in INTERVIEW_SYSTEM

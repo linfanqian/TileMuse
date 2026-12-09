@@ -638,15 +638,13 @@ export interface components {
              */
             blocking: boolean;
         };
-        /**
-         * ZoneKind
-         * @description Areas of a scene. Each draws as plain ground until its own feature fills it in.
-         * @enum {string}
-         */
-        ZoneKind: "house" | "farm_plot" | "pen" | "grove" | "plaza";
         /** ZoneRequirement */
         ZoneRequirement: {
-            kind: components["schemas"]["ZoneKind"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "house" | "farm_plot" | "pen" | "grove" | "plaza";
             /** Count */
             count: number;
             /** Width */

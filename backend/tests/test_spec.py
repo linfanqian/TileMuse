@@ -239,4 +239,4 @@ def test_zones_and_objects_share_the_interior(make_spec):
 
 def test_zone_size_defaults_by_kind(make_spec):
     spec = make_spec(zones=[{"kind": "house", "count": 1}, {"kind": "pen", "count": 1, "width": 3}])
-    assert [z.size() for z in spec.zones] == [(5, 4), (3, 4)]
+    assert [z.size(spec.kit) for z in spec.zones] == [(5, 4), (3, 4)]

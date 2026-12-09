@@ -6,6 +6,11 @@
 # Decor blocks where its catalog entry is `blocking`.
 # A prop covers as many cells as its tile's footprint, from its top-left cell, and blocks on
 # every one of them where its catalog entry is `blocking`.
+# Zones are the areas the generator lays a scene out in. `fill` is how one fills in: house, pen
+# (a fence around animals), tilled (rows of crops), grove (trees), or landmark (a plaza around
+# one); `size` is its width and height when the spec doesn't give them, and `about` describes
+# it to the LLM. A zone named in two kits fills in the same way in both. A spec may ask for a
+# zone its kit doesn't list, which takes room but draws as plain ground.
 # Doors double as exits, so there is no `exit` tile.
 # No pack has a lamp or torch, so `light` uses the closest match, alarm_beacon.
 
@@ -144,6 +149,27 @@ town:
   decor_weights: {sprout: 3, weeds: 3, rocks: 2, tree: 3, pine: 2, bush: 3}
   # The decor a plaza is built around, and what stands for it in a map. It isn't scattered.
   landmarks: [signpost, notice_board]
+  zones: &scene_zones
+    house:
+      fill: house
+      size: [5, 4]
+      about: a house
+    farm_plot:
+      fill: tilled
+      size: [6, 4]
+      about: a farm_plot of crops
+    pen:
+      fill: pen
+      size: [5, 4]
+      about: a fenced pen of animals
+    grove:
+      fill: grove
+      size: [4, 4]
+      about: a grove of trees
+    plaza:
+      fill: landmark
+      size: [4, 4]
+      about: a plaza around a landmark
   objects:
     player_spawn: adventurer_a
     chest: chest_closed
@@ -252,6 +278,7 @@ farm:
   decor_weights: {sprout: 3, weeds: 3, rocks: 2, tree: 3, pine: 2, bush: 3}
   # The decor a plaza is built around, and what stands for it in a map. It isn't scattered.
   landmarks: [signpost, notice_board]
+  zones: *scene_zones
   objects:
     player_spawn: farmer
     chest: wheat_crate

@@ -111,6 +111,25 @@ TilledPiece = Literal["t", "v", "b", "l", "h", "r", "single"]
 # The fence posts on the left and the right of a pen's gate.
 GatePost = Literal["left", "right"]
 
+# How a zone fills in: a house, a pen of animals, tilled rows of crops, a grove of trees, or a
+# plaza around a landmark. The generator and validator know only these; zones are named in data.
+ZoneFill = Literal["house", "pen", "tilled", "grove", "landmark"]
+# The kit field each fill draws its pieces from.
+FILL_PIECES: dict[ZoneFill, str] = {
+    "house": "house",
+    "pen": "animals",
+    "tilled": "tilled",
+    "grove": "decor",
+    "landmark": "landmarks",
+}
+
+
+class ZoneEntry(BaseModel):
+    fill: ZoneFill
+    # Width and height when the spec doesn't give them.
+    size: tuple[Annotated[int, Field(ge=1, le=32)], Annotated[int, Field(ge=1, le=32)]]
+    about: str = Field(min_length=1)  # describes the zone to the LLM
+
 
 class ThemeKit(BaseModel):
     description: str = Field(min_length=1)  # shown to the LLM to choose a kit
@@ -143,6 +162,8 @@ class ThemeKit(BaseModel):
     # Furniture and scenery that may cover several cells: its tile's footprint is how many, from
     # the prop's top-left cell, and it blocks where its entry does.
     props: dict[PropKind, str] = {}
+    # The areas the generator lays a scene out in, which the interview offers for this kit.
+    zones: dict[ZoneKind, ZoneEntry] = {}
     walls: dict[WallPiece, str]
     face_end_left: str | None = None  # ends of the lower row of a two-row top wall
     face_end_right: str | None = None
@@ -194,14 +215,17 @@ class ThemeKit(BaseModel):
     @property
     def zone_kinds(self) -> list[ZoneKind]:
         """The zones this kit fills in. Others still take up room, but draw as plain ground."""
-        fills = {
-            ZoneKind.HOUSE: self.house,
-            ZoneKind.FARM_PLOT: self.tilled,
-            ZoneKind.PEN: self.animals,
-            ZoneKind.GROVE: self.decor,
-            ZoneKind.PLAZA: self.decor,
-        }
-        return [kind for kind, pieces in fills.items() if pieces]
+        return list(self.zones)
+
+    @model_validator(mode="after")
+    def check_zone_pieces(self) -> Self:
+        for kind, zone in self.zones.items():
+            if not getattr(self, FILL_PIECES[zone.fill]):
+                raise ValueError(
+                    f"zone {kind} fills in as {zone.fill}, but the kit has no "
+                    f"{FILL_PIECES[zone.fill]}"
+                )
+        return self
 
     @model_validator(mode="after")
     def check_decor_roles(self) -> Self:
@@ -264,7 +288,15 @@ class Tileset(BaseModel):
     @model_validator(mode="after")
     def check_kits(self) -> Self:
         entries = {e.name: e for e in self.catalog.entries}
+        fills: dict[str, ZoneFill] = {}
         for theme, kit in self.kits.items():
+            # So a spec's zone means the same in any kit, which may fill in another kit's zone.
+            for kind, zone in kit.zones.items():
+                if fills.setdefault(kind, zone.fill) != zone.fill:
+                    raise ValueError(
+                        f"{theme} kit: zone {kind} fills in as {zone.fill}, but as "
+                        f"{fills[kind]} in another kit"
+                    )
             for name, kind in kit.slots():
                 if name not in entries:
                     raise ValueError(f"{theme} kit: no catalog entry named {name}")
@@ -290,6 +322,14 @@ class Tileset(BaseModel):
                     raise ValueError(f"{theme} kit: {kind} tile {name} must fill one cell")
             _check_blocking(theme, kit, entries)
         return self
+
+    def zone(self, kit_name: str, kind: str) -> ZoneEntry:
+        """How a zone kind fills in, and its size: as this kit lists it, or else as the first kit
+        that lists it does."""
+        for kit in (self.kits[kit_name], *self.kits.values()):
+            if kind in kit.zones:
+                return kit.zones[kind]
+        raise KeyError(kind)
 
     def blocking_decor(self, kit_name: str) -> frozenset[str]:
         """The decor kinds that block movement in this kit."""
