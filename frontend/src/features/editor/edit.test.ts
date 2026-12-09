@@ -680,6 +680,32 @@ test('a pen carries the animals in its yard, once if they are picked too', () =>
   ).toMatchObject({ buildings: [0], animals: [0] })
 })
 
+test('a pen carries everything in its yard, moved alone or with others', () => {
+  const ground: NonNullable<GameMap['ground']> = farmyard.tiles.map((row) =>
+    row.map(() => 0),
+  )
+  ground[2][2] = 2
+  const stocked: GameMap = {
+    ...farmyard,
+    ground,
+    objects: [{ kind: 'guard', x: 2, y: 1 }],
+    decor: [{ kind: 'rocks', x: 1, y: 2 }],
+    crops: [{ plant: 'corn', stage: 1, x: 2, y: 2 }],
+  }
+  for (const moved of [
+    moveBuilding(stocked, { x: 0, y: 0 }, 0, 1),
+    movePieces(stocked, { ...NONE, buildings: [0] }, 0, 1),
+  ]) {
+    expect(moved.buildings?.[0]).toMatchObject({ x: 0, y: 1 })
+    expect(moved.objects).toEqual([{ kind: 'guard', x: 2, y: 2 }])
+    expect(moved.animals).toEqual([{ kind: 'sheep', x: 1, y: 2 }])
+    expect(moved.decor).toEqual([{ kind: 'rocks', x: 1, y: 3 }])
+    expect(moved.crops).toEqual([{ plant: 'corn', stage: 1, x: 2, y: 3 }])
+    expect(moved.ground?.[2][2]).toBe(0)
+    expect(moved.ground?.[3][2]).toBe(2)
+  }
+})
+
 test('erasing an animal leaves its pen, and erasing the pen takes the animals in its yard', () => {
   expect(erasePieces(farmyard, { ...NONE, animals: [0] }).animals).toEqual([])
   expect(eraseObject(farmyard, 1, 1).buildings).toHaveLength(2)
