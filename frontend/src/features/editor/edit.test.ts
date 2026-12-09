@@ -1,9 +1,19 @@
 import { expect, test } from 'vitest'
 import type { GameMap } from '../../api/client'
 import {
+  boxOf,
   buildingAt,
+  cellsOfPieces,
   decorAt,
   eraseObject,
+  erasePieces,
+  holds,
+  movePieces,
+  NONE,
+  pieceAt,
+  piecesIn,
+  union,
+  without,
   inYard,
   line,
   moveBuilding,
@@ -227,4 +237,96 @@ test('erase on a crop takes only the crop, and on a bare cell nothing', () => {
   expect(map.ground).toBe(plot.ground)
   expect(eraseObject(map, 1, 1)).toBe(map)
   expect(eraseObject(plot, 4, 3)).toBe(plot)
+})
+
+// A row of open grass: two tilled cells with a crop on the first, a flower, a chest, and a
+// 2-by-1 house.
+const row: GameMap = {
+  width: 8,
+  height: 3,
+  boundary: 'wall',
+  tiles: [
+    [0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 1],
+  ],
+  ground: [
+    [2, 2, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
+  ],
+  objects: [{ kind: 'chest', x: 3, y: 0 }],
+  buildings: [
+    { kind: 'house', x: 4, y: 0, width: 2, height: 1, door: 0, animals: [] },
+  ],
+  crops: [{ plant: 'wheat', stage: 2, x: 0, y: 0 }],
+  decor: [{ kind: 'sunflower', x: 2, y: 0 }],
+}
+const all = piecesIn(row, boxOf({ x: 0, y: 0 }, { x: 5, y: 0 }))
+
+test('a box holds everything movable in it, and buildings only whole', () => {
+  expect(all).toEqual({
+    objects: [0],
+    buildings: [0],
+    decor: [0],
+    crops: [0],
+    tilled: ['0,0', '1,0'],
+  })
+  const cut = piecesIn(row, boxOf({ x: 0, y: 0 }, { x: 4, y: 0 }))
+  expect(cut.buildings).toEqual([])
+  expect(cellsOfPieces(row, all)).toEqual(
+    new Set(['3,0', '4,0', '5,0', '2,0', '0,0', '1,0']),
+  )
+})
+
+test('a click picks one thing, a tilled cell with its crop', () => {
+  expect(pieceAt(row, 0, 0)).toEqual({ ...NONE, crops: [0], tilled: ['0,0'] })
+  expect(pieceAt(row, 5, 0)).toEqual({ ...NONE, buildings: [0] })
+  expect(pieceAt(row, 6, 0)).toEqual(NONE)
+  const both = union(pieceAt(row, 3, 0), pieceAt(row, 2, 0))
+  expect(holds(both, pieceAt(row, 3, 0))).toBe(true)
+  expect(without(both, pieceAt(row, 3, 0))).toEqual({ ...NONE, decor: [0] })
+  expect(holds(both, NONE)).toBe(false)
+})
+
+test('moves everything in a selection together, leaving grass behind', () => {
+  const moved = movePieces(row, all, 0, 1)
+  expect(moved.objects).toEqual([{ kind: 'chest', x: 3, y: 1 }])
+  expect(moved.buildings[0]).toMatchObject({ x: 4, y: 1 })
+  expect(moved.decor).toEqual([{ kind: 'sunflower', x: 2, y: 1 }])
+  expect(moved.crops[0]).toMatchObject({ x: 0, y: 1 })
+  expect(moved.ground?.[0]).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
+  expect(moved.ground?.[1]).toEqual([2, 2, 0, 0, 0, 0, 0, 0])
+  // Overlapping its old place.
+  const tilled = piecesIn(row, boxOf({ x: 0, y: 0 }, { x: 1, y: 0 }))
+  expect(movePieces(row, tilled, 1, 1).ground?.[1]).toEqual([
+    0, 2, 2, 0, 0, 0, 0, 0,
+  ])
+  expect(movePieces(row, all, 0, 0)).toBe(row)
+})
+
+test('a selection moves only if every piece lands on free floor', () => {
+  // The house would land on the wall.
+  expect(movePieces(row, all, 2, 2)).toBe(row)
+  // Off the map.
+  expect(movePieces(row, all, 0, -1)).toBe(row)
+  // The tilled cells onto the chest, which isn't selected.
+  const tilled = piecesIn(row, boxOf({ x: 0, y: 0 }, { x: 1, y: 0 }))
+  expect(movePieces(row, tilled, 2, 0)).toBe(row)
+  // The crop onto the flower, which isn't selected; the chest can cover it.
+  expect(movePieces(row, pieceAt(row, 0, 0), 2, 0)).toBe(row)
+  const chest = movePieces(row, pieceAt(row, 3, 0), -1, 0)
+  expect(chest.objects).toEqual([{ kind: 'chest', x: 2, y: 0 }])
+})
+
+test('erases everything in a selection, and tilled cells turn to grass', () => {
+  const erased = erasePieces(row, all)
+  expect(erased).toMatchObject({
+    objects: [],
+    buildings: [],
+    decor: [],
+    crops: [],
+  })
+  expect(erased.ground?.[0]).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
+  expect(erasePieces(row, NONE)).toBe(row)
 })

@@ -672,6 +672,18 @@ test('selects and moves a piece of decor on its own', () => {
   ])
 })
 
+test('a blocked move of one thing says why, and keeps it selected', () => {
+  const { onChange, cell } = setup(farm)
+  fireEvent.click(cell(1, 1))
+  // The house would go past the right edge.
+  fireEvent.click(cell(4, 3))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(cell(1, 1).ariaSelected).toBe('true')
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't move there: it would go off the map.",
+  )
+})
+
 test('decor moves onto open floor only, and a house can land on it', () => {
   const { onChange, cell } = setup(farm)
   // Clicking the house with decor selected selects the house instead.
@@ -924,4 +936,185 @@ test('a wheel step too small to change the cell size does not redraw the grid', 
     fireEvent.wheel(area, { deltaY: -1, ctrlKey: true })
   expect(cellSize()).toBe('33px')
   expect(commits).toHaveBeenCalled()
+})
+
+// Open grass: two tilled cells with a crop, a flower, a chest, and a wall at the bottom right.
+const field: GameMap = {
+  width: 6,
+  height: 3,
+  boundary: 'wall',
+  tiles: [
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 1],
+  ],
+  ground: [
+    [2, 2, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+  ],
+  objects: [{ kind: 'chest', x: 3, y: 0 }],
+  buildings: [],
+  crops: [{ plant: 'wheat', stage: 2, x: 0, y: 0 }],
+  decor: [{ kind: 'sunflower', x: 2, y: 0 }],
+}
+const selectedCells = () =>
+  screen
+    .getAllByRole('gridcell')
+    .filter((c) => c.ariaSelected === 'true')
+    .map((c) => c.getAttribute('aria-label')?.split(' · ')[0])
+
+function drag(
+  cell: (x: number, y: number) => HTMLElement,
+  from: [number, number],
+  to: [number, number],
+  keys = {},
+) {
+  fireEvent.mouseDown(cell(...from), keys)
+  fireEvent.mouseEnter(cell(...to), held)
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(...to))
+}
+
+test('a select drag boxes everything in it, which then moves together as one edit', () => {
+  const { onChange, cell } = setup(field)
+  drag(cell, [0, 0], [3, 1])
+  expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(2, 0)', '(3, 0)'])
+  expect(onChange).not.toHaveBeenCalled()
+  // The move is measured from where the box began, (0, 0).
+  fireEvent.click(cell(1, 1))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const moved = onChange.mock.lastCall?.[0]
+  expect(moved.objects).toEqual([{ kind: 'chest', x: 4, y: 1 }])
+  expect(moved.decor).toEqual([{ kind: 'sunflower', x: 3, y: 1 }])
+  expect(moved.crops[0]).toMatchObject({ x: 1, y: 1 })
+  expect(moved.ground[1]).toEqual([0, 2, 2, 0, 0, 0])
+  expect(selectedCells()).toEqual([])
+})
+
+test('a blocked move leaves the map and the selection as they are', () => {
+  const { onChange, cell } = setup(field)
+  drag(cell, [0, 0], [3, 0])
+  fireEvent.click(cell(3, 0))
+  // The chest would land on the wall, and the editor says so.
+  fireEvent.click(cell(5, 2))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(selectedCells()).toHaveLength(4)
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't move there: (5, 2) · wall is in the way.",
+  )
+  // The flower would go off the map.
+  fireEvent.click(cell(0, 1))
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't move there: it would go off the map.",
+  )
+  // The next click clears it.
+  fireEvent.click(cell(3, 0))
+  expect(screen.queryByRole('alert')).toBeNull()
+  // A box with nothing in it selects nothing.
+  drag(cell, [3, 1], [4, 2])
+  expect(selectedCells()).toEqual([])
+})
+
+test('Shift, Ctrl, or Cmd adds things to the selection, or takes them out', () => {
+  const { onChange, cell } = setup(field)
+  fireEvent.click(cell(3, 0))
+  fireEvent.click(cell(2, 0), { shiftKey: true })
+  fireEvent.click(cell(0, 0), { ctrlKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(2, 0)', '(3, 0)'])
+  // On a Mac, Control-click comes as a context menu instead.
+  fireEvent.contextMenu(cell(2, 0), { ctrlKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(3, 0)'])
+  fireEvent.click(cell(2, 0), { metaKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(2, 0)', '(3, 0)'])
+  fireEvent.click(cell(2, 0), { metaKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(3, 0)'])
+  // A box with Shift adds what it holds.
+  drag(cell, [1, 0], [2, 1], { shiftKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(2, 0)', '(3, 0)'])
+  // Taking out the grab point, (2, 0), left none, so the Shift box set it where it began,
+  // (1, 0): moving from there to (4, 1) would take the chest off the map.
+  fireEvent.click(cell(4, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't move there: it would go off the map.",
+  )
+  drag(cell, [0, 0], [3, 0])
+  fireEvent.click(cell(1, 0), { shiftKey: true })
+  fireEvent.click(cell(1, 0), { shiftKey: true })
+  // The move is measured from the last thing clicked in: the tilled cell at (1, 0).
+  fireEvent.click(cell(1, 1))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const moved = onChange.mock.lastCall?.[0]
+  expect(moved.objects).toEqual([{ kind: 'chest', x: 3, y: 1 }])
+  expect(moved.ground[1]).toEqual([2, 2, 0, 0, 0, 0])
+})
+
+test('a plain click on something outside the selection selects just that', () => {
+  const { cell } = setup(field)
+  drag(cell, [0, 0], [2, 0])
+  fireEvent.click(cell(3, 0))
+  expect(selectedCells()).toEqual(['(3, 0)'])
+})
+
+test('picking erase erases the whole selection as one edit', () => {
+  const { onChange, cell, tool } = setup(field)
+  drag(cell, [0, 0], [3, 0])
+  tool('erase')
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const erased = onChange.mock.lastCall?.[0]
+  expect(erased).toMatchObject({ objects: [], decor: [], crops: [] })
+  expect(erased.ground[0]).toEqual([0, 0, 0, 0, 0, 0])
+})
+
+test('a group with an object can move onto decor, which it covers', () => {
+  const { onChange, cell } = setup(field)
+  drag(cell, [3, 0], [4, 1])
+  expect(selectedCells()).toEqual(['(3, 0)'])
+  fireEvent.click(cell(3, 0))
+  fireEvent.click(cell(2, 0))
+  expect(onChange.mock.lastCall?.[0].objects).toEqual([
+    { kind: 'chest', x: 2, y: 0 },
+  ])
+})
+
+test('a Shift box released outside the window still adds to the selection', () => {
+  const { onChange, cell } = setup(field)
+  fireEvent.click(cell(3, 0))
+  fireEvent.mouseDown(cell(0, 0), { shiftKey: true })
+  fireEvent.mouseEnter(cell(1, 1), held)
+  // Back on the map with the button up, and no mouseup seen.
+  fireEvent.mouseEnter(cell(1, 1), { buttons: 0 })
+  expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(3, 0)'])
+  // The chest is still the grab point, and the next click isn't swallowed.
+  fireEvent.click(cell(4, 1))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const moved = onChange.mock.lastCall?.[0]
+  expect(moved.objects).toEqual([{ kind: 'chest', x: 4, y: 1 }])
+  expect(moved.ground[1]).toEqual([0, 2, 2, 0, 0, 0])
+})
+
+test('a box begun on a free cell moves from there, and a click there does nothing', () => {
+  const { onChange, cell } = setup(field)
+  drag(cell, [4, 1], [2, 0])
+  expect(selectedCells()).toEqual(['(2, 0)', '(3, 0)'])
+  fireEvent.click(cell(4, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(selectedCells()).toEqual(['(2, 0)', '(3, 0)'])
+  fireEvent.click(cell(3, 2))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const moved = onChange.mock.lastCall?.[0]
+  expect(moved.objects).toEqual([{ kind: 'chest', x: 2, y: 1 }])
+  expect(moved.decor).toEqual([{ kind: 'sunflower', x: 1, y: 1 }])
+})
+
+test('a box begun on a house it leaves out lets a click there select the house', () => {
+  const { onChange, cell } = setup(farm)
+  drag(cell, [2, 1], [5, 4])
+  expect(selectedCells()).toEqual(['(5, 4)'])
+  fireEvent.click(cell(2, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(cell(1, 1).ariaSelected).toBe('true')
+  expect(cell(5, 4).ariaSelected).toBe('false')
 })
