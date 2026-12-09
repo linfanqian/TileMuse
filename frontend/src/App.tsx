@@ -353,7 +353,8 @@ export default function App() {
                 name: 'Spec',
                 content: (
                   <SpecEditor
-                    key={generation}
+                    // Starts over only when the spec changes, so a new seed keeps unapplied edits.
+                    key={JSON.stringify(spec)}
                     spec={spec}
                     busy={busy}
                     error={specError}

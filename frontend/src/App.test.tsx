@@ -888,3 +888,20 @@ test('a reply that finishes while a map is made is kept across a reload', async 
   reload()
   expect(screen.getByRole('log').textContent).toContain('Made it darker.')
 })
+
+test('a new seed keeps the changes not yet applied in the Spec tab', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
+  await generateMap()
+  const rail = screen.getByRole('complementary', { name: 'Map details' })
+  fireEvent.click(within(rail).getByRole('tab', { name: 'Spec' }))
+  fireEvent.change(within(rail).getByLabelText('Doors'), {
+    target: { value: '2' },
+  })
+  const dialog = openSeed(2 ** 30)
+  fireEvent.change(within(dialog).getByLabelText('Seed'), {
+    target: { value: '42' },
+  })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate' }))
+  await screen.findByRole('button', { name: seedButton(42) })
+  expect(within(rail).getByLabelText('Doors')).toHaveProperty('value', '2')
+})
