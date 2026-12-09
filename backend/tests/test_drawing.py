@@ -551,3 +551,43 @@ def test_decor_draws_on_the_scenery_layer_where_it_shows():
     scenery = draw(game_map, "farm").scenery
     assert scenery == [[ids["sunflower"], ids["tree_small_green"], None, None], [None] * 4]
     assert all(t is None for row in draw(game_map, "dungeon").scenery for t in row)
+
+
+def test_a_prop_draws_every_part_of_its_tile_from_its_top_left_cell():
+    from app.models import Decor, Prop
+
+    ids = {e.name: e for e in load_tileset().catalog.entries}
+    tiles = [[Tile.FLOOR] * 5 for _ in range(3)]
+    props = [Prop(kind="work_table", x=1, y=0), Prop(kind="work_table", x=3, y=2)]
+    decor_map = GameMap(width=5, height=3, tiles=tiles, props=props)
+    table = ids["work_table_long"].parts
+    scenery = draw(decor_map, "factory").scenery
+    shift = draw(decor_map, "factory").shift
+    assert scenery[shift][1:4] == table
+    assert scenery[2 + shift][3:5] == table[:2]  # Clipped at the map's edge.
+    # A grave is two cells tall: its parts go down from its top cell.
+    graves = GameMap(width=5, height=3, tiles=tiles, props=[Prop(kind="grave", x=2, y=1)])
+    drawing = draw(graves, "dungeon")
+    column = [row[2] for row in drawing.scenery[1 + drawing.shift :]]
+    assert column == ids["grave_cross"].parts
+    # A kit with no tile for a prop draws nothing for it, and it covers only its own cell,
+    # where it hides decor.
+    farm = graves.model_copy(
+        update={"decor": [Decor(kind="sunflower", x=2, y=1), Decor(kind="weeds", x=2, y=2)]}
+    )
+    scenery = draw(farm, "farm").scenery
+    shift = draw(farm, "farm").shift
+    assert [row[2] for row in scenery[1 + shift :]] == [None, ids["weeds"].id]
+
+
+def test_decor_hides_under_every_cell_of_a_prop():
+    from app.models import Decor, Prop
+    from app.walkable import shown_decor
+
+    tiles = [[Tile.FLOOR] * 3 for _ in range(3)]
+    decor = [Decor(kind="weeds", x=1, y=y) for y in range(3)]
+    game_map = GameMap(
+        width=3, height=3, tiles=tiles, decor=decor, props=[Prop(kind="grave", x=1, y=0)]
+    )
+    assert shown_decor(game_map, {"grave": (1, 2)}) == [decor[2]]
+    assert shown_decor(game_map, {}) == decor[1:]

@@ -11,7 +11,7 @@ import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.kits import ASSETS, read_kits
-from app.models import CROP_STAGES, AnimalKind, CropPlant, DecorKind
+from app.models import CROP_STAGES, AnimalKind, CropPlant, DecorKind, PropKind
 from app.spec import ObjectKind, ZoneKind
 from app.walkable import BLOCKING_KINDS
 
@@ -140,6 +140,9 @@ class ThemeKit(BaseModel):
     decor: dict[DecorKind, str] = {}
     decor_weights: dict[DecorKind, Annotated[int, Field(ge=1)]] = {}
     landmarks: list[DecorKind] = []
+    # Furniture and scenery that may cover several cells: its tile's footprint is how many, from
+    # the prop's top-left cell, and it blocks where its entry does.
+    props: dict[PropKind, str] = {}
     walls: dict[WallPiece, str]
     face_end_left: str | None = None  # ends of the lower row of a two-row top wall
     face_end_right: str | None = None
@@ -224,8 +227,8 @@ class ThemeKit(BaseModel):
         return _require_all(objects, OBJECT_TILE_KINDS, "object kind")
 
     def slots(self) -> list[tuple[str, Kind | None]]:
-        """Every catalog entry this kit uses, with the kind its slot needs. Decor needs none:
-        it is an object if it blocks, and decor if not."""
+        """Every catalog entry this kit uses, with the kind its slot needs. Decor and props need
+        none: each is an object if it blocks, and decor if not."""
         slots: list[tuple[str | None, Kind | None]] = [
             (self.floor, "floor"),
             (self.floor_shadow_top, "floor"),
@@ -248,6 +251,7 @@ class ThemeKit(BaseModel):
             *((name, "wall") for name in self.gate_posts.values()),
             *((name, "character") for name in self.animals.values()),
             *((name, None) for name in self.decor.values()),
+            *((name, None) for name in self.props.values()),
             *((name, OBJECT_TILE_KINDS[kind]) for kind, name in self.objects.items()),
         ]
         return [(name, kind) for name, kind in slots if name is not None]
@@ -269,7 +273,8 @@ class Tileset(BaseModel):
                 want = kind or ("object" if entries[name].blocking else "decor")
                 if entries[name].kind != want:
                     raise ValueError(f"{theme} kit: {name} is {entries[name].kind}, not {want}")
-            # A MapObject fills one cell, so a larger tile would cover cells that look free.
+            # A MapObject fills one cell, so a larger tile would cover cells that look free. Only
+            # props cover as many cells as their tiles do.
             crops = [(plant, name) for plant, stages in kit.crops.items() for name in stages]
             pieces = (
                 *kit.objects.items(),
@@ -291,6 +296,18 @@ class Tileset(BaseModel):
         entries = {e.name: e for e in self.catalog.entries}
         return frozenset(
             k for k, name in self.kits[kit_name].decor.items() if entries[name].blocking
+        )
+
+    def prop_sizes(self, kit_name: str) -> dict[str, tuple[int, int]]:
+        """The width and height, in cells, of each prop kind this kit has a tile for."""
+        entries = {e.name: e for e in self.catalog.entries}
+        return {k: entries[name].footprint for k, name in self.kits[kit_name].props.items()}
+
+    def blocking_props(self, kit_name: str) -> frozenset[str]:
+        """The prop kinds that block movement in this kit, on every cell they cover."""
+        entries = {e.name: e for e in self.catalog.entries}
+        return frozenset(
+            k for k, name in self.kits[kit_name].props.items() if entries[name].blocking
         )
 
     def blocking_tiles(self, kit_name: str) -> list[int]:
@@ -321,7 +338,7 @@ def _tile_use(kit: ThemeKit, entries: dict[str, TileEntry]) -> tuple[set[int], s
         middle = len(parts) // 2  # The part drawn on the door's own cell.
         walkable.add(parts[middle])
         blocking.update(part for i, part in enumerate(parts) if i != middle)
-    for name in (*kit.objects.values(), *kit.decor.values()):
+    for name in (*kit.objects.values(), *kit.decor.values(), *kit.props.values()):
         (blocking if entries[name].blocking else walkable).update(tiles(name))
     for piece, name in kit.house.items():  # A house blocks, except at its door.
         (walkable if piece == "door" else blocking).update(tiles(name))

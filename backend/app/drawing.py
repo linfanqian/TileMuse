@@ -1,11 +1,10 @@
 """Map + kit -> the sheet tiles that draw it. Shared, so the exporter and the editor (through
 `/api/draw`) draw a map the same way.
 
-The drawing has five layers: floor, decor (crops and animals), scenery (scattered decor), walls
-(doors included), and objects. A kit
-whose top wall is two tiles tall draws one extra row at the top. So the drawing is one row
-taller than the map, and map row y is drawn at row y + shift, where shift is 1 for those kits
-and 0 for the rest.
+The drawing has five layers: floor, decor (crops and animals), scenery (scattered decor and
+props), walls (doors included), and objects. A kit whose top wall is two tiles tall draws one
+extra row at the top. So the drawing is one row taller than the map, and map row y is drawn at
+row y + shift, where shift is 1 for those kits and 0 for the rest.
 
 `tool_tiles` gives the tiles each editor tool paints, so the editor's palette shows the kit.
 
@@ -19,6 +18,8 @@ Rules, from the tileset README:
 - A tilled cell takes the row piece for where its tilled neighbors are: an end or the middle of
   a row running down or across, or a lone patch. Kits without tilled pieces draw it as dirt.
   Tilled pieces have grass around the soil, so dirt counts tilled cells as grass.
+- A prop draws its kit's tile on the scenery layer, every part of it from the prop's top-left
+  cell, in kits with a tile for it. Decor under it is hidden.
 - A crop draws its growth stage's tile on the decor layer, in kits with tiles for it, on floor
   or a door.
 - Openings are three cells wide: a wall end, the floor, and a wall end. The middle stays empty
@@ -116,9 +117,12 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
             decor[crop.y + shift][crop.x] = entries[kit.crops[crop.plant][crop.stage - 1]].id
 
     scenery: Layer = [[None] * w for _ in range(height)]
-    for d in shown_decor(game_map):
+    for d in shown_decor(game_map, tileset.prop_sizes(kit_name)):
         if d.kind in kit.decor:
             scenery[d.y + shift][d.x] = entries[kit.decor[d.kind]].id
+    for prop in game_map.props:
+        if prop.kind in kit.props:
+            _place(scenery, prop.x, prop.y + shift, entries[kit.props[prop.kind]])
 
     walls: Layer = [[None] * w for _ in range(height)]
     if forest:

@@ -924,7 +924,7 @@ def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, 
     ]
     before = {c for door in doors for c in reachable(plain.tiles, blocked, door)}
     blocking = load_tileset().blocking_decor(spec.kit)
-    trees = decor_blocks(game_map, blocking)
+    trees = decor_blocks(game_map, blocking, {})
     assert trees == {(d.x, d.y) for d in game_map.decor if d.kind in blocking}
     after = {c for door in doors for c in reachable(game_map.tiles, blocked | trees, door)}
     assert before - trees == after  # Every cell open before is still reachable.

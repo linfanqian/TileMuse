@@ -17,6 +17,7 @@ import {
   type Ground,
   type Kit,
   type ObjectKind,
+  type PropSizes,
   type Tile,
 } from '../../api/client'
 import {
@@ -41,6 +42,7 @@ import {
   inYard,
   indexBuildings,
   indexObjects,
+  indexProps,
   isDoor,
   line,
   moveBuilding,
@@ -102,6 +104,10 @@ const TILE_COLORS: Record<Tile, string> = {
 }
 // A house's walls, colored until its tiles are drawn. Its door takes the door color.
 const HOUSE_COLOR = '#a0522d'
+// A prop's cells, colored until its tiles are drawn.
+const PROP_COLOR = '#8b7d6b'
+// No prop sizes until a drawing gives them, so each prop covers one cell.
+const NO_SIZES: PropSizes = {}
 
 // Every object kind needs a marker; `satisfies` fails typecheck if a kind is missing.
 const MARKERS = {
@@ -226,8 +232,14 @@ export default function MapEditor({
       current = false
     }
   }, [kit, saved])
+  // How many cells each prop kind covers in the kit, from the newest drawing.
+  const sizes = drawn?.drawing.prop_sizes ?? NO_SIZES
   const artIndex = useMemo(() => art && indexObjects(art.map), [art])
   const artBuildings = useMemo(() => art && indexBuildings(art.map), [art])
+  const artProps = useMemo(
+    () => art && indexProps(art.map, art.drawing.prop_sizes ?? NO_SIZES),
+    [art],
+  )
 
   // The zoom, as the size of a cell in pixels. Whole pixels, so cells line up with the tile
   // canvas.
@@ -336,7 +348,7 @@ export default function MapEditor({
   // True when the canvas doesn't show this cell as the map has it: an edit not drawn yet, or
   // a door inside the room, which the kit draws as floor. Such cells are drawn in color.
   function needsColor(x: number, y: number): boolean {
-    if (!art || !artIndex || !artBuildings) return true
+    if (!art || !artIndex || !artBuildings || !artProps) return true
     const tile = map.tiles[y][x]
     // Off the grid, or void.
     const outside = (cx: number, cy: number) =>
@@ -355,11 +367,14 @@ export default function MapEditor({
     const shownHouse =
       art.map.buildings?.[artBuildings.get(cellKey(x, y)) ?? -1]
     const house = map.buildings?.[buildingOn(x, y)]
+    const shownProp = art.map.props?.[artProps.get(cellKey(x, y)) ?? -1]
+    const prop = map.props?.[propOn(x, y)]
     return (
       art.map.tiles[y]?.[x] !== tile ||
       (art.map.ground?.[y]?.[x] ?? 0) !== (map.ground?.[y]?.[x] ?? 0) ||
       shownKind !== kind ||
-      JSON.stringify(shownHouse) !== JSON.stringify(house)
+      JSON.stringify(shownHouse) !== JSON.stringify(house) ||
+      JSON.stringify(shownProp) !== JSON.stringify(prop)
     )
   }
   // The status line owns the hovered cell, so hovering redraws only that line, not the grid.
@@ -381,6 +396,8 @@ export default function MapEditor({
   const buildingIndex = useMemo(() => indexBuildings(map), [map])
   const buildingOn = (x: number, y: number) =>
     buildingIndex.get(cellKey(x, y)) ?? -1
+  const propIndex = useMemo(() => indexProps(map, sizes), [map, sizes])
+  const propOn = (x: number, y: number) => propIndex.get(cellKey(x, y)) ?? -1
 
   // Picking erase with things selected together erases them.
   function chooseTool(next: Tool) {
@@ -409,7 +426,7 @@ export default function MapEditor({
       painted.current.add(key)
       on =
         tool === 'erase'
-          ? eraseObject(on, x, y)
+          ? eraseObject(on, x, y, sizes)
           : isTileTool(tool)
             ? paintTile(on, x, y, TILE_TOOLS[tool])
             : isGroundTool(tool)
@@ -522,7 +539,8 @@ export default function MapEditor({
 
   // What is selected before a Shift, Ctrl, or Cmd click or box adds to it.
   const picked = (): Pieces =>
-    held?.pieces ?? (selected ? pieceAt(map, selected.x, selected.y) : NONE)
+    held?.pieces ??
+    (selected ? pieceAt(map, selected.x, selected.y, sizes) : NONE)
 
   // A box drag selects everything in the box, or adds it to the selection.
   useEffect(() => {
@@ -534,7 +552,7 @@ export default function MapEditor({
       boxFrom.current = null
       stroked.current = clicks
       setDragBox(null)
-      const inside = piecesIn(map, dragBox)
+      const inside = piecesIn(map, dragBox, sizes)
       const pieces = add ? union(picked(), inside) : inside
       setSelected(null)
       setGroup(
@@ -559,21 +577,23 @@ export default function MapEditor({
   })
 
   const groupCells = useMemo(
-    () => (held ? cellsOfPieces(held.map, held.pieces) : new Set<string>()),
-    [held],
+    () =>
+      held ? cellsOfPieces(held.map, held.pieces, sizes) : new Set<string>(),
+    [held, sizes],
   )
 
   // Shift, Ctrl, or Cmd with a click adds the thing on the cell to the selection, or takes it
   // out if it is in.
   function toggle(x: number, y: number) {
-    const piece = pieceAt(map, x, y)
+    const piece = pieceAt(map, x, y, sizes)
     if (isEmpty(piece)) return
     const was = picked()
     const out = holds(was, piece)
     const pieces = out ? without(was, piece) : union(was, piece)
     const grab = held?.grab ?? selected
     const keepGrab =
-      grab && !(out && cellsOfPieces(map, piece).has(cellKey(grab.x, grab.y)))
+      grab &&
+      !(out && cellsOfPieces(map, piece, sizes).has(cellKey(grab.x, grab.y)))
     setSelected(null)
     setGroup(
       isEmpty(pieces)
@@ -592,11 +612,13 @@ export default function MapEditor({
       setGroup({ ...held, grab: { x, y } })
       return true
     }
-    // Objects and buildings can land on decor, so with them in the group a click on decor
-    // moves there, as with one selected; a click on anything else selects that.
-    const piece = pieceAt(map, x, y)
+    // Objects, buildings, and props can land on decor, so with them in the group a click on
+    // decor moves there, as with one selected; a click on anything else selects that.
+    const piece = pieceAt(map, x, y, sizes)
     const coversDecor =
-      held.pieces.objects.length > 0 || held.pieces.buildings.length > 0
+      held.pieces.objects.length > 0 ||
+      held.pieces.buildings.length > 0 ||
+      held.pieces.props.length > 0
     const target = isEmpty(piece) || (coversDecor && piece.decor.length > 0)
     if (held.grab && target) {
       if (held.grab.x === x && held.grab.y === y) return true
@@ -605,6 +627,7 @@ export default function MapEditor({
         held.pieces,
         x - held.grab.x,
         y - held.grab.y,
+        sizes,
       )
       if (moved !== map) edit(moved)
       else blockedMove(held.pieces, x - held.grab.x, y - held.grab.y)
@@ -620,12 +643,24 @@ export default function MapEditor({
       ? buildingOn(selected.x, selected.y)
       : -1
 
-  // The decor the selection holds: one clicked on away from any object or building.
-  const selectedDecor = selected ? decorAt(map, selected.x, selected.y) : -1
+  // The prop the selection holds: one clicked on away from any object or building.
+  const selectedProp =
+    selected && objectOn(selected.x, selected.y) === -1 && selectedHouse === -1
+      ? propOn(selected.x, selected.y)
+      : -1
 
-  // Select: click an object, a building, or a piece of decor, then an empty cell to move it
-  // there. A building moves as a whole, with the clicked cell landing on the target. An object
-  // or building can land on decor, which it hides; decor can't.
+  // The decor the selection holds: one clicked on away from any object, building, or prop.
+  const selectedDecor = selected
+    ? decorAt(map, selected.x, selected.y, sizes)
+    : -1
+
+  // The selected prop moved by (dx, dy), as a whole, or the same map if it can't go there.
+  const moveProp = (dx: number, dy: number) =>
+    movePieces(map, { ...NONE, props: [selectedProp] }, dx, dy, sizes)
+
+  // Select: click an object, a building, a prop, or a piece of decor, then an empty cell to
+  // move it there. A building or prop moves as a whole, with the clicked cell landing on the
+  // target. An object, building, or prop can land on decor, which it hides; decor can't.
   function select(x: number, y: number) {
     const house = buildingOn(x, y)
     // An object can move into a pen's yard, where the player walks.
@@ -637,19 +672,23 @@ export default function MapEditor({
     const here =
       objectOn(x, y) !== -1 ||
       (house !== -1 && house !== selectedHouse && !intoYard) ||
-      ((selected === null || selectedDecor !== -1) && decorAt(map, x, y) !== -1)
+      (propOn(x, y) !== -1 && propOn(x, y) !== selectedProp) ||
+      ((selected === null || selectedDecor !== -1) &&
+        decorAt(map, x, y, sizes) !== -1)
     const same = selected?.x === x && selected.y === y
     if (selected && !here && !same) {
       const moved =
         selectedHouse !== -1
-          ? moveBuilding(map, selected, x, y)
-          : selectedDecor !== -1
-            ? moveDecor(map, selected, x, y)
-            : moveObject(map, selected, x, y)
+          ? moveBuilding(map, selected, x, y, sizes)
+          : selectedProp !== -1
+            ? moveProp(x - selected.x, y - selected.y)
+            : selectedDecor !== -1
+              ? moveDecor(map, selected, x, y, sizes)
+              : moveObject(map, selected, x, y, sizes)
       if (moved === map) {
         // A blocked move keeps the selection, to try another cell.
         blockedMove(
-          pieceAt(map, selected.x, selected.y),
+          pieceAt(map, selected.x, selected.y, sizes),
           x - selected.x,
           y - selected.y,
         )
@@ -674,11 +713,11 @@ export default function MapEditor({
     if (tool === 'select') {
       if (adds(event)) toggle(x, y)
       else if (!moveGroup(x, y)) select(x, y)
-    } else if (tool === 'erase') edit(eraseObject(map, x, y))
+    } else if (tool === 'erase') edit(eraseObject(map, x, y, sizes))
     else if (isTileTool(tool)) edit(paintTile(map, x, y, TILE_TOOLS[tool]))
     else if (isGroundTool(tool))
       edit(paintGround(map, x, y, GROUND_TOOLS[tool]))
-    else edit(placeObject(map, x, y, tool))
+    else edit(placeObject(map, x, y, tool, sizes))
   }
 
   // On a forest map, in a kit with forest pieces, walls are drawn as forest.
@@ -698,7 +737,8 @@ export default function MapEditor({
         : map.ground
           ? GROUND_COLORS[map.ground[y][x]]
           : TILE_COLORS[TILE_TOOLS.floor]
-    if (open && tile === TILE_TOOLS.floor) return floor()
+    if (open && tile === TILE_TOOLS.floor)
+      return propOn(x, y) !== -1 && !hidden.has('decor') ? PROP_COLOR : floor()
     if (open && tile === VOID) return TILE_COLORS[VOID]
     if (hidden.has('structures')) return floor()
     if (open) return TILE_COLORS[tile]
@@ -712,19 +752,21 @@ export default function MapEditor({
     const house = b
       ? ` · ${plain(b.kind)}${isDoor(b, x, y) ? ' door' : ''}`
       : ''
+    const p = map.props?.[propOn(x, y)]
+    const prop = p ? ` · ${plain(p.kind)}` : ''
     const g = map.ground?.[y]?.[x] ?? 0
     const ground = g && map.tiles[y][x] !== VOID ? ` · ${GROUND_NAMES[g]}` : ''
-    return `(${x}, ${y}) · ${tileName(map.tiles[y][x])}${ground}${obj}${house}`
+    return `(${x}, ${y}) · ${tileName(map.tiles[y][x])}${ground}${obj}${house}${prop}`
   }
 
   // Says why moving the pieces by (dx, dy) did nothing.
   function blockedMove(p: Pieces, dx: number, dy: number) {
-    const at = blockedCell(map, p, dx, dy)
+    const at = blockedCell(map, p, dx, dy, sizes)
     if (!at) return setNotice({ map, text: "Can't move there." })
     const onMap =
       at.x >= 0 && at.y >= 0 && at.x < map.width && at.y < map.height
     const crop = map.crops?.find((c) => c.x === at.x && c.y === at.y)
-    const decor = map.decor?.[decorAt(map, at.x, at.y)]
+    const decor = map.decor?.[decorAt(map, at.x, at.y, sizes)]
     const what = onMap
       ? `${describe(at)}${crop ? ` · ${plain(crop.plant)}` : ''}${decor ? ` · ${plain(decor.kind)}` : ''} is in the way.`
       : 'it would go off the map.'
@@ -733,21 +775,23 @@ export default function MapEditor({
 
   // What is selected, together or alone, and its cells, which a drag can carry.
   const chosen =
-    held?.pieces ?? (selected ? pieceAt(map, selected.x, selected.y) : NONE)
-  const chosenCells = held ? groupCells : cellsOfPieces(map, chosen)
+    held?.pieces ??
+    (selected ? pieceAt(map, selected.x, selected.y, sizes) : NONE)
+  const chosenCells = held ? groupCells : cellsOfPieces(map, chosen, sizes)
 
   // The map with the selection moved by (dx, dy), or the same map if it can't go there.
   function moveBy(dx: number, dy: number): GameMap {
-    if (held) return movePieces(map, held.pieces, dx, dy)
+    if (held) return movePieces(map, held.pieces, dx, dy, sizes)
     if (!selected) return map
     const x = selected.x + dx
     const y = selected.y + dy
-    if (selectedHouse !== -1) return moveBuilding(map, selected, x, y)
-    if (selectedDecor !== -1) return moveDecor(map, selected, x, y)
+    if (selectedHouse !== -1) return moveBuilding(map, selected, x, y, sizes)
+    if (selectedProp !== -1) return moveProp(dx, dy)
+    if (selectedDecor !== -1) return moveDecor(map, selected, x, y, sizes)
     // An object moves onto a building only into a pen's yard, as with a click.
     const house = buildingOn(x, y)
     if (house !== -1 && !inYard(map.buildings[house], x, y)) return map
-    return moveObject(map, selected, x, y)
+    return moveObject(map, selected, x, y, sizes)
   }
 
   // Dropping a dragged selection moves it, by where the drag ended from where it began. Esc,
@@ -786,7 +830,7 @@ export default function MapEditor({
     const dy = carried.to.y - carried.from.y
     if (dx === 0 && dy === 0) return []
     const fits = moveBy(dx, dy) !== map
-    const cells = landing(map, chosen, dx, dy)
+    const cells = landing(map, chosen, dx, dy, sizes)
     const anyBlocked = cells.some((c) => c.blocked)
     return cells
       .filter(
@@ -919,6 +963,7 @@ export default function MapEditor({
                   (selected?.x === x && selected.y === y) ||
                   (selectedHouse !== -1 &&
                     buildingOn(x, y) === selectedHouse) ||
+                  (selectedProp !== -1 && propOn(x, y) === selectedProp) ||
                   groupCells.has(cellKey(x, y))
                 const isShown = highlight?.x === x && highlight.y === y
                 const color = needsColor(x, y)

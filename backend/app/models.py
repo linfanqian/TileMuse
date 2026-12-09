@@ -121,9 +121,23 @@ DecorKind = Literal[_kit_names("decor")]
 
 class Decor(BaseModel):
     """A small detail on the ground, like a flower or a tree. It is drawn, and blocks if its
-    kit's tile does, only on open floor: a wall, door, building, or object on its cell hides it."""
+    kit's tile does, only on open floor: a wall, door, building, object, or prop on its cell hides
+    it."""
 
     kind: DecorKind
+    x: int
+    y: int
+
+
+PropKind = Literal[_kit_names("props")]
+
+
+class Prop(BaseModel):
+    """Furniture or scenery that may cover more than one cell, like a grave or a long table. It
+    is kept once, at its top-left cell; its kit's tile says how many cells it covers and whether
+    it blocks. A kind its kit has no tile for covers one cell and isn't drawn."""
+
+    kind: PropKind
     x: int
     y: int
 
@@ -146,6 +160,7 @@ class GameMap(BaseModel):
     buildings: list[Building] = Field(default=[], max_length=MAX_OBJECTS)
     crops: list[Crop] = Field(default=[], max_length=MAX_OBJECTS)
     decor: list[Decor] = Field(default=[], max_length=MAX_OBJECTS)
+    props: list[Prop] = Field(default=[], max_length=MAX_OBJECTS)
 
     @model_validator(mode="after")
     def check_shape(self) -> Self:
@@ -164,6 +179,9 @@ class GameMap(BaseModel):
         for d in self.decor:
             if not (0 <= d.x < self.width and 0 <= d.y < self.height):
                 raise ValueError(f"decor {d.kind!r} at ({d.x}, {d.y}) is outside the map")
+        for prop in self.props:
+            if not (0 <= prop.x < self.width and 0 <= prop.y < self.height):
+                raise ValueError(f"prop {prop.kind!r} at ({prop.x}, {prop.y}) is outside the map")
         # Decor only stands on floor: painting a wall, door or void over it clears it.
         self.decor = [d for d in self.decor if self.tiles[d.y][d.x] == Tile.FLOOR]
         for b in self.buildings:

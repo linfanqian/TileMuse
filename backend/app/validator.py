@@ -22,6 +22,7 @@ from app.walkable import (
     farm_plots,
     interior,
     neighbors,
+    prop_cells,
     reachable,
     shown_decor,
 )
@@ -36,12 +37,16 @@ def _on_wall(game_map: GameMap, obj: MapObject, walls: set[Cell]) -> bool:
 
 def _blocked(game_map: GameMap, spec: MapSpec) -> set[Cell]:
     """Cells walls and doors aside that a player can't step on: blocking objects, buildings,
-    and blocking decor."""
+    blocking decor, and every cell of a blocking prop."""
+    tileset = load_tileset()
+    sizes = tileset.prop_sizes(spec.kit)
     objects = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
+    props = [p for p in game_map.props if p.kind in tileset.blocking_props(spec.kit)]
     return (
         objects
         | building_walls(game_map.buildings)
-        | decor_blocks(game_map, load_tileset().blocking_decor(spec.kit))
+        | decor_blocks(game_map, tileset.blocking_decor(spec.kit), sizes)
+        | prop_cells(props, sizes)
     )
 
 
@@ -176,7 +181,7 @@ def _zone_spots(game_map: GameMap, spec: MapSpec) -> dict[str, list[set[Cell]]]:
             {(b.x + dx, b.y + dy) for dy in range(b.height) for dx in range(b.width)}
         )
     landmarks = load_tileset().kits[spec.kit].landmarks
-    for d in shown_decor(game_map):
+    for d in shown_decor(game_map, load_tileset().prop_sizes(spec.kit)):
         if d.kind in landmarks:
             spots[ZoneKind.PLAZA].append({(d.x, d.y)})
     spots[ZoneKind.FARM_PLOT] = farm_plots(game_map)
@@ -238,7 +243,9 @@ def _house_doors_unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation
 
 
 def _max_density(game_map: GameMap, spec: MapSpec) -> list[Violation]:
-    objects = len(game_map.objects)
+    """Counts each object, and each cell a prop covers."""
+    sizes = load_tileset().prop_sizes(spec.kit)
+    objects = len(game_map.objects) + len(prop_cells(game_map.props, sizes))
     # The density itself stays out of details: it is infinite for a map with no interior, and
     # JSON has no infinity.
     filled = density(objects, interior(game_map.tiles))

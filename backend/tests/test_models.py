@@ -89,6 +89,18 @@ def test_decor_must_be_on_the_map():
         GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="tree", x=3, y=1)])
 
 
+def test_a_prop_is_kept_at_its_top_left_cell_on_the_map():
+    from app.models import Prop
+
+    tiles = [[Tile.FLOOR] * 3 for _ in range(2)]
+    # Its footprint comes from the kit, so only its top-left cell is checked here.
+    GameMap(width=3, height=2, tiles=tiles, props=[Prop(kind="work_table", x=2, y=1)])
+    with pytest.raises(ValidationError, match="prop 'grave' at \\(0, 2\\) is outside the map"):
+        GameMap(width=3, height=2, tiles=tiles, props=[Prop(kind="grave", x=0, y=2)])
+    # Maps saved before props existed have none.
+    assert GameMap.model_validate({"width": 3, "height": 2, "tiles": tiles}).props == []
+
+
 def test_decor_off_the_floor_is_dropped():
     from app.models import Decor
 

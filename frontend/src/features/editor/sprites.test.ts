@@ -17,6 +17,7 @@ const drawing: Drawing = {
     { kind: 'statue', x: 1, y: 0, tile: null },
   ],
   tools: {},
+  prop_sizes: {},
 }
 
 test('finds each tile on the sheet and places it in floor, decor, scenery, walls, objects order', () => {

@@ -351,6 +351,27 @@ def test_decor_exports_on_the_scenery_layer_and_only_blocking_decor_blocks():
     assert boulder and boulder in blocking
 
 
+def test_a_prop_exports_every_cell_and_blocks_on_each():
+    from app.models import Prop
+
+    tiles = [[Tile.FLOOR] * 4 for _ in range(3)]
+    game_map = GameMap(width=4, height=3, tiles=tiles, props=[Prop(kind="grave", x=1, y=1)])
+    out = to_tiled(game_map, "dungeon")
+    (tileset,) = out["tilesets"]
+    blocking = {tileset["firstgid"] + tile["id"] for tile in tileset["tiles"]}
+    scenery = layer(out, "scenery")
+    shift = out["height"] - 3
+    column = [scenery[y + shift][1] for y in (1, 2)]
+    assert column == [FIRST_GID + part for part in ENTRIES["grave_cross"].parts]
+    assert all(gid in blocking for gid in column)
+    table = to_tiled(
+        game_map.model_copy(update={"props": [Prop(kind="work_table", x=0, y=0)]}), "factory"
+    )
+    shift = table["height"] - 3
+    row = layer(table, "scenery")[shift][:3]
+    assert row == [FIRST_GID + part for part in ENTRIES["work_table_long"].parts]
+
+
 WANG_KITS = [n for n, k in TILESET.kits.items() if k.dirt_edges or k.forest]
 
 
