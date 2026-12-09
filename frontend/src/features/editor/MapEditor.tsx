@@ -511,6 +511,11 @@ export default function MapEditor({
       const done = () => {
         window.removeEventListener('mouseup', release)
         window.removeEventListener('keydown', key)
+        dropSize.current = null
+      }
+      const drop = () => {
+        done()
+        sizeFrom.current = null
       }
       const release = () => {
         done()
@@ -519,10 +524,10 @@ export default function MapEditor({
       // Esc drops the drag, and the click its release brings.
       const key = (e: KeyboardEvent) => {
         if (e.key !== 'Escape') return
-        done()
-        sizeFrom.current = null
+        drop()
         stroked.current = true
       }
+      dropSize.current = drop
       window.addEventListener('mouseup', release)
       window.addEventListener('keydown', key)
       return
@@ -541,6 +546,8 @@ export default function MapEditor({
   const endStroke = useRef<(() => void) | null>(null)
 
   function cross(event: MouseEvent, x: number, y: number) {
+    // Released outside the window, where the release isn't seen: the sizing is dropped.
+    if (sizeFrom.current && (event.buttons & 1) === 0) dropSize.current?.()
     const start = carryFrom.current
     if (start) {
       // Released outside the window, where the release isn't seen, or App changed the map
@@ -851,6 +858,7 @@ export default function MapEditor({
   const placingWith = tool === 'place' && toPlace ? toPlace : null
   // Where a drag that sizes a building began, and the cell the pointer is on.
   const sizeFrom = useRef<Cell | null>(null)
+  const dropSize = useRef<(() => void) | null>(null)
   const pointed = useRef<Cell | null>(null)
   // Where the chosen piece would go with the pointer at `at`: a building being dragged spans
   // the drag, at a size it allows. Its sprite shows only at its default size, the one drawn.

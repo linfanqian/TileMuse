@@ -1649,6 +1649,19 @@ test('Esc drops a drag that sizes a building', async () => {
   expect(onChange).toHaveBeenCalledTimes(1)
 })
 
+test('a drag that sizes a building ends where its release went unseen', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  const { onChange, cell } = setup(hall)
+  await choose('pen')
+  fireEvent.mouseEnter(cell(1, 0))
+  fireEvent.mouseDown(cell(1, 0))
+  fireEvent.mouseEnter(cell(4, 2), held)
+  // Back with no button held: it was let go outside the window.
+  fireEvent.mouseEnter(cell(4, 3))
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+})
+
 test("a building isn't placed where it would cover a piece or a wall", async () => {
   vi.mocked(client.drawMap).mockResolvedValue(decorated)
   const { onChange, cell, container } = setup(hall)
