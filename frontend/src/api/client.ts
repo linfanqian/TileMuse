@@ -10,7 +10,12 @@ export type Building = Schemas['Building']
 export type Prop = Schemas['Prop']
 export type Decor = Schemas['Decor']
 // A prop or decor a kit can place, and how it looks there.
-export type Decoration = Schemas['Decoration']
+export type Placeable = Schemas['Placeable']
+// A prop or a piece of decor, which the Decorations panel places.
+export type Decoration = Placeable & {
+  layer: 'prop' | 'decor'
+  group: NonNullable<Placeable['group']>
+}
 // Each prop kind's width and height in cells, in a kit. A kind missing here covers one cell.
 export type PropSizes = Drawing['prop_sizes']
 export type ObjectKind = Schemas['ObjectKind']

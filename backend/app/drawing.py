@@ -44,7 +44,7 @@ from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import Building, GameMap, Ground, Tile
+from app.models import BUILDING_SIZES, Building, BuildingKind, GameMap, Ground, Tile
 from app.spec import ObjectKind
 from app.tileset import (
     ForestPiece,
@@ -56,7 +56,7 @@ from app.tileset import (
     WallPiece,
     load_tileset,
 )
-from app.walkable import is_outside, outside_sides, shown_decor
+from app.walkable import BLOCKING_KINDS, is_outside, outside_sides, shown_decor
 
 Cell = tuple[int, int]  # x, y
 Layer = list[list[int | None]]  # [y][x] sheet ids; None draws nothing
@@ -397,28 +397,72 @@ def tool_tiles(kit_name: str) -> dict[str, list[int]]:
     }
 
 
-class Decoration(BaseModel):
-    """A prop or a piece of decor the editor can place, as its kit draws it."""
+Size = tuple[int, int]
+
+
+class Placeable(BaseModel):
+    """Something the editor can place, as its kit draws it."""
 
     model_config = ConfigDict(frozen=True)
 
     kind: str
-    layer: Literal["prop", "decor"]
-    tiles: list[int]  # sheet ids, left to right and top to bottom
-    size: tuple[int, int]  # width, height in cells
-    blocking: bool
-    group: Kind  # its tile's catalog kind, which the editor groups decorations by
+    layer: Literal["object", "building", "animal", "prop", "decor"]
+    tiles: list[int]  # sheet ids, left to right and top to bottom, at its size
+    size: Size  # width, height in cells; a building's size when placed by a click
+    blocking: bool  # a building blocks only some of its cells: a house's walls, a pen's fence
+    group: Kind | None = None  # a prop's or decor's tile's catalog kind, which the editor groups by
+    smallest: Size | None = None  # a building's smallest and largest sizes
+    largest: Size | None = None
 
 
-def decorations(kit_name: str) -> list[Decoration]:
-    """The props, then the decor, this kit has tiles for, in kits.yaml order."""
+def placeables(kit_name: str) -> list[Placeable]:
+    """What this kit can place: its objects, its buildings, the animals its pens can hold, then
+    its props and decor, in kits.yaml order. A kit has a building if one of its zones is filled
+    with one."""
     tileset = load_tileset()
     kit = tileset.kits[kit_name]
     entries = {e.name: e for e in tileset.catalog.entries}
+    listed = [
+        Placeable(
+            kind=kind.value,
+            layer="object",
+            tiles=[entries[name].id],
+            size=(1, 1),
+            blocking=kind in BLOCKING_KINDS,
+        )
+        for kind, name in kit.objects.items()
+    ]
+    for kind, (smallest, largest) in BUILDING_SIZES.items():
+        zone = next((z.size for z in kit.zones.values() if z.fill == kind), None)
+        if zone is None:
+            continue
+        # A building leaves its zone's last row in front of it.
+        width, height = (
+            min(max(n, low), high)
+            for n, low, high in zip((zone[0], zone[1] - 1), smallest, largest, strict=True)
+        )
+        listed.append(
+            Placeable(
+                kind=kind,
+                layer="building",
+                tiles=_building_tiles(kit_name, kind, width, height),
+                size=(width, height),
+                blocking=True,
+                smallest=smallest,
+                largest=largest,
+            )
+        )
+    if any(p.kind == "pen" for p in listed):
+        listed += [
+            Placeable(
+                kind=kind, layer="animal", tiles=[entries[name].id], size=(1, 1), blocking=False
+            )
+            for kind, name in kit.animals.items()
+        ]
     pieces = [("prop", k, n) for k, n in kit.props.items()]
     pieces += [("decor", k, n) for k, n in kit.decor.items()]
-    return [
-        Decoration(
+    listed += [
+        Placeable(
             kind=kind,
             layer=layer,
             tiles=entries[name].parts or [entries[name].id],
@@ -427,6 +471,21 @@ def decorations(kit_name: str) -> list[Decoration]:
             group=entries[name].kind,
         )
         for layer, kind, name in pieces
+    ]
+    return listed
+
+
+def _building_tiles(kit_name: str, kind: BuildingKind, width: int, height: int) -> list[int]:
+    """A building as the kit draws it on open floor, with its door in the middle of its bottom
+    row: its walls, and the floor where it has none."""
+    building = Building(kind=kind, x=0, y=0, width=width, height=height, door=width // 2)
+    floor = [[Tile.FLOOR] * width for _ in range(height)]
+    drawing = draw(GameMap(width=width, height=height, tiles=floor, buildings=[building]), kit_name)
+    rows = drawing.walls[drawing.shift :], drawing.floor[drawing.shift :]
+    return [
+        next(t for t in (walls[x], floor[x]) if t is not None)
+        for walls, floor in zip(*rows, strict=True)
+        for x in range(width)
     ]
 
 

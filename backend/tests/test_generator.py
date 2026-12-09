@@ -4,7 +4,7 @@ from random import Random
 import pytest
 
 from app.generator import _generate, _grow, generate
-from app.models import GameMap, Ground, Tile
+from app.models import BUILDING_SIZES, GameMap, Ground, Tile
 from app.spec import MaxDensityRule, density
 from app.tileset import load_tileset
 from app.validator import validate
@@ -674,7 +674,8 @@ def test_each_house_zone_holds_a_house_whose_door_a_path_reaches(make_spec, shap
     walls = {cell for b in game_map.buildings for cell in _rect_cells(b) if cell != b.door_cell()}
     for zone, house in zip(house_zones, game_map.buildings, strict=True):
         assert _rect_cells(house) <= _rect_cells(zone)
-        assert 3 <= house.width <= 5
+        (low_w, low_h), (high_w, high_h) = BUILDING_SIZES["house"]
+        assert low_w <= house.width <= high_w and low_h <= house.height <= high_h
         assert 0 < house.door < house.width - 1  # Off the corners.
         x, y = house.door_cell()
         assert (x, y + 1) in dirt
@@ -822,6 +823,8 @@ def test_each_pen_zone_holds_a_fenced_pen_whose_gate_a_path_reaches(make_spec, s
     walkable = reachable(game_map.tiles, building_walls(game_map.buildings) | covers, start)
     for zone, pen in zip(pen_zones, pens, strict=True):
         assert _rect_cells(pen) <= _rect_cells(zone)
+        (low_w, low_h), (high_w, high_h) = BUILDING_SIZES["pen"]
+        assert low_w <= pen.width <= high_w and low_h <= pen.height <= high_h
         assert 0 < pen.door < pen.width - 1
         x, y = pen.door_cell()
         assert (x, y + 1) in dirt
