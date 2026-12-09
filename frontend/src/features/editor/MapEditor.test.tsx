@@ -27,6 +27,7 @@ const start: GameMap = {
   buildings: [],
   crops: [],
   decor: [],
+  props: [],
   tiles: [
     [1, 2, 1, 1],
     [1, 0, 0, 1],
@@ -360,6 +361,7 @@ function drawingOf(map: GameMap): Drawing {
     objects: map.objects.map((o) => ({ ...o, y: o.y + 1, tile: 85 })),
     // A three-tile door, like a fence opening, and one tile for each other tool.
     tools: { floor: [48], wall: [25], door: [5, 48, 4], player_spawn: [85] },
+    prop_sizes: {},
   }
 }
 
@@ -608,6 +610,7 @@ const farm: GameMap = {
   ...village,
   boundary: 'forest',
   decor: [{ kind: 'sunflower', x: 5, y: 4 }],
+  props: [],
 }
 const farmDrawing = (map: GameMap): Drawing => {
   const drawing = drawingOf(map)
@@ -957,6 +960,7 @@ const field: GameMap = {
   buildings: [],
   crops: [{ plant: 'wheat', stage: 2, x: 0, y: 0 }],
   decor: [{ kind: 'sunflower', x: 2, y: 0 }],
+  props: [],
 }
 const selectedCells = () =>
   screen
@@ -1288,4 +1292,107 @@ test('a press and release on a selected thing is still a click', () => {
   fireEvent.mouseUp(window)
   fireEvent.click(cell(3, 0))
   expect(selectedCells()).toEqual([])
+})
+
+// Open floor with a 1x2 grave, a 3x1 table along the bottom, a chest, and a wall at the bottom
+// right.
+const hall: GameMap = {
+  ...start,
+  width: 6,
+  height: 4,
+  tiles: [
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 1],
+  ],
+  objects: [{ kind: 'chest', x: 5, y: 0 }],
+  props: [
+    { kind: 'grave', x: 0, y: 0 },
+    { kind: 'work_table', x: 1, y: 3 },
+  ],
+}
+
+test('a prop is selected, moved, dragged, and erased whole', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue({
+    ...drawingOf(hall),
+    prop_sizes: { grave: [1, 2], work_table: [3, 1] },
+  })
+  const { onChange, cell, tool } = setup(hall)
+  // Its size comes with the kit's drawing.
+  await waitFor(() =>
+    expect(cell(0, 1).getAttribute('aria-label')).toBe(
+      '(0, 1) · floor · grave',
+    ),
+  )
+  fireEvent.click(cell(0, 1))
+  expect(selectedCells()).toEqual(['(0, 0)', '(0, 1)'])
+  // The grabbed cell lands where it is moved to.
+  fireEvent.click(cell(4, 1))
+  expect(onChange.mock.lastCall?.[0].props).toEqual([
+    { kind: 'grave', x: 4, y: 0 },
+    hall.props[1],
+  ])
+
+  fireEvent.click(cell(1, 3))
+  expect(selectedCells()).toEqual(['(1, 3)', '(2, 3)', '(3, 3)'])
+  // Its right end would land on the wall.
+  fireEvent.click(cell(3, 3))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't move there: (5, 3) · wall is in the way.",
+  )
+  expect(selectedCells()).toHaveLength(3)
+  drag(cell, [2, 3], [2, 2])
+  expect(onChange.mock.lastCall?.[0].props).toEqual([
+    { kind: 'grave', x: 4, y: 0 },
+    { kind: 'work_table', x: 1, y: 2 },
+  ])
+
+  tool('erase')
+  fireEvent.click(cell(3, 2))
+  expect(onChange.mock.lastCall?.[0].props).toEqual([
+    { kind: 'grave', x: 4, y: 0 },
+  ])
+})
+
+test("a map with props can't be edited until a drawing gives their sizes", async () => {
+  let draw: (drawing: Drawing) => void = () => {}
+  vi.mocked(client.drawMap).mockReturnValue(
+    new Promise((resolve) => (draw = resolve)),
+  )
+  const { onChange, cell, tool } = setup(hall)
+  // Placing on the grave's lower cell, or painting a wall there.
+  tool('key')
+  fireEvent.click(cell(0, 1))
+  tool('wall')
+  fireEvent.mouseDown(cell(0, 1))
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't edit yet: the kit's piece sizes haven't loaded.",
+  )
+
+  await act(async () =>
+    draw({
+      ...drawingOf(hall),
+      prop_sizes: { grave: [1, 2], work_table: [3, 1] },
+    }),
+  )
+  tool('key')
+  fireEvent.click(cell(0, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.click(cell(2, 1))
+  expect(onChange.mock.lastCall?.[0].objects).toContainEqual({
+    kind: 'key',
+    x: 2,
+    y: 1,
+  })
+})
+
+test('a map with no props edits before any drawing', () => {
+  const { onChange, cell, tool } = setup(wide)
+  tool('key')
+  fireEvent.click(cell(2, 2))
+  expect(onChange).toHaveBeenCalledTimes(1)
 })

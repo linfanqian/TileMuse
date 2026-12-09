@@ -108,6 +108,8 @@ def test_draw_returns_the_tiles_the_export_uses(make_spec):
     assert (drawing["tile_size"], drawing["columns"]) == (16, 12)
     assert (drawing["width"], drawing["height"], drawing["shift"]) == (16, 13, 1)
     assert drawing["tools"] == tool_tiles("dungeon")  # So the palette shows the kit.
+    # So the editor knows how many cells each prop covers.
+    assert drawing["prop_sizes"] == {"grave": [1, 2], "headstone": [1, 2]}
 
     tiled = to_tiled(GameMap.model_validate(game_map), "dungeon")
     for name in ("floor", "walls"):

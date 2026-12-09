@@ -216,7 +216,8 @@ export interface components {
         /**
          * Decor
          * @description A small detail on the ground, like a flower or a tree. It is drawn, and blocks if its
-         *     kit's tile does, only on open floor: a wall, door, building, or object on its cell hides it.
+         *     kit's tile does, only on open floor: a wall, door, building, object, or prop on its cell hides
+         *     it.
          */
         Decor: {
             /**
@@ -267,6 +268,13 @@ export interface components {
             /** Tools */
             tools: {
                 [key: string]: number[];
+            };
+            /** Prop Sizes */
+            prop_sizes: {
+                [key: string]: [
+                    number,
+                    number
+                ];
             };
         };
         /** DrawnObject */
@@ -328,6 +336,11 @@ export interface components {
              * @default []
              */
             decor: components["schemas"]["Decor"][];
+            /**
+             * Props
+             * @default []
+             */
+            props: components["schemas"]["Prop"][];
         };
         /** GenerateRequest */
         GenerateRequest: {
@@ -512,6 +525,23 @@ export interface components {
             kind: components["schemas"]["ObjectKind"];
             /** Count */
             count: number;
+        };
+        /**
+         * Prop
+         * @description Furniture or scenery that may cover more than one cell, like a grave or a long table. It
+         *     is kept once, at its top-left cell; its kit's tile says how many cells it covers and whether
+         *     it blocks. A kind its kit has no tile for covers one cell and isn't drawn.
+         */
+        Prop: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "grave" | "headstone" | "work_table";
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** Question */
         Question: {

@@ -121,6 +121,8 @@ class DrawResult(Drawing):
     columns: int
     # The sheet ids each editor tool paints in this kit, so its palette shows the kit's tiles.
     tools: dict[str, list[int]]
+    # Each prop kind's width and height in cells, in this kit. A kind missing here covers one.
+    prop_sizes: dict[str, tuple[int, int]]
 
 
 class ValidationResult(BaseModel):
@@ -188,6 +190,7 @@ def draw_map(req: DrawRequest) -> DrawResult:
         tile_size=catalog.tile_size,
         columns=catalog.columns,
         tools=tool_tiles(req.kit),
+        prop_sizes=load_tileset().prop_sizes(req.kit),
     )
 
 

@@ -2,12 +2,13 @@
 and the Tiled export."""
 
 from collections import deque
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
-from app.models import Building, Decor, GameMap, Ground, Tile
+from app.models import Building, Decor, GameMap, Ground, Prop, Tile
 from app.spec import ObjectKind
 
 Cell = tuple[int, int]  # x, y
+Size = tuple[int, int]  # width, height
 
 BLOCKING_KINDS = {ObjectKind.COVER, ObjectKind.CHEST, ObjectKind.LIGHT}
 WALKABLE = {Tile.FLOOR, Tile.DOOR}
@@ -27,12 +28,25 @@ def building_walls(buildings: Collection[Building]) -> set[Cell]:
     }
 
 
-def shown_decor(game_map: GameMap) -> list[Decor]:
-    """The decor that shows: on open floor, with no object or building on its cell."""
+def prop_cells(props: Collection[Prop], sizes: Mapping[str, Size]) -> set[Cell]:
+    """The cells props cover: each one's footprint from its top-left cell, as `sizes` gives it
+    by kind, or one cell for a kind `sizes` doesn't list."""
+    return {
+        (p.x + dx, p.y + dy)
+        for p in props
+        for w, h in [sizes.get(p.kind, (1, 1))]
+        for dy in range(h)
+        for dx in range(w)
+    }
+
+
+def shown_decor(game_map: GameMap, sizes: Mapping[str, Size]) -> list[Decor]:
+    """The decor that shows: on open floor, with no object, building, or prop on its cell.
+    `sizes` gives each prop kind's footprint."""
     taken = {(o.x, o.y) for o in game_map.objects} | {
         (b.x + dx, b.y + dy) for b in game_map.buildings for dy in range(b.height)
         for dx in range(b.width)
-    }  # fmt: skip
+    } | prop_cells(game_map.props, sizes)  # fmt: skip
     return [
         d
         for d in game_map.decor
@@ -40,9 +54,11 @@ def shown_decor(game_map: GameMap) -> list[Decor]:
     ]
 
 
-def decor_blocks(game_map: GameMap, blocking: Collection[str]) -> set[Cell]:
-    """The cells decor of a `blocking` kind stands on, where it shows."""
-    return {(d.x, d.y) for d in shown_decor(game_map) if d.kind in blocking}
+def decor_blocks(
+    game_map: GameMap, blocking: Collection[str], sizes: Mapping[str, Size]
+) -> set[Cell]:
+    """The cells decor of a `blocking` kind stands on, where it shows (see shown_decor)."""
+    return {(d.x, d.y) for d in shown_decor(game_map, sizes) if d.kind in blocking}
 
 
 def neighbors(cell: Cell) -> tuple[Cell, Cell, Cell, Cell]:

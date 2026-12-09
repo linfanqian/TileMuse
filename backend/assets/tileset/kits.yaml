@@ -4,6 +4,8 @@
 # `description` tells the LLM when to choose the kit. A new kit here is enough for the spec
 # and the prompts to offer it; then restart the backend and run `npm run gen:api`.
 # Decor blocks where its catalog entry is `blocking`.
+# A prop covers as many cells as its tile's footprint, from its top-left cell, and blocks on
+# every one of them where its catalog entry is `blocking`.
 # Doors double as exits, so there is no `exit` tile.
 # No pack has a lamp or torch, so `light` uses the closest match, alarm_beacon.
 
@@ -38,6 +40,9 @@ dungeon:
     cover: wooden_barrel
     key: key
     light: alarm_beacon
+  props:
+    grave: grave_cross
+    headstone: grave_headstone
 
 town:
   description: fenced outdoor yards
@@ -287,3 +292,5 @@ factory:
     cover: metal_barrel
     key: key
     light: alarm_beacon
+  props:
+    work_table: work_table_long

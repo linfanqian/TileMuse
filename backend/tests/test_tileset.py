@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.kits import read_kits
-from app.models import AnimalKind, CropPlant, DecorKind
+from app.models import AnimalKind, CropPlant, DecorKind, PropKind
 from app.spec import ObjectKind
 from app.tileset import (
     ASSETS,
@@ -318,8 +318,24 @@ def test_decor_weights_and_landmarks_need_a_decor_tile():
 
 
 @pytest.mark.parametrize(
-    ("kind", "field"), [(DecorKind, "decor"), (CropPlant, "crops"), (AnimalKind, "animals")]
+    ("kind", "field"),
+    [(DecorKind, "decor"), (CropPlant, "crops"), (AnimalKind, "animals"), (PropKind, "props")],
 )
-def test_decor_crop_and_animal_names_are_the_ones_kits_yaml_lists(kind, field):
+def test_decor_crop_animal_and_prop_names_are_the_ones_kits_yaml_lists(kind, field):
     listed = {name for k in read_kits().values() for name in k.get(field) or {}}
     assert set(get_args(kind)) == listed
+
+
+def test_props_cover_their_footprint_and_block_where_their_tile_does():
+    table = entry("table", kind="object", id=3, footprint=(3, 1), parts=[3, 7, 3], blocking=True)
+    rug = entry("rug", kind="decor", id=4, footprint=(1, 2), parts=[4, 4])
+    props = kit(props={"work_table": "table", "grave": "rug"})
+    tileset = Tileset(catalog=catalog(*tiles(), table, rug), kits={"dungeon": props})
+    assert tileset.prop_sizes("dungeon") == {"work_table": (3, 1), "grave": (1, 2)}
+    assert tileset.blocking_props("dungeon") == {"work_table"}
+    assert {3, 7} <= set(tileset.blocking_tiles("dungeon"))
+    assert 4 not in tileset.blocking_tiles("dungeon")
+    # As with decor, a tile that blocks is an object, and one that doesn't is decor.
+    flat = entry("flat", kind="object", id=4, footprint=(1, 2), parts=[4, 4])
+    with pytest.raises(ValidationError, match="flat is object, not decor"):
+        Tileset(catalog=catalog(*tiles(), flat), kits={"dungeon": kit(props={"grave": "flat"})})

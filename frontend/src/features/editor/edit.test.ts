@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
-import type { GameMap } from '../../api/client'
+import type { GameMap, PropSizes } from '../../api/client'
 import {
+  blockedCell,
   boxOf,
   buildingAt,
   cellsOfPieces,
@@ -24,6 +25,7 @@ import {
   paintGround,
   paintTile,
   placeObject,
+  propAt,
 } from './edit'
 
 const map: GameMap = {
@@ -33,6 +35,7 @@ const map: GameMap = {
   buildings: [],
   crops: [],
   decor: [],
+  props: [],
   tiles: [
     [1, 2, 1],
     [1, 0, 1],
@@ -108,6 +111,7 @@ const yard: GameMap = {
   ],
   crops: [],
   decor: [],
+  props: [],
 }
 
 test('finds the building on every cell it covers', () => {
@@ -181,6 +185,7 @@ const plot: GameMap = {
   buildings: [],
   crops: [{ plant: 'wheat', stage: 2, x: 1, y: 1 }],
   decor: [{ kind: 'rocks', x: 3, y: 2 }],
+  props: [],
 }
 
 test('paintGround lays ground, turning walls and void to floor but keeping doors', () => {
@@ -262,6 +267,7 @@ const row: GameMap = {
   ],
   crops: [{ plant: 'wheat', stage: 2, x: 0, y: 0 }],
   decor: [{ kind: 'sunflower', x: 2, y: 0 }],
+  props: [],
 }
 const all = piecesIn(row, boxOf({ x: 0, y: 0 }, { x: 5, y: 0 }))
 
@@ -269,6 +275,7 @@ test('a box holds everything movable in it, and buildings only whole', () => {
   expect(all).toEqual({
     objects: [0],
     buildings: [0],
+    props: [],
     decor: [0],
     crops: [0],
     tilled: ['0,0', '1,0'],
@@ -326,6 +333,7 @@ test('erases everything in a selection, and tilled cells turn to grass', () => {
     objects: [],
     buildings: [],
     decor: [],
+    props: [],
     crops: [],
   })
   expect(erased.ground?.[0]).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
@@ -341,4 +349,92 @@ test('says where each piece would land, and which cells are blocked', () => {
     { x: 7, y: 2, blocked: true },
     { x: 7, y: 2, blocked: true },
   ])
+})
+
+// Open floor with a 1x2 grave, a 3x1 table along the bottom, a chest, a flower, and a wall at
+// the bottom right.
+const SIZES: PropSizes = { grave: [1, 2], work_table: [3, 1] }
+const hall: GameMap = {
+  width: 6,
+  height: 4,
+  boundary: 'wall',
+  tiles: [
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 1],
+  ],
+  objects: [{ kind: 'chest', x: 5, y: 0 }],
+  buildings: [],
+  crops: [],
+  decor: [{ kind: 'sunflower', x: 4, y: 2 }],
+  props: [
+    { kind: 'grave', x: 0, y: 0 },
+    { kind: 'work_table', x: 1, y: 3 },
+  ],
+}
+const grave = { ...NONE, props: [0] }
+const table = { ...NONE, props: [1] }
+
+test('a click on any cell of a prop picks all of it', () => {
+  expect(pieceAt(hall, 0, 1, SIZES)).toEqual(grave)
+  expect(pieceAt(hall, 3, 3, SIZES)).toEqual(table)
+  expect(cellsOfPieces(hall, grave, SIZES)).toEqual(new Set(['0,0', '0,1']))
+  expect(cellsOfPieces(hall, table, SIZES)).toEqual(
+    new Set(['1,3', '2,3', '3,3']),
+  )
+  // Without its kit's size, a prop covers only its top-left cell.
+  expect(propAt(hall, 0, 1, {})).toBe(-1)
+  expect(pieceAt(hall, 0, 0)).toEqual(grave)
+})
+
+test('a box holds a prop only whole', () => {
+  const box = (x0: number, y0: number, x1: number, y1: number) =>
+    piecesIn(hall, boxOf({ x: x0, y: y0 }, { x: x1, y: y1 }), SIZES).props
+  expect(box(0, 0, 0, 1)).toEqual([0])
+  expect(box(0, 0, 3, 0)).toEqual([])
+  expect(box(1, 3, 3, 3)).toEqual([1])
+  expect(box(1, 2, 2, 3)).toEqual([])
+})
+
+test('a prop moves whole, only if every cell lands on free floor', () => {
+  expect(movePieces(hall, grave, 2, 0, SIZES).props[0]).toEqual({
+    kind: 'grave',
+    x: 2,
+    y: 0,
+  })
+  expect(movePieces(hall, table, 0, -1, SIZES).props[1]).toEqual({
+    kind: 'work_table',
+    x: 1,
+    y: 2,
+  })
+  // It can cover decor, as a building can.
+  expect(movePieces(hall, grave, 4, 1, SIZES).props[0]).toMatchObject({
+    x: 4,
+    y: 1,
+  })
+  // Its last cell would land on the wall, or on the chest, or off the map.
+  expect(movePieces(hall, table, 2, 0, SIZES)).toBe(hall)
+  expect(blockedCell(hall, table, 2, 0, SIZES)).toEqual({ x: 5, y: 3 })
+  expect(movePieces(hall, grave, 5, -1, SIZES)).toBe(hall)
+  expect(movePieces(hall, table, 0, 1, SIZES)).toBe(hall)
+  expect(landing(hall, table, 2, 0, SIZES)).toEqual([
+    { x: 3, y: 3, blocked: false },
+    { x: 4, y: 3, blocked: false },
+    { x: 5, y: 3, blocked: true },
+  ])
+  // Nothing else lands on any of its cells.
+  expect(moveObject(hall, { x: 5, y: 0 }, 0, 1, SIZES)).toBe(hall)
+  expect(moveDecor(hall, { x: 4, y: 2 }, 3, 3, SIZES)).toBe(hall)
+  expect(placeObject(hall, 2, 3, 'key', SIZES)).toBe(hall)
+  expect(movePieces(hall, pieceAt(hall, 5, 0), -5, 1, SIZES)).toBe(hall)
+})
+
+test('erasing any cell of a prop erases all of it, and it hides decor under it', () => {
+  expect(eraseObject(hall, 0, 1, SIZES).props).toEqual([hall.props[1]])
+  expect(eraseObject(hall, 2, 3, SIZES).props).toEqual([hall.props[0]])
+  expect(erasePieces(hall, table).props).toEqual([hall.props[0]])
+  const covered = { ...hall, decor: [{ kind: 'weeds' as const, x: 0, y: 1 }] }
+  expect(decorAt(covered, 0, 1, SIZES)).toBe(-1)
+  expect(decorAt(covered, 0, 1)).toBe(0)
 })

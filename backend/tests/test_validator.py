@@ -544,6 +544,30 @@ def test_generated_zones_pass(make_spec):
             assert validate(generate(spec, Random(seed)), spec) == [], (shape, seed)
 
 
+def test_every_cell_of_a_blocking_prop_blocks(make_spec):
+    from app.models import Decor, Prop
+
+    # A grave at (6, 1) covers (6, 1) and (6, 2), the cells next to the door at (7, 1) and the
+    # one below the way to it, so only its two cells together cut the door off.
+    spec = make_spec(kit="dungeon")
+    open_room = room(doors=[(7, 1)], decor=())
+    wall = open_room.model_copy(update={"decor": [Decor(kind="tree", x=5, y=1)]})
+    grave = wall.model_copy(update={"props": [Prop(kind="grave", x=6, y=2)]})
+    assert validate(grave, make_spec(kit="town")) == []
+    tall = open_room.model_copy(update={"props": [Prop(kind="grave", x=6, y=1)]})
+    (violation,) = validate(tall, spec)
+    assert (violation.code, violation.x, violation.y) == ("door_unreachable", 7, 1)
+    # A table three cells long across the room from (1, 2) to (3, 2), with the walls, closes
+    # the left part off; one a cell shorter leaves a way round.
+    long_room = room(width=5, height=5, doors=[(2, 4)], objects=[("player_spawn", 2, 1)])
+    across = long_room.model_copy(update={"props": [Prop(kind="work_table", x=1, y=2)]})
+    assert {v.code for v in validate(across, make_spec(kit="factory"))} == {"door_unreachable"}
+    shorter = long_room.model_copy(update={"props": [Prop(kind="work_table", x=2, y=2)]})
+    assert validate(shorter, make_spec(kit="factory")) == []
+    # A kit with no tile for a prop doesn't block with it.
+    assert validate(tall, make_spec(kit="town")) == []
+
+
 def test_blocking_decor_can_cut_off_a_door_and_flat_or_hidden_decor_cannot(make_spec):
     from app.models import Decor
 
@@ -558,3 +582,15 @@ def test_blocking_decor_can_cut_off_a_door_and_flat_or_hidden_decor_cannot(make_
     # Decor under an object doesn't show, so it doesn't block either.
     covered = room(doors=[(7, 1)], objects=[SPAWN, ("guard", 5, 1)])
     assert validate(covered.model_copy(update={"decor": trees}), spec) == []
+
+
+def test_max_density_counts_every_cell_of_a_prop(make_spec):
+    from app.models import Prop
+
+    # 8x6 has 24 interior tiles, so 0.25 allows 6: the spawn and two 1x2 graves make 5.
+    spec = make_spec(rules=[{"type": "max_density", "max": 0.25}])
+    graves = [Prop(kind="grave", x=x, y=2) for x in (2, 4, 6)]
+    assert validate(room().model_copy(update={"props": graves[:2]}), spec) == []
+    (violation,) = validate(room().model_copy(update={"props": graves}), spec)
+    assert violation.code == "max_density"
+    assert violation.details["objects"] == 7
