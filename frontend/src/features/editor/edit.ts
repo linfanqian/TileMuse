@@ -148,8 +148,8 @@ export function placeObject(
   return { ...map, objects: map.objects.with(i, { kind, x, y }) }
 }
 
-// Erases the object on a cell, or else the whole building or prop covering it, or else its
-// decor, or else its crop. Maps saved before decor, crops, or props existed have none.
+// Erases the object on a cell, or else its animal, or else the whole building or prop covering
+// it, or else its decor, or else its crop. Maps saved before decor, crops, or props existed have none.
 export function eraseObject(
   map: GameMap,
   x: number,
@@ -158,6 +158,8 @@ export function eraseObject(
 ): GameMap {
   const i = objectAt(map, x, y)
   if (i !== -1) return { ...map, objects: map.objects.toSpliced(i, 1) }
+  const animal = animalAt(map, x, y)
+  if (animal) return erasePieces(map, { ...NONE, animals: [animal] })
   const b = buildingAt(map, x, y)
   if (b !== -1) return { ...map, buildings: map.buildings.toSpliced(b, 1) }
   const p = propAt(map, x, y, sizes)
@@ -313,10 +315,12 @@ export const boxOf = (a: Cell, b: Cell): Box => ({
 const inBox = (box: Box, x: number, y: number) =>
   x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1
 
-// Things that move together, by index into the map's lists, and tilled cells by cellKey.
+// Things that move together, by index into the map's lists, animals by animalKey, and tilled
+// cells by cellKey.
 export type Pieces = {
   objects: number[]
   buildings: number[]
+  animals: string[]
   props: number[]
   decor: number[]
   crops: number[]
@@ -326,6 +330,7 @@ export type Pieces = {
 export const NONE: Pieces = {
   objects: [],
   buildings: [],
+  animals: [],
   props: [],
   decor: [],
   crops: [],
@@ -334,6 +339,7 @@ export const NONE: Pieces = {
 const LISTS = [
   'objects',
   'buildings',
+  'animals',
   'props',
   'decor',
   'crops',
@@ -342,6 +348,37 @@ const LISTS = [
 
 export const isEmpty = (p: Pieces) =>
   LISTS.every((list) => p[list].length === 0)
+
+// An animal by its pen's index and its index in the pen.
+const animalKey = (pen: number, i: number) => `${pen}:${i}`
+const parseAnimal = (key: string) => key.split(':').map(Number)
+
+// The cell an animal stands on.
+function animalCell(map: GameMap, key: string): Cell {
+  const [pen, i] = parseAnimal(key)
+  const b = map.buildings[pen]
+  return { x: b.x + b.animals[i].dx, y: b.y + b.animals[i].dy }
+}
+
+// The animal on a cell, by animalKey, or null.
+export function animalAt(given: GameMap, x: number, y: number): string | null {
+  const map = full(given)
+  for (const [pen, b] of map.buildings.entries()) {
+    const i = b.animals.findIndex((a) => b.x + a.dx === x && b.y + a.dy === y)
+    if (i !== -1) return animalKey(pen, i)
+  }
+  return null
+}
+
+// The kind of the animal with a key.
+export function animalKind(map: GameMap, key: string): string {
+  const [pen, i] = parseAnimal(key)
+  return full(map).buildings[pen].animals[i].kind
+}
+
+// The animals that move or go on their own, not with a pen that does too.
+const loose = (p: Pieces) =>
+  p.animals.filter((key) => !p.buildings.includes(parseAnimal(key)[0]))
 
 const isTilled = (map: GameMap, x: number, y: number) =>
   map.tiles[y]?.[x] === 0 && map.ground?.[y]?.[x] === 2
@@ -361,8 +398,8 @@ function shownDecor(map: GameMap, sizes: PropSizes): number[] {
   )
 }
 
-// Everything a box holds: its objects, the buildings and props wholly inside it, the decor
-// that shows, its crops, and its tilled floor.
+// Everything a box holds: its objects, the buildings and props wholly inside it, the animals
+// in it of the pens that aren't, the decor that shows, its crops, and its tilled floor.
 export function piecesIn(
   given: GameMap,
   box: Box,
@@ -375,12 +412,20 @@ export function piecesIn(
   for (let y = box.y0; y <= box.y1; y++)
     for (let x = box.x0; x <= box.x1; x++)
       if (isTilled(map, x, y)) tilled.push(cellKey(x, y))
+  const buildings = within(map.buildings).filter((i) => {
+    const b = map.buildings[i]
+    return inBox(box, b.x + b.width - 1, b.y + b.height - 1)
+  })
   return {
     objects: within(map.objects),
-    buildings: within(map.buildings).filter((i) => {
-      const b = map.buildings[i]
-      return inBox(box, b.x + b.width - 1, b.y + b.height - 1)
-    }),
+    buildings,
+    animals: map.buildings.flatMap((b, pen) =>
+      buildings.includes(pen)
+        ? []
+        : b.animals.flatMap((a, i) =>
+            inBox(box, b.x + a.dx, b.y + a.dy) ? [animalKey(pen, i)] : [],
+          ),
+    ),
     props: map.props.flatMap((p, i) =>
       propCells(p, sizes).every((c) => inBox(box, c.x, c.y)) ? [i] : [],
     ),
@@ -392,8 +437,8 @@ export function piecesIn(
   }
 }
 
-// The one thing a click on a cell picks: its object, or else the building or prop covering it,
-// or else its decor, or else its tilled ground and crop together.
+// The one thing a click on a cell picks: its object, or else its animal, or else the building
+// or prop covering it, or else its decor, or else its tilled ground and crop together.
 export function pieceAt(
   given: GameMap,
   x: number,
@@ -403,6 +448,8 @@ export function pieceAt(
   const map = full(given)
   const object = objectAt(map, x, y)
   if (object !== -1) return { ...NONE, objects: [object] }
+  const animal = animalAt(map, x, y)
+  if (animal) return { ...NONE, animals: [animal] }
   const building = buildingAt(map, x, y)
   if (building !== -1) return { ...NONE, buildings: [building] }
   const prop = propAt(map, x, y, sizes)
@@ -461,6 +508,7 @@ export function cellsOfPieces(
   const cells = [
     ...p.objects.map((i) => map.objects[i]),
     ...p.buildings.flatMap((i) => cellsOf(map.buildings[i])),
+    ...p.animals.map((key) => animalCell(map, key)),
     ...p.props.flatMap((i) => propCells(map.props[i], sizes)),
     ...p.decor.map((i) => map.decor[i]),
     ...p.crops.map((i) => map.crops[i]),
@@ -470,7 +518,8 @@ export function cellsOfPieces(
 
 // The cells the pieces would land on moved by (dx, dy), and whether each is blocked: not
 // floor, or with something not moving on it. An object, building, or prop can land on decor,
-// which it hides, as when it moves alone; decor, crops, and tilled cells can't.
+// which it hides, as when it moves alone; decor, crops, and tilled cells can't. An animal lands
+// only in a pen's yard, of a pen that stays or moves along, with nothing else on its cell.
 export function landing(
   given: GameMap,
   p: Pieces,
@@ -482,16 +531,47 @@ export function landing(
   const others = <T>(list: T[], picked: number[]) =>
     list.filter((_, i) => !picked.includes(i))
   const keys = (cells: Cell[]) => new Set(cells.map((c) => cellKey(c.x, c.y)))
-  const blocked = keys([
+  const taken = keys([
     ...others(map.objects, p.objects),
-    ...others(map.buildings, p.buildings).flatMap(cellsOf),
     ...others(map.props, p.props).flatMap((q) => propCells(q, sizes)),
     ...others(map.crops, p.crops),
   ])
   for (let y = 0; y < map.height; y++)
     for (let x = 0; x < map.width; x++)
       if (isTilled(map, x, y) && !p.tilled.includes(cellKey(x, y)))
-        blocked.add(cellKey(x, y))
+        taken.add(cellKey(x, y))
+  const blocked = new Set([
+    ...taken,
+    ...keys(others(map.buildings, p.buildings).flatMap(cellsOf)),
+  ])
+  const herd = loose(p)
+  const pens = map.buildings.map((b, i) =>
+    p.buildings.includes(i) ? { ...b, x: b.x + dx, y: b.y + dy } : b,
+  )
+  const standing = keys(
+    pens.flatMap((b, pen) =>
+      b.animals.flatMap((a, i) =>
+        herd.includes(animalKey(pen, i))
+          ? []
+          : [{ x: b.x + a.dx, y: b.y + a.dy }],
+      ),
+    ),
+  )
+  const animals = herd.map((key) => {
+    const from = animalCell(map, key)
+    const x = from.x + dx
+    const y = from.y + dy
+    const at = cellKey(x, y)
+    return {
+      x,
+      y,
+      blocked:
+        map.tiles[y]?.[x] !== 0 ||
+        taken.has(at) ||
+        standing.has(at) ||
+        !pens.some((b) => inYard(b, x, y)),
+    }
+  })
   const covered = keys(others(map.decor, p.decor))
   const land = (cells: Cell[], onDecor: boolean) =>
     cells.map(({ x: fromX, y: fromY }) => {
@@ -524,6 +604,7 @@ export function landing(
       ],
       false,
     ),
+    ...animals,
   ]
 }
 
@@ -541,7 +622,7 @@ export function blockedCell(
 }
 
 // Moves the pieces by (dx, dy), as one edit. Does nothing if any is blocked (see
-// blockedCell). Tilled cells leave grass behind.
+// blockedCell). Tilled cells leave grass behind, and an animal goes to the pen it lands in.
 export function movePieces(
   given: GameMap,
   p: Pieces,
@@ -557,10 +638,29 @@ export function movePieces(
     list.map((item, i) =>
       picked.includes(i) ? { ...item, x: item.x + dx, y: item.y + dy } : item,
     )
+  const herd = loose(p)
+  const buildings = shift(map.buildings, p.buildings).map((b, pen) => ({
+    ...b,
+    animals: b.animals.filter((_, i) => !herd.includes(animalKey(pen, i))),
+  }))
+  for (const key of herd) {
+    const [pen, i] = parseAnimal(key)
+    const from = animalCell(map, key)
+    const x = from.x + dx
+    const y = from.y + dy
+    const to = buildings.findIndex((b) => inYard(b, x, y))
+    const b = buildings[to]
+    const animal = {
+      ...map.buildings[pen].animals[i],
+      dx: x - b.x,
+      dy: y - b.y,
+    }
+    buildings[to] = { ...b, animals: [...b.animals, animal] }
+  }
   const next: GameMap = {
     ...map,
     objects: shift(map.objects, p.objects),
-    buildings: shift(map.buildings, p.buildings),
+    buildings,
     props: shift(map.props, p.props),
     decor: shift(map.decor, p.decor),
     crops: shift(map.crops, p.crops),
@@ -572,16 +672,20 @@ export function movePieces(
   return { ...next, ground }
 }
 
-// Erases the pieces, as one edit. Tilled cells turn back to grass.
+// Erases the pieces, as one edit. Tilled cells turn back to grass. A pen takes its animals.
 export function erasePieces(given: GameMap, p: Pieces): GameMap {
   if (isEmpty(p)) return given
   const map = full(given)
   const keep = <T>(list: T[], picked: number[]) =>
     list.filter((_, i) => !picked.includes(i))
+  const buildings = map.buildings.map((b, pen) => ({
+    ...b,
+    animals: b.animals.filter((_, i) => !p.animals.includes(animalKey(pen, i))),
+  }))
   const next: GameMap = {
     ...map,
     objects: keep(map.objects, p.objects),
-    buildings: keep(map.buildings, p.buildings),
+    buildings: keep(buildings, p.buildings),
     props: keep(map.props, p.props),
     decor: keep(map.decor, p.decor),
     crops: keep(map.crops, p.crops),
@@ -626,8 +730,8 @@ export function sizedBox(
 
 // The map with a placeable added, its top-left cell at (x, y), and the cells it would cover,
 // each blocked as a moved piece would be (see landing): an object, building, or prop can cover
-// decor, decor can't. A building takes `size`, or its default. An animal goes in a pen, so it
-// can't be placed alone.
+// decor, decor can't. A building takes `size`, or its default. An animal goes in the pen whose
+// yard it's placed in.
 export function placing(
   given: GameMap,
   p: Placeable,
@@ -683,8 +787,20 @@ export function placing(
         },
         { ...NONE, decor: [map.decor.length] },
       )
-    case 'animal':
-      return { next: given, cells: [{ x, y, blocked: true }] }
+    case 'animal': {
+      const pen = map.buildings.findIndex((b) => inYard(b, x, y))
+      if (pen === -1) return { next: given, cells: [{ x, y, blocked: true }] }
+      const b = map.buildings[pen]
+      const kind = p.kind as Building['animals'][number]['kind']
+      const animals = [...b.animals, { kind, dx: x - b.x, dy: y - b.y }]
+      return add(
+        {
+          ...map,
+          buildings: map.buildings.toSpliced(pen, 1, { ...b, animals }),
+        },
+        { ...NONE, animals: [animalKey(pen, b.animals.length)] },
+      )
+    }
   }
 }
 

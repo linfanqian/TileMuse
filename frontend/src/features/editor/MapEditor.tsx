@@ -27,6 +27,8 @@ import {
   boxOf,
   cellKey,
   cellsOfPieces,
+  animalAt,
+  animalKind,
   decorAt,
   eraseObject,
   erasePieces,
@@ -140,10 +142,9 @@ const GROUPS: Partial<Record<NonNullable<Placeable['group']>, string>> = {
 function section(p: Placeable): string {
   if (p.layer === 'object') return 'Gameplay'
   if (p.layer === 'building') return 'Buildings'
+  if (p.layer === 'animal') return 'Animals'
   return (p.group && GROUPS[p.group]) ?? plain(p.group ?? p.layer)
 }
-// Animals go in a pen, which the panel can't place them in yet.
-const placesAlone = (p: Placeable) => p.layer !== 'animal'
 const samePiece = (a: Placeable | null, b: Placeable | null) =>
   a?.layer === b?.layer && a?.kind === b?.kind
 
@@ -264,7 +265,7 @@ export default function MapEditor({
   // How many cells each prop kind covers in the kit, from the newest drawing.
   const sizes = drawn?.drawing.prop_sizes ?? NO_SIZES
   // What the kit can place. `?.` too, for a backend from before they were listed.
-  const placeables = (drawn?.drawing.placeables ?? []).filter(placesAlone)
+  const placeables = drawn?.drawing.placeables ?? []
   const artIndex = useMemo(() => art && indexObjects(art.map), [art])
   const artBuildings = useMemo(() => art && indexBuildings(art.map), [art])
   const artProps = useMemo(
@@ -693,7 +694,13 @@ export default function MapEditor({
       held.pieces.objects.length > 0 ||
       held.pieces.buildings.length > 0 ||
       held.pieces.props.length > 0
-    const target = isEmpty(piece) || (coversDecor && piece.decor.length > 0)
+    // With animals in the group, a click on a pen's yard moves there.
+    const pen =
+      piece.buildings.length === 1 ? map.buildings[piece.buildings[0]] : null
+    const intoYard =
+      held.pieces.animals.length > 0 && !!pen && inYard(pen, x, y)
+    const target =
+      isEmpty(piece) || (coversDecor && piece.decor.length > 0) || intoYard
     if (held.grab && target) {
       if (held.grab.x === x && held.grab.y === y) return true
       const moved = movePieces(
@@ -711,9 +718,15 @@ export default function MapEditor({
     return false
   }
 
-  // The building the selection holds: one clicked on away from any object.
-  const selectedHouse =
+  // The animal the selection holds: one clicked on away from any object.
+  const selectedAnimal =
     selected && objectOn(selected.x, selected.y) === -1
+      ? animalAt(map, selected.x, selected.y)
+      : null
+
+  // The building the selection holds: one clicked on away from any object or animal.
+  const selectedHouse =
+    selected && objectOn(selected.x, selected.y) === -1 && !selectedAnimal
       ? buildingOn(selected.x, selected.y)
       : -1
 
@@ -728,16 +741,24 @@ export default function MapEditor({
     ? decorAt(map, selected.x, selected.y, sizes)
     : -1
 
+  // The selected animal moved by (dx, dy), into the pen it lands in, or the same map if it
+  // can't go there.
+  const moveAnimal = (dx: number, dy: number) =>
+    selectedAnimal
+      ? movePieces(map, { ...NONE, animals: [selectedAnimal] }, dx, dy, sizes)
+      : map
+
   // The selected prop moved by (dx, dy), as a whole, or the same map if it can't go there.
   const moveProp = (dx: number, dy: number) =>
     movePieces(map, { ...NONE, props: [selectedProp] }, dx, dy, sizes)
 
   // Select: click an object, a building, a prop, or a piece of decor, then an empty cell to
   // move it there. A building or prop moves as a whole, with the clicked cell landing on the
-  // target. An object, building, or prop can land on decor, which it hides; decor can't.
+  // target. An object, building, or prop can land on decor, which it hides; decor can't. An
+  // animal moves only to a free cell of a pen's yard.
   function select(x: number, y: number) {
     const house = buildingOn(x, y)
-    // An object can move into a pen's yard, where the player walks.
+    // An object or animal can move into a pen's yard, where the player walks.
     const intoYard =
       selected !== null &&
       selectedHouse === -1 &&
@@ -745,14 +766,16 @@ export default function MapEditor({
       inYard(map.buildings[house], x, y)
     const here =
       objectOn(x, y) !== -1 ||
+      animalAt(map, x, y) !== null ||
       (house !== -1 && house !== selectedHouse && !intoYard) ||
       (propOn(x, y) !== -1 && propOn(x, y) !== selectedProp) ||
       ((selected === null || selectedDecor !== -1) &&
         decorAt(map, x, y, sizes) !== -1)
     const same = selected?.x === x && selected.y === y
     if (selected && !here && !same) {
-      const moved =
-        selectedHouse !== -1
+      const moved = selectedAnimal
+        ? moveAnimal(x - selected.x, y - selected.y)
+        : selectedHouse !== -1
           ? moveBuilding(map, selected, x, y, sizes)
           : selectedProp !== -1
             ? moveProp(x - selected.x, y - selected.y)
@@ -823,11 +846,13 @@ export default function MapEditor({
     const house = b
       ? ` · ${plain(b.kind)}${isDoor(b, x, y) ? ' door' : ''}`
       : ''
+    const a = animalAt(map, x, y)
+    const animal = a ? ` · ${plain(animalKind(map, a))}` : ''
     const p = map.props?.[propOn(x, y)]
     const prop = p ? ` · ${plain(p.kind)}` : ''
     const g = map.ground?.[y]?.[x] ?? 0
     const ground = g && map.tiles[y][x] !== VOID ? ` · ${GROUND_NAMES[g]}` : ''
-    return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${ground}${obj}${house}${prop}`
+    return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${ground}${obj}${house}${animal}${prop}`
   }
 
   // Says why moving the pieces by (dx, dy) did nothing.
@@ -924,6 +949,7 @@ export default function MapEditor({
     if (!selected) return map
     const x = selected.x + dx
     const y = selected.y + dy
+    if (selectedAnimal) return moveAnimal(dx, dy)
     if (selectedHouse !== -1) return moveBuilding(map, selected, x, y, sizes)
     if (selectedProp !== -1) return moveProp(dx, dy)
     if (selectedDecor !== -1) return moveDecor(map, selected, x, y, sizes)

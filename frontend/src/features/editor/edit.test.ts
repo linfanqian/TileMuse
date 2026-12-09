@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { GameMap, Placeable, PropSizes } from '../../api/client'
 import {
+  animalAt,
   atEdge,
   doorSide,
   blockedCell,
@@ -310,6 +311,7 @@ test('a box holds everything movable in it, and buildings only whole', () => {
   expect(all).toEqual({
     objects: [0],
     buildings: [0],
+    animals: [],
     props: [],
     decor: [0],
     crops: [0],
@@ -588,9 +590,102 @@ test("an object can go in a pen's yard, not on its fence", () => {
   expect(placePiece(flock, guard, 2, 1, SIZES)).toBe(flock)
 })
 
-test("an animal can't be placed by itself", () => {
-  const sheep: Placeable = { ...guard, kind: 'sheep', layer: 'animal' }
-  expect(placePiece(hall, sheep, 2, 1, SIZES)).toBe(hall)
+const sheep: Placeable = { ...guard, kind: 'sheep', layer: 'animal' }
+// Two pens side by side, each with a yard of 2 x 2, and a sheep in the first.
+const farmyard: GameMap = {
+  width: 9,
+  height: 5,
+  boundary: 'wall',
+  tiles: Array.from({ length: 5 }, () => Array<0>(9).fill(0)),
+  objects: [],
+  buildings: [
+    {
+      kind: 'pen',
+      x: 0,
+      y: 0,
+      width: 4,
+      height: 4,
+      door: 1,
+      animals: [{ kind: 'sheep', dx: 1, dy: 1 }],
+    },
+    { kind: 'pen', x: 5, y: 0, width: 4, height: 4, door: 1, animals: [] },
+  ],
+  decor: [],
+  crops: [],
+  props: [],
+}
+const herds = (map: GameMap) => map.buildings?.map((b) => b.animals)
+
+test("an animal places only on a free cell of a pen's yard, and joins that pen", () => {
+  expect(herds(placePiece(farmyard, sheep, 2, 2))).toEqual([
+    [
+      { kind: 'sheep', dx: 1, dy: 1 },
+      { kind: 'sheep', dx: 2, dy: 2 },
+    ],
+    [],
+  ])
+  expect(herds(placePiece(farmyard, sheep, 7, 1))).toEqual([
+    [{ kind: 'sheep', dx: 1, dy: 1 }],
+    [{ kind: 'sheep', dx: 2, dy: 1 }],
+  ])
+  // Not between the pens, on a fence, or on the sheep.
+  expect(placing(farmyard, sheep, 4, 1).cells).toEqual([
+    { x: 4, y: 1, blocked: true },
+  ])
+  expect(placePiece(farmyard, sheep, 0, 1)).toBe(farmyard)
+  expect(placePiece(farmyard, sheep, 1, 1)).toBe(farmyard)
+  // Nor on an object in the yard.
+  const guarded = {
+    ...farmyard,
+    objects: [{ kind: 'guard' as const, x: 2, y: 1 }],
+  }
+  expect(placePiece(guarded, sheep, 2, 1)).toBe(guarded)
+})
+
+test('a click on an animal picks it, not its pen, and it moves alone between yards', () => {
+  const one = { ...NONE, animals: ['0:0'] }
+  expect(animalAt(farmyard, 1, 1)).toBe('0:0')
+  expect(pieceAt(farmyard, 1, 1)).toEqual(one)
+  expect(pieceAt(farmyard, 2, 2)).toEqual({ ...NONE, buildings: [0] })
+  expect(cellsOfPieces(farmyard, one)).toEqual(new Set(['1,1']))
+  expect(herds(movePieces(farmyard, one, 1, 1))).toEqual([
+    [{ kind: 'sheep', dx: 2, dy: 2 }],
+    [],
+  ])
+  expect(herds(movePieces(farmyard, one, 5, 0))).toEqual([
+    [],
+    [{ kind: 'sheep', dx: 1, dy: 1 }],
+  ])
+  // Not out of the yards, or onto another animal.
+  expect(movePieces(farmyard, one, 3, 0)).toBe(farmyard)
+  expect(blockedCell(farmyard, one, 0, -1)).toEqual({ x: 1, y: 0 })
+  const two = placePiece(farmyard, sheep, 6, 1)
+  expect(movePieces(two, one, 5, 0)).toBe(two)
+})
+
+test('a pen carries its animals, and a box takes an animal alone only without its pen', () => {
+  const pen = { ...NONE, buildings: [0] }
+  expect(movePieces(farmyard, pen, 0, 1).buildings?.[0]).toMatchObject({
+    y: 1,
+    animals: [{ kind: 'sheep', dx: 1, dy: 1 }],
+  })
+  // Picked with its pen too, it moves once.
+  const both = { ...pen, animals: ['0:0'] }
+  expect(herds(movePieces(farmyard, both, 0, 1))).toEqual(herds(farmyard))
+  expect(
+    piecesIn(farmyard, boxOf({ x: 0, y: 0 }, { x: 3, y: 3 })),
+  ).toMatchObject({ buildings: [0], animals: [] })
+  expect(
+    piecesIn(farmyard, boxOf({ x: 1, y: 1 }, { x: 2, y: 2 })),
+  ).toMatchObject({ buildings: [], animals: ['0:0'] })
+})
+
+test('erasing an animal leaves its pen, and erasing the pen takes its animals', () => {
+  const one = { ...NONE, animals: ['0:0'] }
+  expect(herds(erasePieces(farmyard, one))).toEqual([[], []])
+  expect(eraseObject(farmyard, 1, 1).buildings).toHaveLength(2)
+  expect(herds(eraseObject(farmyard, 1, 1))).toEqual([[], []])
+  expect(eraseObject(farmyard, 2, 2).buildings).toHaveLength(1)
 })
 
 test('a drag sizes a building to the box it spans, clamped to its limits', () => {

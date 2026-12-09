@@ -9,7 +9,7 @@ import {
 import { Profiler, useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as client from '../../api/client'
-import type { Drawing, GameMap, Placeable } from '../../api/client'
+import type { Building, Drawing, GameMap, Placeable } from '../../api/client'
 import MapEditor from './MapEditor'
 
 vi.mock('../../api/client')
@@ -1528,10 +1528,11 @@ test('the place panel groups everything the kit can place and searches it by nam
     within(panel)
       .queryAllByRole('heading')
       .map((h) => h.textContent)
-  // No title, and no animals until a pen can take them.
+  // No title.
   expect(headings()).toEqual([
     'Gameplay · 1',
     'Buildings · 2',
+    'Animals · 1',
     'Scenery · 1',
     'Items · 1',
     'Ground details · 1',
@@ -1544,6 +1545,7 @@ test('the place panel groups everything the kit can place and searches it by nam
   fireEvent.change(search, { target: { value: 'e' } })
   expect(headings()).toEqual([
     'Buildings · 2',
+    'Animals · 1',
     'Scenery · 1',
     'Ground details · 1',
   ])
@@ -1558,6 +1560,77 @@ test('the place panel groups everything the kit can place and searches it by nam
   // Esc closes it.
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+// Two pens side by side, each with a yard of 2 x 2, and a sheep in the first.
+const farmyard: GameMap = {
+  ...start,
+  width: 9,
+  height: 4,
+  tiles: Array.from({ length: 4 }, () => Array<0>(9).fill(0)),
+  objects: [],
+  buildings: [
+    {
+      kind: 'pen',
+      x: 0,
+      y: 0,
+      width: 4,
+      height: 4,
+      door: 1,
+      animals: [{ kind: 'sheep', dx: 1, dy: 1 }],
+    },
+    { kind: 'pen', x: 5, y: 0, width: 4, height: 4, door: 1, animals: [] },
+  ],
+}
+
+test('an animal places in a pen, and is selected, moved, and erased alone', async () => {
+  const animals = decorated.placeables!.filter((p) => p.layer === 'animal')
+  vi.mocked(client.drawMap).mockResolvedValue({
+    ...drawingOf(farmyard),
+    placeables: animals,
+  })
+  const { onChange, cell, container } = setup(farmyard)
+  const herds = () =>
+    onChange.mock.lastCall?.[0].buildings.map((b: Building) => b.animals)
+  const blocked = () => container.querySelectorAll('.drag-ghost.blocked')
+
+  // Outside a yard, or on the sheep, the preview is red and a click places nothing.
+  await choose('sheep')
+  fireEvent.mouseEnter(cell(4, 1))
+  expect(blocked()).toHaveLength(1)
+  fireEvent.click(cell(4, 1))
+  fireEvent.mouseEnter(cell(1, 1))
+  expect(blocked()).toHaveLength(1)
+  fireEvent.click(cell(1, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.mouseEnter(cell(6, 2))
+  expect(blocked()).toHaveLength(0)
+  fireEvent.click(cell(6, 2))
+  expect(herds()).toEqual([
+    [{ kind: 'sheep', dx: 1, dy: 1 }],
+    [{ kind: 'sheep', dx: 1, dy: 2 }],
+  ])
+
+  // A click selects the sheep, not its pen, and a click on a free yard cell moves it there.
+  fireEvent.click(screen.getByRole('button', { name: 'select' }))
+  fireEvent.click(cell(1, 1))
+  expect(cell(1, 1).getAttribute('aria-selected')).toBe('true')
+  expect(cell(0, 0).getAttribute('aria-selected')).toBe('false')
+  expect(cell(1, 1).getAttribute('aria-label')).toBe(
+    '(1, 1) · floor · pen · sheep',
+  )
+  fireEvent.click(cell(7, 1))
+  expect(herds()).toEqual([
+    [],
+    [
+      { kind: 'sheep', dx: 1, dy: 2 },
+      { kind: 'sheep', dx: 2, dy: 1 },
+    ],
+  ])
+
+  fireEvent.click(screen.getByRole('button', { name: 'erase' }))
+  fireEvent.click(cell(7, 1))
+  expect(herds()).toEqual([[], [{ kind: 'sheep', dx: 1, dy: 2 }]])
 })
 
 test('places the chosen decoration where it fits, previewing the cells it covers', async () => {
