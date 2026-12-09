@@ -623,12 +623,16 @@ test('an animal places on any free floor cell, in a yard or not', () => {
   expect(placePiece(guarded, sheep, 2, 1)).toBe(guarded)
   const rocky = { ...farmyard, decor: [{ kind: 'rocks' as const, x: 4, y: 4 }] }
   expect(placePiece(rocky, sheep, 4, 4)).toBe(rocky)
-  // Decor in a yard is hidden under the pen, so an animal goes there, and is carried there.
-  const hidden = { ...rocky, decor: [{ kind: 'rocks' as const, x: 2, y: 2 }] }
-  expect(placePiece(hidden, sheep, 2, 2).animals).toHaveLength(2)
-  expect(movePieces(hidden, { ...NONE, animals: [0] }, 1, 1)).not.toBe(hidden)
+  // Decor in a yard shows, and keeps an animal off as anywhere, but a pen carries both.
+  const yardRocks = {
+    ...rocky,
+    decor: [{ kind: 'rocks' as const, x: 2, y: 2 }],
+  }
+  expect(placePiece(yardRocks, sheep, 2, 2)).toBe(yardRocks)
   const under = { ...rocky, decor: [{ kind: 'rocks' as const, x: 1, y: 2 }] }
-  expect(movePieces(under, { ...NONE, buildings: [0] }, 0, 1)).not.toBe(under)
+  expect(movePieces(under, { ...NONE, buildings: [0] }, 0, 1).decor).toEqual([
+    { kind: 'rocks', x: 1, y: 3 },
+  ])
 })
 
 test('a click on an animal picks it, not its pen, and it moves on its own', () => {
@@ -704,6 +708,33 @@ test('a pen carries everything in its yard, moved alone or with others', () => {
     expect(moved.ground?.[2][2]).toBe(0)
     expect(moved.ground?.[3][2]).toBe(2)
   }
+})
+
+test('props and decor go in a yard, not on its fence, and are picked and erased before the pen', () => {
+  const sizes = { bookshelf: [1, 2] as [number, number] }
+  const shelved = placePiece(farmyard, shelf, 2, 1, sizes)
+  expect(shelved.props).toEqual([{ kind: 'bookshelf', x: 2, y: 1 }])
+  expect(pieceAt(shelved, 2, 2, sizes)).toEqual({ ...NONE, props: [0] })
+  expect(eraseObject(shelved, 2, 2, sizes).buildings).toHaveLength(2)
+  expect(eraseObject(shelved, 2, 2, sizes).props).toEqual([])
+  const weedy = placePiece(farmyard, weeds, 1, 2)
+  expect(weedy.decor).toEqual([{ kind: 'weeds', x: 1, y: 2 }])
+  expect(pieceAt(weedy, 1, 2)).toEqual({ ...NONE, decor: [0] })
+  expect(eraseObject(weedy, 1, 2).decor).toEqual([])
+  expect(moveDecor(weedy, { x: 1, y: 2 }, 2, 2).decor).toEqual([
+    { kind: 'weeds', x: 2, y: 2 },
+  ])
+  expect(placePiece(farmyard, weeds, 0, 1)).toBe(farmyard)
+  expect(placePiece(farmyard, shelf, 3, 1, sizes)).toBe(farmyard)
+  expect(moveDecor(weedy, { x: 1, y: 2 }, 0, 2)).toBe(weedy)
+  // A crop in a yard is picked and erased before the pen.
+  const cropped = {
+    ...farmyard,
+    crops: [{ plant: 'corn' as const, stage: 1, x: 2, y: 2 }],
+  }
+  expect(pieceAt(cropped, 2, 2)).toEqual({ ...NONE, crops: [0] })
+  expect(eraseObject(cropped, 2, 2).crops).toEqual([])
+  expect(eraseObject(cropped, 2, 2).buildings).toHaveLength(2)
 })
 
 test("a new pen can't enclose what's already there", () => {

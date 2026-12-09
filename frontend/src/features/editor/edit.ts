@@ -150,9 +150,9 @@ export function placeObject(
   return { ...map, objects: map.objects.with(i, { kind, x, y }) }
 }
 
-// Erases the object on a cell, or else its animal, or else the whole building (a pen with the
-// animals in its yard) or prop covering it, or else its decor, or else its crop. Maps saved
-// before animals, decor, crops, or props existed have none.
+// Erases the object on a cell, or else its animal, or else the prop covering it, or else its
+// decor, or else its crop, or else the whole building covering it (a pen with the animals in
+// its yard). Maps saved before animals, decor, crops, or props existed have none.
 export function eraseObject(
   map: GameMap,
   x: number,
@@ -163,22 +163,27 @@ export function eraseObject(
   if (i !== -1) return { ...map, objects: map.objects.toSpliced(i, 1) }
   const a = animalAt(map, x, y)
   if (a !== -1) return { ...map, animals: map.animals!.toSpliced(a, 1) }
-  const b = buildingAt(map, x, y)
-  if (b !== -1) return erasePieces(map, { ...NONE, buildings: [b] })
   const p = propAt(map, x, y, sizes)
   if (p !== -1) return { ...map, props: map.props.toSpliced(p, 1) }
+  // Under a building only what is in a pen's yard shows, and goes first.
+  const b = buildingAt(map, x, y)
   const decor = map.decor ?? []
-  const d = decor.findIndex((d) => d.x === x && d.y === y)
+  const d =
+    b === -1
+      ? decor.findIndex((d) => d.x === x && d.y === y)
+      : decorAt(map, x, y, sizes)
   if (d !== -1) return { ...map, decor: decor.toSpliced(d, 1) }
   const crops = map.crops ?? []
   const c = crops.findIndex((c) => c.x === x && c.y === y)
-  if (c !== -1) return { ...map, crops: crops.toSpliced(c, 1) }
+  if (c !== -1 && (b === -1 || inYard(map.buildings![b], x, y)))
+    return { ...map, crops: crops.toSpliced(c, 1) }
+  if (b !== -1) return erasePieces(map, { ...NONE, buildings: [b] })
   return map
 }
 
 // Index of the decor that shows on a cell, or -1: it shows only on open floor, so a wall, door,
 // or void under it (in a map saved before painting cleared it) or an object, building, or prop
-// on it hides it.
+// on it hides it. A pen's yard is open floor.
 export function decorAt(
   map: GameMap,
   x: number,
@@ -186,13 +191,15 @@ export function decorAt(
   sizes: PropSizes = {},
 ): number {
   if (map.tiles[y]?.[x] !== 0) return -1
-  if (objectAt(map, x, y) !== -1 || buildingAt(map, x, y) !== -1) return -1
+  if (objectAt(map, x, y) !== -1) return -1
+  const b = buildingAt(map, x, y)
+  if (b !== -1 && !inYard(map.buildings![b], x, y)) return -1
   if (propAt(map, x, y, sizes) !== -1) return -1
   return (map.decor ?? []).findIndex((d) => d.x === x && d.y === y)
 }
 
-// Moves the decor on one cell to an open floor cell. Does nothing if the target has an object,
-// an animal, a building, a prop, or decor of its own.
+// Moves the decor on one cell to an open floor cell, a pen's yard too. Does nothing if the
+// target has an object, an animal, a building, a prop, or decor of its own.
 export function moveDecor(
   map: GameMap,
   from: { x: number; y: number },
@@ -202,12 +209,13 @@ export function moveDecor(
 ): GameMap {
   const i = decorAt(map, from.x, from.y, sizes)
   const decor = map.decor ?? []
+  const b = buildingAt(map, x, y)
   if (
     i === -1 ||
     map.tiles[y]?.[x] !== 0 ||
     objectAt(map, x, y) !== -1 ||
     animalAt(map, x, y) !== -1 ||
-    buildingAt(map, x, y) !== -1 ||
+    (b !== -1 && !inYard(map.buildings![b], x, y)) ||
     propAt(map, x, y, sizes) !== -1 ||
     decor.some((d) => d.x === x && d.y === y)
   )
@@ -415,8 +423,9 @@ export function piecesIn(
   }
 }
 
-// The one thing a click on a cell picks: its object, or else its animal, or else the building
-// or prop covering it, or else its decor, or else its tilled ground and crop together.
+// The one thing a click on a cell picks: its object, or else its animal, or else the prop
+// covering it, or else its decor, or else its crop with its tilled ground, or else the building
+// covering it, or else its tilled ground. Under a building only a pen's yard shows anything.
 export function pieceAt(
   given: GameMap,
   x: number,
@@ -428,13 +437,15 @@ export function pieceAt(
   if (object !== -1) return { ...NONE, objects: [object] }
   const animal = animalAt(map, x, y)
   if (animal !== -1) return { ...NONE, animals: [animal] }
-  const building = buildingAt(map, x, y)
-  if (building !== -1) return { ...NONE, buildings: [building] }
   const prop = propAt(map, x, y, sizes)
   if (prop !== -1) return { ...NONE, props: [prop] }
   const decor = decorAt(map, x, y, sizes)
   if (decor !== -1) return { ...NONE, decor: [decor] }
+  const building = buildingAt(map, x, y)
   const crop = map.crops.findIndex((c) => c.x === x && c.y === y)
+  const shows = building === -1 || inYard(map.buildings[building], x, y)
+  if (building !== -1 && (crop === -1 || !shows))
+    return { ...NONE, buildings: [building] }
   return {
     ...NONE,
     crops: crop === -1 ? [] : [crop],
@@ -496,9 +507,9 @@ export function cellsOfPieces(
 
 // The cells the pieces would land on moved by (dx, dy), and whether each is blocked: not
 // floor, or with something not moving on it. An object, building, or prop can land on decor,
-// which it hides, as when it moves alone; animals, decor, crops, and tilled cells can't. An
-// object or animal can stand in a pen's yard, not on its fence, and a pen carries everything in
-// its yard.
+// which it hides, as when it moves alone; animals, decor, crops, and tilled cells can't.
+// Everything but a building or tilled ground can stand in a pen's yard, not on its fence, and a
+// pen carries everything in its yard.
 export function landing(
   given: GameMap,
   picked: Pieces,
@@ -530,13 +541,6 @@ export function landing(
     ...keys(built.filter((c) => !staying.some((b) => inYard(b, c.x, c.y)))),
   ])
   const covered = keys(others(map.decor, p.decor))
-  // Decor under a building is hidden, so an animal in a yard can stand on it.
-  const roofed = keys([
-    ...built,
-    ...p.buildings.flatMap((i) =>
-      cellsOf(map.buildings[i]).map((c) => ({ x: c.x + dx, y: c.y + dy })),
-    ),
-  ])
   const land = (cells: Cell[], onDecor: boolean, inYards = false) =>
     cells.map(({ x: fromX, y: fromY }) => {
       const x = fromX + dx
@@ -548,35 +552,32 @@ export function landing(
         blocked:
           map.tiles[y]?.[x] !== 0 ||
           (inYards ? fenced : blocked).has(key) ||
-          (!onDecor && covered.has(key) && !(inYards && roofed.has(key))),
+          (!onDecor && covered.has(key)),
       }
     })
   return [
     ...land(
-      p.objects.map((i) => map.objects[i]),
-      true,
-      true,
-    ),
-    ...land(
       [
-        ...p.buildings.flatMap((i) => cellsOf(map.buildings[i])),
+        ...p.objects.map((i) => map.objects[i]),
         ...p.props.flatMap((i) => propCells(map.props[i], sizes)),
       ],
       true,
+      true,
     ),
     ...land(
-      p.animals.map((i) => map.animals[i]),
-      false,
+      p.buildings.flatMap((i) => cellsOf(map.buildings[i])),
       true,
     ),
     ...land(
       [
+        ...p.animals.map((i) => map.animals[i]),
         ...p.decor.map((i) => map.decor[i]),
         ...p.crops.map((i) => map.crops[i]),
-        ...p.tilled.map(parse),
       ],
       false,
+      true,
     ),
+    ...land(p.tilled.map(parse), false),
   ]
 }
 

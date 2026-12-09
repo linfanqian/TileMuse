@@ -559,3 +559,15 @@ def test_decor_hides_under_every_cell_of_a_prop():
     )
     assert shown_decor(game_map, {"grave": (1, 2)}) == [decor[2]]
     assert shown_decor(game_map, {}) == decor[1:]
+
+
+def test_decor_shows_in_a_pens_yard_and_hides_under_its_fence():
+    from app.models import Decor
+
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    kit = load_tileset().kits["farm"]
+    game_map = _pen_map()
+    game_map.decor = [Decor(kind="rocks", x=3, y=2), Decor(kind="rocks", x=1, y=1)]
+    drawing = draw(game_map, "farm")
+    assert drawing.scenery[2 + drawing.shift][3] == ids[kit.decor["rocks"]]
+    assert drawing.scenery[1 + drawing.shift][1] is None

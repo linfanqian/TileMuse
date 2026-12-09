@@ -720,27 +720,17 @@ export default function MapEditor({
   }
 
   // The animal the selection holds: one clicked on away from any object.
-  const selectedAnimal =
-    selected && objectOn(selected.x, selected.y) === -1
-      ? animalAt(map, selected.x, selected.y)
-      : -1
+  const here = selected ? pieceAt(map, selected.x, selected.y, sizes) : NONE
+  const selectedAnimal = here.animals[0] ?? -1
 
   // The building the selection holds: one clicked on away from any object or animal.
-  const selectedHouse =
-    selected && objectOn(selected.x, selected.y) === -1 && selectedAnimal === -1
-      ? buildingOn(selected.x, selected.y)
-      : -1
+  const selectedHouse = here.buildings[0] ?? -1
 
   // The prop the selection holds: one clicked on away from any object or building.
-  const selectedProp =
-    selected && objectOn(selected.x, selected.y) === -1 && selectedHouse === -1
-      ? propOn(selected.x, selected.y)
-      : -1
+  const selectedProp = here.props[0] ?? -1
 
   // The decor the selection holds: one clicked on away from any object, building, or prop.
-  const selectedDecor = selected
-    ? decorAt(map, selected.x, selected.y, sizes)
-    : -1
+  const selectedDecor = here.decor[0] ?? -1
 
   // The selected animal moved by (dx, dy), or the same map if it can't go there.
   const moveAnimal = (dx: number, dy: number) =>
@@ -758,7 +748,7 @@ export default function MapEditor({
   // can't.
   function select(x: number, y: number) {
     const house = buildingOn(x, y)
-    // An object or animal can move into a pen's yard, where the player walks.
+    // Anything but a building can move into a pen's yard, where the player walks.
     const intoYard =
       selected !== null &&
       selectedHouse === -1 &&
