@@ -27,7 +27,13 @@ const SPEC: MapSpec = {
 function editor(error: unknown = null) {
   const onApply = vi.fn()
   render(
-    <SpecEditor spec={SPEC} busy={false} error={error} onApply={onApply} />,
+    <SpecEditor
+      spec={SPEC}
+      seed={7}
+      busy={false}
+      error={error}
+      onApply={onApply}
+    />,
   )
   return onApply
 }
@@ -37,17 +43,17 @@ const change = (label: string, value: string) =>
 
 test('Apply sends the edited size, doors, objects, and rules', () => {
   const onApply = editor()
-  const apply = screen.getByRole('button', { name: 'Apply' })
+  const apply = screen.getByRole('button', { name: 'Apply and regenerate' })
   expect(apply).toHaveProperty('disabled', true)
   change('Width', '24')
-  change('Doors', '3')
+  change('Number of doors', '3')
   change('guard count', '4')
   fireEvent.click(screen.getByRole('button', { name: 'Remove player spawn' }))
   change('Add an object', 'chest')
   change('Max density, in percent', '15')
   change('Rule 1 tiles', '6')
   change('Rule 1 second kind', 'chest')
-  fireEvent.click(screen.getByRole('button', { name: 'Add min distance' }))
+  change('Add a rule', 'min_distance')
   fireEvent.click(apply)
   expect(onApply).toHaveBeenCalledWith({
     ...SPEC,
@@ -69,24 +75,23 @@ test('rules can be removed and added back, and Reset undoes every change', () =>
   const onApply = editor()
   fireEvent.click(screen.getByRole('button', { name: 'Remove max density' }))
   fireEvent.click(screen.getByRole('button', { name: 'Remove rule 1' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apply and regenerate' }))
   expect(onApply).toHaveBeenLastCalledWith({ ...SPEC, rules: [] })
-  fireEvent.click(screen.getByRole('button', { name: 'Add max density' }))
+  change('Add a rule', 'max_density')
   fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
   expect(screen.getByLabelText('Max density, in percent')).toHaveProperty(
     'value',
     '20',
   )
-  expect(screen.getByRole('button', { name: 'Apply' })).toHaveProperty(
-    'disabled',
-    true,
-  )
+  expect(
+    screen.getByRole('button', { name: 'Apply and regenerate' }),
+  ).toHaveProperty('disabled', true)
 })
 
 test('an empty number is sent for the backend to reject', () => {
   const onApply = editor()
   change('Height', '')
-  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apply and regenerate' }))
   expect(onApply.mock.lastCall![0].height).toBeNaN()
 })
 
@@ -110,6 +115,7 @@ test('the density shows exactly what is sent', () => {
   render(
     <SpecEditor
       spec={{ ...SPEC, rules }}
+      seed={7}
       busy={false}
       error={null}
       onApply={vi.fn()}

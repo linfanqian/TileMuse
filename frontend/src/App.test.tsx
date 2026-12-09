@@ -554,10 +554,12 @@ test('the editor shows the chat and the spec in its side rail', async () => {
 function applyDoors(doors: number) {
   const rail = screen.getByRole('complementary', { name: 'Map details' })
   fireEvent.click(within(rail).getByRole('tab', { name: 'Spec' }))
-  fireEvent.change(within(rail).getByLabelText('Doors'), {
+  fireEvent.change(within(rail).getByLabelText('Number of doors'), {
     target: { value: String(doors) },
   })
-  fireEvent.click(within(rail).getByRole('button', { name: 'Apply' }))
+  fireEvent.click(
+    within(rail).getByRole('button', { name: 'Apply and regenerate' }),
+  )
   return rail
 }
 
@@ -605,7 +607,10 @@ test('a spec the backend rejects shows the error by its field and keeps the map'
   fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
   await within(rail).findByText('9 doors do not fit')
   // The change stays to fix, and the map and the spec it was made from stay too.
-  expect(within(rail).getByLabelText('Doors')).toHaveProperty('value', '9')
+  expect(within(rail).getByLabelText('Number of doors')).toHaveProperty(
+    'value',
+    '9',
+  )
   expect(screen.getAllByRole('gridcell')).toHaveLength(16)
   expect(screen.queryByText(/api\/generate failed/)).toBeNull()
 })
@@ -894,7 +899,7 @@ test('a new seed keeps the changes not yet applied in the Spec tab', async () =>
   await generateMap()
   const rail = screen.getByRole('complementary', { name: 'Map details' })
   fireEvent.click(within(rail).getByRole('tab', { name: 'Spec' }))
-  fireEvent.change(within(rail).getByLabelText('Doors'), {
+  fireEvent.change(within(rail).getByLabelText('Number of doors'), {
     target: { value: '2' },
   })
   const dialog = openSeed(2 ** 30)
@@ -903,5 +908,8 @@ test('a new seed keeps the changes not yet applied in the Spec tab', async () =>
   })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Regenerate' }))
   await screen.findByRole('button', { name: seedButton(42) })
-  expect(within(rail).getByLabelText('Doors')).toHaveProperty('value', '2')
+  expect(within(rail).getByLabelText('Number of doors')).toHaveProperty(
+    'value',
+    '2',
+  )
 })

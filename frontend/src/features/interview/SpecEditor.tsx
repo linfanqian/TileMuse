@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import type { MapSpec, ObjectKind } from '../../api/client'
 import { fieldErrors, plain, summary } from './fields'
 import './Interview.css'
@@ -19,18 +19,28 @@ const KINDS = Object.keys({
 
 type Props = {
   spec: MapSpec
+  // The seed the map is made again with.
+  seed: number
   busy: boolean
   // Why the last Apply failed, if it did.
   error: unknown
   onApply: (spec: MapSpec) => void
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
 // Edits the spec's size, doors, objects, and layout rules. The backend checks a change on
-// Apply, when the map is made again from it.
-export default function SpecEditor({ spec, busy, error, onApply }: Props) {
+// Apply, when the map is made again from it with the same seed.
+export default function SpecEditor({
+  spec,
+  seed,
+  busy,
+  error,
+  onApply,
+}: Props) {
   const [draft, setDraft] = useState(spec)
   const errors = fieldErrors(error)
-  const changed = JSON.stringify(draft) !== JSON.stringify(spec)
+  const changed = !same(draft, spec)
   const set = (change: Partial<MapSpec>) =>
     setDraft((d) => ({ ...d, ...change }))
 
@@ -50,6 +60,16 @@ export default function SpecEditor({ spec, busy, error, onApply }: Props) {
   const unused = KINDS.filter((k) => !objects.some((o) => o.kind === k))
   const first = objects[0]?.kind ?? KINDS[0]
 
+  function addRule(type: Rule['type']) {
+    if (type === 'max_density')
+      setRules({ type: 'max_density', max: 0.2 }, distances)
+    else
+      setRules(density, [
+        ...distances,
+        { type: 'min_distance', a: first, b: first, tiles: 2 },
+      ])
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault()
     if (changed && !busy) onApply(draft)
@@ -59,175 +79,208 @@ export default function SpecEditor({ spec, busy, error, onApply }: Props) {
     // The backend checks every value, so the browser's checks don't block Apply.
     <form className="spec-editor" onSubmit={submit} noValidate>
       <p className="spec-summary">{summary(draft)}</p>
-      <fieldset>
-        <legend>Size</legend>
-        <div className="spec-row">
-          <NumberInput
-            label="Width"
-            value={draft.width}
-            onChange={(width) => set({ width })}
-          />
-          ×
-          <NumberInput
-            label="Height"
-            value={draft.height}
-            onChange={(height) => set({ height })}
-          />
-        </div>
-        <Errors list={errors.size} />
-      </fieldset>
-      <fieldset>
-        <legend>Doors</legend>
-        <NumberInput
-          label="Doors"
-          value={draft.doors}
-          onChange={(doors) => set({ doors })}
-        />
-        <Errors list={errors.doors} />
-      </fieldset>
-      <fieldset>
-        <legend>Objects</legend>
-        {objects.map((o, i) => (
-          <div className="spec-row" key={o.kind}>
-            <span className="spec-name">{plain(o.kind)}</span>
+      <div className="spec-edit-fields">
+        <Field
+          label="Size"
+          changed={draft.width !== spec.width || draft.height !== spec.height}
+          errors={errors.size}
+        >
+          <div className="spec-line">
             <NumberInput
-              label={`${plain(o.kind)} count`}
-              value={o.count}
-              onChange={(count) =>
+              label="Width"
+              value={draft.width}
+              onChange={(width) => set({ width })}
+            />
+            <span className="muted">×</span>
+            <NumberInput
+              label="Height"
+              value={draft.height}
+              onChange={(height) => set({ height })}
+            />
+            <span className="muted">tiles</span>
+          </div>
+        </Field>
+        <Field
+          label="Doors"
+          changed={draft.doors !== spec.doors}
+          errors={errors.doors}
+        >
+          <div className="spec-line">
+            <NumberInput
+              label="Number of doors"
+              value={draft.doors}
+              onChange={(doors) => set({ doors })}
+            />
+          </div>
+        </Field>
+        <Field
+          label="Objects"
+          stack
+          changed={!same(draft.objects, spec.objects)}
+          errors={errors.objects}
+        >
+          {objects.map((o, i) => (
+            <div className="spec-line" key={o.kind}>
+              <span className="spec-name">{plain(o.kind)}</span>
+              <NumberInput
+                label={`${plain(o.kind)} count`}
+                value={o.count}
+                onChange={(count) =>
+                  set({
+                    objects: objects.map((p, j) =>
+                      j === i ? { ...p, count } : p,
+                    ),
+                  })
+                }
+              />
+              <RemoveButton
+                label={`Remove ${plain(o.kind)}`}
+                onClick={() =>
+                  set({ objects: objects.filter((_, j) => j !== i) })
+                }
+              />
+            </div>
+          ))}
+          {unused.length > 0 && (
+            <AddMenu
+              label="Add an object"
+              options={unused.map((k) => [k, plain(k)])}
+              onAdd={(kind) =>
                 set({
-                  objects: objects.map((p, j) =>
-                    j === i ? { ...p, count } : p,
-                  ),
+                  objects: [...objects, { kind: kind as ObjectKind, count: 1 }],
                 })
               }
             />
-            <button
-              type="button"
-              aria-label={`Remove ${plain(o.kind)}`}
-              onClick={() =>
-                set({ objects: objects.filter((_, j) => j !== i) })
-              }
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        {unused.length > 0 && (
-          <select
-            aria-label="Add an object"
-            value=""
-            onChange={(e) =>
-              set({
-                objects: [
-                  ...objects,
-                  { kind: e.target.value as ObjectKind, count: 1 },
-                ],
-              })
-            }
-          >
-            <option value="" disabled>
-              Add an object…
-            </option>
-            {unused.map((k) => (
-              <option key={k} value={k}>
-                {plain(k)}
-              </option>
-            ))}
-          </select>
-        )}
-        <Errors list={errors.objects} />
-      </fieldset>
-      <fieldset>
-        <legend>Layout rules</legend>
-        {density ? (
-          <div className="spec-row">
-            <span className="spec-name">At most</span>
-            <NumberInput
-              label="Max density, in percent"
-              // Exact, so what shows is what is sent, without float noise like 15.000000000000002.
-              value={Number((density.max * 100).toPrecision(12))}
-              onChange={(n) =>
-                setRules({ type: 'max_density', max: n / 100 }, distances)
-              }
-            />
-            % filled
-            <button
-              type="button"
-              aria-label="Remove max density"
-              onClick={() => setRules(undefined, distances)}
-            >
-              Remove
-            </button>
-          </div>
-        ) : (
+          )}
+        </Field>
+        <Field
+          label="Layout rules"
+          stack
+          changed={!same(draft.rules, spec.rules)}
+          errors={errors.rules}
+        >
+          {density && (
+            <div className="spec-rule">
+              <div className="spec-line">
+                At most
+                <NumberInput
+                  label="Max density, in percent"
+                  // Exact, so what shows is what is sent, without float noise like
+                  // 15.000000000000002.
+                  value={Number((density.max * 100).toPrecision(12))}
+                  onChange={(n) =>
+                    setRules({ type: 'max_density', max: n / 100 }, distances)
+                  }
+                />
+                % filled
+              </div>
+              <RemoveButton
+                label="Remove max density"
+                onClick={() => setRules(undefined, distances)}
+              />
+            </div>
+          )}
+          {distances.map((r, i) => (
+            <div className="spec-rule" key={i}>
+              <div className="spec-rule-lines">
+                <div className="spec-line">
+                  <KindSelect
+                    label={`Rule ${i + 1} first kind`}
+                    value={r.a}
+                    onChange={(a) => setDistance(i, { a })}
+                  />
+                  ≥
+                  <NumberInput
+                    label={`Rule ${i + 1} tiles`}
+                    value={r.tiles}
+                    onChange={(tiles) => setDistance(i, { tiles })}
+                  />
+                  tiles
+                </div>
+                <div className="spec-line">
+                  from
+                  <KindSelect
+                    label={`Rule ${i + 1} second kind`}
+                    value={r.b}
+                    onChange={(b) => setDistance(i, { b })}
+                  />
+                </div>
+              </div>
+              <RemoveButton
+                label={`Remove rule ${i + 1}`}
+                onClick={() =>
+                  setRules(
+                    density,
+                    distances.filter((_, j) => j !== i),
+                  )
+                }
+              />
+            </div>
+          ))}
+          <AddMenu
+            label="Add a rule"
+            options={[
+              ...(density ? [] : [['max_density', 'Max density']]),
+              ['min_distance', 'Min distance'],
+            ]}
+            onAdd={(type) => addRule(type as Rule['type'])}
+          />
+        </Field>
+      </div>
+      <Errors list={errors.other} />
+      <div className="spec-apply">
+        <button type="submit" className="primary" disabled={!changed || busy}>
+          Apply and regenerate
+        </button>
+        <p>
+          Same seed, {seed}.{' '}
           <button
             type="button"
-            onClick={() =>
-              setRules({ type: 'max_density', max: 0.2 }, distances)
-            }
+            className="link"
+            disabled={!changed}
+            onClick={() => setDraft(spec)}
           >
-            Add max density
+            Reset
           </button>
-        )}
-        {distances.map((r, i) => (
-          <div className="spec-row" key={i}>
-            <KindSelect
-              label={`Rule ${i + 1} first kind`}
-              value={r.a}
-              onChange={(a) => setDistance(i, { a })}
-            />
-            <NumberInput
-              label={`Rule ${i + 1} tiles`}
-              value={r.tiles}
-              onChange={(tiles) => setDistance(i, { tiles })}
-            />
-            tiles from
-            <KindSelect
-              label={`Rule ${i + 1} second kind`}
-              value={r.b}
-              onChange={(b) => setDistance(i, { b })}
-            />
-            <button
-              type="button"
-              aria-label={`Remove rule ${i + 1}`}
-              onClick={() =>
-                setRules(
-                  density,
-                  distances.filter((_, j) => j !== i),
-                )
-              }
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={() =>
-            setRules(density, [
-              ...distances,
-              { type: 'min_distance', a: first, b: first, tiles: 2 },
-            ])
-          }
-        >
-          Add min distance
-        </button>
-        <Errors list={errors.rules} />
-      </fieldset>
-      <Errors list={errors.other} />
-      <div className="spec-actions">
-        <button
-          type="button"
-          disabled={!changed}
-          onClick={() => setDraft(spec)}
-        >
-          Reset
-        </button>
-        <button type="submit" className="primary" disabled={!changed || busy}>
-          Apply
-        </button>
+        </p>
       </div>
     </form>
+  )
+}
+
+// A spec field: its name, a dot once it's changed, its inputs, and the backend's errors on it.
+// A list takes the full width, with its name above.
+function Field({
+  label,
+  changed,
+  errors,
+  stack = false,
+  children,
+}: {
+  label: string
+  changed: boolean
+  errors?: string[]
+  stack?: boolean
+  children: ReactNode
+}) {
+  const classes = ['spec-field', stack && 'stack', errors && 'bad']
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={classes.filter(Boolean).join(' ')}
+    >
+      <span className="spec-label">
+        {label}
+        {changed && (
+          <span className="spec-changed" role="img" aria-label="changed" />
+        )}
+      </span>
+      <div className="spec-value">
+        {children}
+        <Errors list={errors} />
+      </div>
+    </div>
   )
 }
 
@@ -243,6 +296,7 @@ function NumberInput({
   return (
     <input
       type="number"
+      className="spec-input"
       aria-label={label}
       // Empty is NaN, sent as null, which the backend rejects with a message.
       value={Number.isNaN(value) ? '' : value}
@@ -264,6 +318,7 @@ function KindSelect({
 }) {
   return (
     <select
+      className="spec-select"
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value as ObjectKind)}
@@ -277,9 +332,58 @@ function KindSelect({
   )
 }
 
+// A link-styled menu of things to add. Picking one adds it.
+function AddMenu({
+  label,
+  options,
+  onAdd,
+}: {
+  label: string
+  options: string[][]
+  onAdd: (value: string) => void
+}) {
+  return (
+    <select
+      className="spec-add"
+      aria-label={label}
+      value=""
+      onChange={(e) => onAdd(e.target.value)}
+    >
+      <option value="" disabled>
+        + {label.replace(/^Add an? /, 'Add ')}
+      </option>
+      {options.map(([value, name]) => (
+        <option key={value} value={value}>
+          {name}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function RemoveButton({
+  label,
+  onClick,
+}: {
+  label: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="spec-remove"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      ×
+    </button>
+  )
+}
+
 function Errors({ list }: { list?: string[] }) {
   return list?.map((msg) => (
-    <p key={msg} className="error" role="alert">
+    <p key={msg} className="spec-error" role="alert">
       {msg}
     </p>
   ))

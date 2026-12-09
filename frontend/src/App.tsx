@@ -356,6 +356,7 @@ export default function App() {
                     // Starts over only when the spec changes, so a new seed keeps unapplied edits.
                     key={JSON.stringify(spec)}
                     spec={spec}
+                    seed={seed ?? 0}
                     busy={busy}
                     error={specError}
                     onApply={(next) =>
