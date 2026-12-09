@@ -371,7 +371,7 @@ def test_a_zone_fills_in_the_same_way_in_every_kit_that_lists_it():
 
 def test_a_kit_without_a_zone_takes_it_from_the_first_kit_that_lists_it():
     tileset = load_tileset()
-    assert tileset.kits["factory"].zones == {}
+    assert "house" not in tileset.kits["factory"].zones
     assert tileset.zone("factory", "house") == tileset.kits["town"].zones["house"]
     assert tileset.zone("town", "library") == tileset.kits["dungeon"].zones["library"]
     for name in tileset.kits:

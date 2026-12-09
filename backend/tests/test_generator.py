@@ -1011,16 +1011,20 @@ def test_each_plaza_gets_a_landmark(make_spec, shape, seed):
 
 
 DUNGEON_AREAS = ["library", "shrine", "armory", "crypt", "mine", "vault"]
+AREAS = {
+    "dungeon": DUNGEON_AREAS,
+    "factory": ["assembly_line", "server_room", "locker_room", "loading_dock", "storage"],
+}
 
 
-def _area_spec(make_spec, shape="rect"):
+def _area_spec(make_spec, shape="rect", kit="dungeon"):
     return make_spec(
-        kit="dungeon",
+        kit=kit,
         width=34,
         height=24,
         shape=shape,
         doors=2,
-        zones=[{"kind": k, "count": 1} for k in DUNGEON_AREAS],
+        zones=[{"kind": k, "count": 1} for k in AREAS[kit]],
         objects=[
             {"kind": "player_spawn", "count": 1},
             {"kind": "guard", "count": 3},
@@ -1090,13 +1094,29 @@ GOLDEN_AREA_PROPS = [
 ]
 
 
+def test_fixed_seed_factory_areas(make_spec):
+    spec = _area_spec(make_spec, kit="factory")
+    first, second = generate(spec, Random(5)), generate(spec, Random(5))
+    assert first == second
+    marks = {load_tileset().zone("factory", k).mark for k in AREAS["factory"]}
+    assert [(p.kind, p.x, p.y) for p in first.props if p.kind in marks] == [
+        ("crane_hook", 19, 3),
+        ("conveyor", 22, 16),
+        ("terminal", 15, 18),
+        ("workbench", 26, 8),
+        ("canister", 6, 4),
+    ]
+    assert len(first.props) == 41
+
+
+@pytest.mark.parametrize("kit", list(AREAS))
 @pytest.mark.parametrize("shape", ["rect", "organic"])
 @pytest.mark.parametrize("seed", range(6))
-def test_each_area_lays_out_its_mark_and_pieces_inside_it(make_spec, shape, seed):
+def test_each_area_lays_out_its_mark_and_pieces_inside_it(make_spec, kit, shape, seed):
     tileset = load_tileset()
-    sizes = tileset.prop_sizes("dungeon")
-    game_map, zones = _generate(_area_spec(make_spec, shape), Random(seed))
-    assert sorted(z.kind for z in zones) == sorted(DUNGEON_AREAS)
+    sizes = tileset.prop_sizes(kit)
+    game_map, zones = _generate(_area_spec(make_spec, shape, kit), Random(seed))
+    assert sorted(z.kind for z in zones) == sorted(AREAS[kit])
     owner = {
         (z.x + dx, z.y + dy): z.kind
         for z in zones
@@ -1107,19 +1127,20 @@ def test_each_area_lays_out_its_mark_and_pieces_inside_it(make_spec, shape, seed
     for prop in game_map.props:
         w, h = sizes[prop.kind]
         (kind,) = {owner.get((prop.x + dx, prop.y + dy)) for dy in range(h) for dx in range(w)}
-        entry = tileset.zone("dungeon", kind)
+        entry = tileset.zone(kit, kind)
         assert prop.kind in entry.kinds(), (prop, kind)
         marks[kind] += prop.kind == entry.mark
-    assert marks == Counter(DUNGEON_AREAS)
+    assert marks == Counter(AREAS[kit])
     # No two pieces share a cell, and none sits on an object.
     cells = [c for p in game_map.props for c in prop_cells([p], sizes)]
     assert len(cells) == len(set(cells))
     assert not set(cells) & {(o.x, o.y) for o in game_map.objects}
 
 
+@pytest.mark.parametrize("kit", list(AREAS))
 @pytest.mark.parametrize("shape", ["rect", "organic"])
-def test_generated_areas_pass(make_spec, shape):
-    spec = _area_spec(make_spec, shape)
+def test_generated_areas_pass(make_spec, kit, shape):
+    spec = _area_spec(make_spec, shape, kit)
     for seed in range(10):
         assert validate(generate(spec, Random(seed)), spec) == [], seed
 

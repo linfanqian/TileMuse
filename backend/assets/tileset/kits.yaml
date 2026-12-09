@@ -403,3 +403,62 @@ factory:
     light: alarm_beacon
   props:
     work_table: work_table_long
+    machine_red: machine_red_a
+    machine_orange: machine_orange_a
+    machine_green: machine_green_a
+    conveyor: conveyor_horizontal
+    server: server_cabinet
+    terminal: machine_blue_a
+    locker: locker
+    workbench: work_table_small
+    toolbox: toolbox
+    hazard_barrier: hazard_barrier_long
+    cart: forklift
+    crane_hook: crane_chain_hook
+    box_stack: cardboard_box_stack
+    barrel: metal_barrel
+    gas_tank: red_gas_tank
+    water_tank: glass_tank_blue
+    canister: metal_canister
+  zones:
+    assembly_line:
+      fill: arrange
+      size: [7, 4]
+      about: an assembly line of machines over a conveyor belt
+      mark: conveyor
+      pieces:
+        - {kinds: [machine_red, machine_orange, machine_green], place: top_row}
+        - {kinds: [work_table], place: scatter, count: [1, 2]}
+    server_room:
+      fill: arrange
+      size: [6, 4]
+      about: a server room of server cabinets
+      mark: terminal
+      mark_at: bottom
+      pieces:
+        - {kinds: [server], place: top_row}
+    locker_room:
+      fill: arrange
+      size: [6, 4]
+      about: a locker room with a workbench
+      mark: workbench
+      pieces:
+        - {kinds: [locker], place: top_row}
+        - {kinds: [toolbox], place: scatter, count: [1, 1]}
+    loading_dock:
+      fill: arrange
+      size: [7, 5]
+      about: a loading dock with a crane hook and hazard barriers
+      mark: crane_hook
+      pieces:
+        - {kinds: [hazard_barrier], place: top_row, gap: 1}
+        - {kinds: [cart], place: scatter, count: [1, 1]}
+        - {kinds: [box_stack], place: scatter, count: [1, 2]}
+    storage:
+      fill: arrange
+      size: [6, 4]
+      about: storage of stacked boxes, barrels and gas tanks
+      mark: canister
+      pieces:
+        - {kinds: [box_stack], place: top_row}
+        - {kinds: [barrel, gas_tank, water_tank], place: scatter, count: [2, 4]}
