@@ -374,14 +374,14 @@ entries:
   note: green liquid. Sample map only uses 20+32
 - id: 36
   name: stone_stairs_wide
-  kind: decor
+  kind: object
   themes: [dungeon]
   blocking: false
   footprint: [3, 1]
   parts: [36, 37, 38]
   tags: [exit, stairs]
-  confidence: high
-  note: stairs down, walked over. 37 can repeat for wider stairs (sample uses 36,37x5,38)
+  confidence: medium
+  note: 37 can repeat for wider stairs (sample uses 36,37x5,38)
 - id: 39
   name: stone_stairs_single
   kind: object
@@ -589,16 +589,16 @@ entries:
   themes: [dungeon]
   blocking: false
   tags: [decoration, track]
-  confidence: low
-  note: minecart track piece; exact connection roles unverified
+  confidence: high
+  note: top end of a vertical track, closed at the top
 - id: 68
   name: rail_end_b
   kind: decor
   themes: [dungeon]
   blocking: false
   tags: [decoration, track]
-  confidence: low
-  note: minecart track piece; exact connection roles unverified
+  confidence: high
+  note: bottom end of a vertical track, closed at the bottom
 - id: 79
   name: rail_horizontal_b
   kind: decor

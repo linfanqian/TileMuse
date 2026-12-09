@@ -15,8 +15,9 @@
 # `mark_at: bottom`; the validator counts the zone by it, so no other zone lays one out. Then
 # each of its `pieces` lays out props picked from `kinds`, `count` of them or as many as fit,
 # `gap` cells apart, in order: along the zone's top row (top_row), down the column through the
-# mark (column), in rows and columns (rows), in its corners (corners), either side of the mark
-# (beside_mark), or anywhere (scatter). A piece that doesn't fit, or would cut the player off,
+# mark (column) or at its top or bottom end (column_top, column_bottom), in rows and columns
+# (rows), in its corners (corners), either side of the mark (beside_mark), or anywhere
+# (scatter). A piece that doesn't fit, or would cut the player off,
 # is left out.
 # Doors double as exits, so there is no `exit` tile.
 # No pack has a lamp or torch, so `light` uses the closest match, alarm_beacon.
@@ -70,10 +71,11 @@ dungeon:
     war_hammer: war_hammer
     shield: round_shield
     rail: rail_vertical
+    rail_top: rail_end_a
+    rail_bottom: rail_end_b
     mine_cart: mine_cart_front
     rocks: rocks_on_dirt
     rubble: rubble_on_dirt
-    stairs: stone_stairs_wide
     railing: iron_fence_left
     open_chest: chest_open
     mimic: mimic_chest
@@ -112,11 +114,11 @@ dungeon:
     mine:
       fill: arrange
       size: [5, 7]
-      about: a mine with a cart track and stairs down
-      mark: stairs
-      mark_at: bottom
+      about: a mine with a cart on its track
+      mark: mine_cart
       pieces:
-        - {kinds: [mine_cart], place: column, count: [1, 1]}
+        - {kinds: [rail_top], place: column_top}
+        - {kinds: [rail_bottom], place: column_bottom}
         - {kinds: [rail], place: column}
         - {kinds: [rocks, rubble], place: scatter, count: [2, 3]}
     vault:

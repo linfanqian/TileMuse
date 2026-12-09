@@ -124,9 +124,19 @@ FILL_PIECES: dict[ZoneFill, str] = {
     "landmark": "landmarks",
     "arrange": "props",
 }
-# Where an arranged zone's pieces go: along its top row, down the column through its mark, in
-# rows and columns over it, in its four corners, either side of its mark, or anywhere in it.
-Placement = Literal["top_row", "column", "rows", "corners", "beside_mark", "scatter"]
+# Where an arranged zone's pieces go: along its top row, down the column through its mark or at
+# that column's top or bottom end, in rows and columns over it, in its four corners, either side
+# of its mark, or anywhere in it.
+Placement = Literal[
+    "top_row",
+    "column",
+    "column_top",
+    "column_bottom",
+    "rows",
+    "corners",
+    "beside_mark",
+    "scatter",
+]
 
 
 class ZonePiece(BaseModel):

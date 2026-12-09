@@ -177,8 +177,10 @@ def _zone_spots(game_map: GameMap, spec: MapSpec, kind: str) -> list[set[Cell]]:
     only trees, so it has none."""
     zone = load_tileset().zone(spec.kit, kind)
     if zone.fill == "arrange":
+        # As with a landmark, a mark under a wall, door, or void doesn't show.
         sizes = load_tileset().prop_sizes(spec.kit)
-        return [prop_cells([p], sizes) for p in game_map.props if p.kind == zone.mark]
+        marks = [prop_cells([p], sizes) for p in game_map.props if p.kind == zone.mark]
+        return [m for m in marks if all(game_map.tiles[y][x] == Tile.FLOOR for x, y in m)]
     return _fill_spots(game_map, spec)[zone.fill]
 
 

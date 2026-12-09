@@ -620,3 +620,14 @@ def test_arranged_zone_unreachable(make_spec):
     ]
     # A mark is only checked when the spec asks for its zone.
     assert codes(walled_off, make_spec(kit="dungeon")) == []
+
+
+def test_a_mark_under_a_wall_doesn_t_count(make_spec):
+    from app.models import Prop
+
+    spec = make_spec(kit="dungeon", zones=[{"kind": "vault", "count": 1, "width": 1, "height": 1}])
+    marked = room().model_copy(update={"props": [Prop(kind="mimic", x=4, y=2)]})
+    assert validate(marked, spec) == []
+    tiles = [row[:] for row in marked.tiles]
+    tiles[2][4] = Tile.WALL
+    assert codes(marked.model_copy(update={"tiles": tiles}), spec) == ["missing_zone"]

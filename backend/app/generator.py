@@ -398,7 +398,8 @@ def _furnish_zones(
     doors: list[Cell],
 ) -> list[Prop]:
     """The props the arranged zones lay out, less those that cut off a cell the player could
-    reach without them, or leave a mark with no reachable cell beside it. Marks go last."""
+    reach without them, leave a blocking object or a mark with no reachable cell beside it, or
+    fill the map past its max_density. Marks go last."""
     tileset = load_tileset()
     entries = [tileset.zone(spec.kit, z.kind) for z in zones]
     if not any(e.fill == "arrange" for e in entries):
@@ -413,6 +414,15 @@ def _furnish_zones(
     blocking = tileset.blocking_props(spec.kit)
     base = {cell for kind, cell in placed if kind in BLOCKING_KINDS} | walls
     areas = _areas(tiles, base, set(doors))
+    open_floor = set().union(*(area for _, area in areas))
+    # The blocking objects the player can stand beside, which no prop may wall in.
+    beside = [
+        near
+        for kind, cell in placed
+        if kind in BLOCKING_KINDS
+        for near in [{cell, *neighbors(cell)}]
+        if not open_floor.isdisjoint(near)
+    ]
     while True:
         blocked = prop_cells([p for p, _ in props if p.kind in blocking], sizes)
         reach = [reachable(tiles, base | blocked, start) for start, _ in areas]
@@ -420,22 +430,33 @@ def _furnish_zones(
             c for (_, area), near in zip(areas, reach, strict=True) for c in area - blocked - near
         }
         walkable = set().union(*reach)
-        stuck = set()
-        for prop, is_mark in props:
-            cells = prop_cells([prop], sizes)
-            near = cells.union(*(neighbors(c) for c in cells))
-            if is_mark and walkable.isdisjoint(near):
-                stuck |= near
+        marks = [prop_cells([p], sizes) for p, is_mark in props if is_mark]
+        stuck = set().union(
+            *(near for near in beside if walkable.isdisjoint(near)),
+            *(near for cells in marks for near in [cells.union(*map(neighbors, cells))]
+              if walkable.isdisjoint(near)),
+        )  # fmt: skip
         if not cut_off and not stuck:
-            return [p for p, _ in props]
+            break
         around = {n for c in cut_off for n in neighbors(c)} | stuck
+        # A mark that doesn't block may be what's stuck, so it goes too.
         hit = [
             (p, m)
             for p, m in props
-            if p.kind in blocking and not prop_cells([p], sizes).isdisjoint(around)
+            if (m or p.kind in blocking) and not prop_cells([p], sizes).isdisjoint(around)
         ]
         drop = [(p, m) for p, m in hit if not m] or hit
         props = [pm for pm in props if pm not in drop]
+    cap = next((r.max for r in spec.rules if isinstance(r, MaxDensityRule)), None)
+    room = interior(tiles)
+
+    def filled() -> float:
+        return density(len(placed) + len(prop_cells([p for p, _ in props], sizes)), room)
+
+    while cap is not None and filled() > cap and not all(m for _, m in props):
+        last = max(i for i, (_, m) in enumerate(props) if not m)
+        props = props[:last] + props[last + 1 :]
+    return [p for p, _ in props]
 
 
 def _arrange(
@@ -488,6 +509,7 @@ def _piece_spots(
     step_x, step_y = w + piece.gap, h + piece.gap
     left, top, right, bottom = zone.x, zone.y, zone.x + zone.width, zone.y + zone.height
     mark_x, mark_y, mark_w, _ = mark
+    column = mark_x + (mark_w - w) // 2
 
     def run(start: int, length: int, size: int, step: int) -> range:
         """As many pieces as fit in `length`, `step` apart and centered."""
@@ -500,8 +522,11 @@ def _piece_spots(
         case "top_row":
             return [(x, top) for x in run(left, zone.width, w, step_x)]
         case "column":
-            x = mark_x + (mark_w - w) // 2
-            return [(x, y) for y in range(top, bottom - h + 1, step_y)]
+            return [(column, y) for y in range(top, bottom - h + 1, step_y)]
+        case "column_top":
+            return [(column, top)]
+        case "column_bottom":
+            return [(column, bottom - h)]
         case "rows":
             return [
                 (x, y)
