@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import type { GameMap, Placeable, PropSizes } from '../../api/client'
 import {
   atEdge,
+  doorSide,
   blockedCell,
   boxOf,
   buildingAt,
@@ -64,6 +65,19 @@ test('paints a door only where it leads out', () => {
   // Beside void is the edge too.
   const holed = paintTile(map, 1, 0, 3)
   expect(paintTile(holed, 1, 1, 2).tiles[1]).toEqual([1, 2, 1])
+  // Unless the way out across the void runs into the map again.
+  const bay: GameMap = {
+    ...map,
+    tiles: [
+      [1, 1, 1],
+      [1, 0, 1],
+      [1, 3, 1],
+      [1, 1, 1],
+    ],
+  }
+  expect(doorSide(bay, 1, 1)).toBe(null)
+  expect(paintTile(bay, 1, 1, 2)).toBe(bay)
+  expect(doorSide(bay, 0, 2)).toBe('left')
 })
 
 test('places an object, replacing the one on the cell', () => {
