@@ -623,6 +623,12 @@ test('an animal places on any free floor cell, in a yard or not', () => {
   expect(placePiece(guarded, sheep, 2, 1)).toBe(guarded)
   const rocky = { ...farmyard, decor: [{ kind: 'rocks' as const, x: 4, y: 4 }] }
   expect(placePiece(rocky, sheep, 4, 4)).toBe(rocky)
+  // Decor in a yard is hidden under the pen, so an animal goes there, and is carried there.
+  const hidden = { ...rocky, decor: [{ kind: 'rocks' as const, x: 2, y: 2 }] }
+  expect(placePiece(hidden, sheep, 2, 2).animals).toHaveLength(2)
+  expect(movePieces(hidden, { ...NONE, animals: [0] }, 1, 1)).not.toBe(hidden)
+  const under = { ...rocky, decor: [{ kind: 'rocks' as const, x: 1, y: 2 }] }
+  expect(movePieces(under, { ...NONE, buildings: [0] }, 0, 1)).not.toBe(under)
 })
 
 test('a click on an animal picks it, not its pen, and it moves on its own', () => {

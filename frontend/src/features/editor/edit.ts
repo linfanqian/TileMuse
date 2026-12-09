@@ -544,6 +544,13 @@ export function landing(
     ...keys(built.filter((c) => !staying.some((b) => inYard(b, c.x, c.y)))),
   ])
   const covered = keys(others(map.decor, p.decor))
+  // Decor under a building is hidden, so an animal in a yard can stand on it.
+  const roofed = keys([
+    ...built,
+    ...p.buildings.flatMap((i) =>
+      cellsOf(map.buildings[i]).map((c) => ({ x: c.x + dx, y: c.y + dy })),
+    ),
+  ])
   const land = (cells: Cell[], onDecor: boolean, inYards = false) =>
     cells.map(({ x: fromX, y: fromY }) => {
       const x = fromX + dx
@@ -555,7 +562,7 @@ export function landing(
         blocked:
           map.tiles[y]?.[x] !== 0 ||
           (inYards ? fenced : blocked).has(key) ||
-          (!onDecor && covered.has(key)),
+          (!onDecor && covered.has(key) && !(inYards && roofed.has(key))),
       }
     })
   return [
