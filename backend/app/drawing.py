@@ -28,11 +28,12 @@ Rules, from the tileset README:
 - A wall piece and a door's side come from which neighbors are outside the map, not from where
   the cell is, so the same rules draw any outline.
 - A forest boundary, in a kit with forest pieces, draws trees over grass on every wall and void
-  cell instead of walls. Each takes the clump piece for the sides where open ground shows;
-  cells beyond the drawing count as forest, so the mass runs off its edge. A cell with open
-  ground on opposite sides, and a few wall cells along the floor picked by a hash, take a lone
-  tree, which gives the forest a ragged inner edge. A door's void cells out to the drawing's
-  edge are a clearing, so the way out shows.
+  cell instead of walls. As a wall's piece does, each takes the piece for the one side where
+  open ground shows, from its own neighbors only; cells beyond the drawing count as forest, so
+  the mass runs off its edge. A cell with open ground on two or more sides, and a few wall
+  cells along the floor picked by a hash, take a lone tree, which gives the forest a ragged
+  inner edge. A door's void cells straight out to the drawing's edge, on the side it leads out
+  of, are a clearing, so the way out shows.
 - A wall with the outside only at one diagonal, where the outline turns inward, is an inner
   corner, named for the corner its bend is in. Under a two-row top wall the bend is on the rim,
   one row up, over a face framed on the side the room is on.
@@ -305,14 +306,8 @@ def _forest(
     tiles = game_map.tiles
     h, w = len(tiles), len(tiles[0])
     blocked = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] in (Tile.WALL, Tile.VOID)}
-    clearing: set[Cell] = set()
-    doors = [(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR]
-    for x, y in doors:
-        for (dx, dy), out in zip(SIDE_STEPS, outside_sides(tiles, (x, y)), strict=True):
-            cx, cy = x + dx, y + dy
-            while out and (cx, cy) in blocked and tiles[cy][cx] == Tile.VOID:
-                clearing.add((cx, cy))
-                cx, cy = cx + dx, cy + dy
+    doors = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR}
+    clearing = {cell for x, y in doors for cell in (_door_way(tiles, x, y) or (None, []))[1]}
     near_door = {(x + dx, y + dy) for x, y in doors for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
     lone = {
         (x, y)
@@ -325,43 +320,25 @@ def _forest(
             for dx, dy in SIDE_STEPS
         )
     }
-
-    pieces = _forest_clumps(blocked - clearing - lone)
+    trees = blocked - clearing
     for x, y in sorted(blocked):
         floor[y][x] = entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
         if (x, y) in clearing:
             continue
-        walls[y][x] = entries[kit.forest[pieces.get((x, y), "lone")]].id
+        piece = "lone" if (x, y) in lone else _tree_piece(trees, x, y, w, h)
+        walls[y][x] = entries[kit.forest[piece]].id
 
 
-def _forest_clumps(trees: set[Cell]) -> dict[Cell, ForestPiece]:
-    """Packs the trees into rectangular clumps, at least 2 x 2, and gives each cell its clump's
-    piece. Tiny's pieces only join inside one clump's 3 x 3 slice and edge to edge between
-    clumps, with no inner corners, so the cells no clump covers are lone trees."""
-    pieces: dict[Cell, ForestPiece] = {}
-    for y0, x0 in sorted((y, x) for x, y in trees):
-        if (x0, y0) in pieces:
-            continue
-        best = (0, 0, 0)
-        width = 0
-        while (x0 + width, y0) in trees and (x0 + width, y0) not in pieces:
-            width += 1
-            height = 1
-            while all(
-                (x, y0 + height) in trees and (x, y0 + height) not in pieces
-                for x in range(x0, x0 + width)
-            ):
-                height += 1
-            if width >= 2 and height >= 2 and width * height > best[0]:
-                best = (width * height, width, height)
-        _, width, height = best
-        for y in range(y0, y0 + height):
-            for x in range(x0, x0 + width):
-                vertical = "t" if y == y0 else "b" if y == y0 + height - 1 else ""
-                side = "l" if x == x0 else "r" if x == x0 + width - 1 else ""
-                piece = vertical + side
-                pieces[(x, y)] = cast(ForestPiece, "lone" if len(piece) == 2 else piece or "c")
-    return pieces
+def _tree_piece(trees: set[Cell], x: int, y: int, w: int, h: int) -> ForestPiece:
+    """A tree's piece from its own neighbors, as a wall's is: its edge faces the side with no
+    tree, and off the map the forest goes on. Tiny's corner pieces don't join their neighbors,
+    so a tree open on two sides stands alone."""
+    opened = [
+        side
+        for side, (dx, dy) in zip(("t", "b", "l", "r"), SIDE_STEPS, strict=True)
+        if 0 <= x + dx < w and 0 <= y + dy < h and (x + dx, y + dy) not in trees
+    ]
+    return cast(ForestPiece, opened[0] if len(opened) == 1 else "lone" if opened else "c")
 
 
 SIDE_STEPS = ((0, -1), (0, 1), (-1, 0), (1, 0))  # the order of `outside_sides`
@@ -638,12 +615,26 @@ def _door(
 
 
 def _door_side(tiles: list[list[Tile]], x: int, y: int) -> Side | None:
-    """The wall a door is in: the first side, in this order, that faces the outside. None for a
-    door inside the room."""
+    """The wall a door is in. None for a door that leads nowhere."""
+    way = _door_way(tiles, x, y)
+    return way[0] if way else None
+
+
+def _door_way(tiles: list[list[Tile]], x: int, y: int) -> tuple[Side, list[Cell]] | None:
+    """The side a door leads out of, and the void cells straight out from it to the map's edge:
+    the first side, top, bottom, left, then right, that faces the outside and whose way out
+    doesn't run into the map again. None for a door inside the room or beside a hole."""
     sides: tuple[Side, ...] = ("top", "bottom", "left", "right")
-    return next(
-        (side for side, out in zip(sides, outside_sides(tiles, (x, y)), strict=True) if out), None
-    )
+    h, w = len(tiles), len(tiles[0])
+    for side, (dx, dy), out in zip(sides, SIDE_STEPS, outside_sides(tiles, (x, y)), strict=True):
+        cx, cy = x + dx, y + dy
+        way: list[Cell] = []
+        while out and 0 <= cx < w and 0 <= cy < h and tiles[cy][cx] == Tile.VOID:
+            way.append((cx, cy))
+            cx, cy = cx + dx, cy + dy
+        if out and not (0 <= cx < w and 0 <= cy < h):
+            return side, way
+    return None
 
 
 def _object_tile(kit: ThemeKit, entries: dict[str, TileEntry], kind: str) -> int | None:
