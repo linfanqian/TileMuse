@@ -43,6 +43,7 @@ const SESSION: Session = {
       objects: [],
       boundary: 'wall',
       buildings: [],
+      animals: [],
       crops: [],
       decor: [],
       props: [],
@@ -63,6 +64,21 @@ const store = (value: unknown) =>
 test('a saved session loads as it was', () => {
   saveSession(SESSION)
   expect(loadSession()).toEqual(SESSION)
+})
+
+test('a map saved with animals in their pens loads with them on the same cells', () => {
+  const pen = { kind: 'pen', x: 1, y: 0, width: 4, height: 3, door: 1 }
+  const map = SESSION.editor!.map
+  const old = {
+    ...map,
+    buildings: [{ ...pen, animals: [{ kind: 'cow', dx: 2, dy: 1 }] }],
+  }
+  store({ ...SESSION, editor: { ...SESSION.editor, map: old } })
+  expect(loadSession().editor?.map).toEqual({
+    ...map,
+    buildings: [pen],
+    animals: [{ kind: 'cow', x: 3, y: 1 }],
+  })
 })
 
 test('nothing saved loads an empty session', () => {

@@ -142,8 +142,7 @@ export interface components {
     schemas: {
         /**
          * Animal
-         * @description An animal in a pen, `dx` and `dy` cells from the pen's top-left, so it moves with the pen.
-         *     Animals don't block movement.
+         * @description An animal on a cell, in a pen's yard or anywhere else. Animals don't block movement.
          */
         Animal: {
             /**
@@ -151,16 +150,16 @@ export interface components {
              * @enum {string}
              */
             kind: "sheep" | "cow" | "chicken";
-            /** Dx */
-            dx: number;
-            /** Dy */
-            dy: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /**
          * Building
          * @description A rectangle from its top-left cell, with a door on its bottom row `door` cells from the
          *     left. A house blocks movement all over but at its door. A pen is a fence around a yard: only
-         *     its edge blocks, the door is its gate, and its animals are in the yard.
+         *     its edge blocks, and the door is its gate.
          */
         Building: {
             /**
@@ -179,11 +178,6 @@ export interface components {
             height: number;
             /** Door */
             door: number;
-            /**
-             * Animals
-             * @default []
-             */
-            animals: components["schemas"]["Animal"][];
         };
         /** ChatMessage */
         ChatMessage: {
@@ -328,6 +322,11 @@ export interface components {
              * @default []
              */
             buildings: components["schemas"]["Building"][];
+            /**
+             * Animals
+             * @default []
+             */
+            animals: components["schemas"]["Animal"][];
             /**
              * Crops
              * @default []

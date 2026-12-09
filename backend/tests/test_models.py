@@ -52,23 +52,28 @@ def test_a_crop_must_be_on_the_map_at_a_real_stage():
         Crop(plant="corn", stage=4, x=0, y=0)
 
 
-def test_animals_must_stand_in_a_pen_yard():
-    from app.models import Animal, Building
+def test_animals_stand_anywhere_on_the_map():
+    from app.models import Animal
 
-    Building(
-        kind="pen", x=0, y=0, width=4, height=3, door=1, animals=[Animal(kind="cow", dx=2, dy=1)]
-    )
-    for kind, dx, dy in [("pen", 0, 1), ("pen", 3, 1), ("pen", 1, 2), ("house", 1, 1)]:
-        with pytest.raises(ValidationError, match="cow at"):
-            Building(
-                kind=kind,
-                x=0,
-                y=0,
-                width=4,
-                height=3,
-                door=1,
-                animals=[Animal(kind="cow", dx=dx, dy=dy)],
-            )
+    tiles = [[Tile.FLOOR] * 4 for _ in range(3)]
+    GameMap(width=4, height=3, tiles=tiles, animals=[Animal(kind="cow", x=3, y=2)])
+    with pytest.raises(ValidationError, match="cow at"):
+        GameMap(width=4, height=3, tiles=tiles, animals=[Animal(kind="cow", x=4, y=2)])
+
+
+def test_a_map_saved_with_animals_in_their_pens_has_them_on_the_same_cells():
+    from app.models import Animal
+
+    pen = {"kind": "pen", "x": 1, "y": 0, "width": 4, "height": 3, "door": 1}
+    saved = {
+        "width": 6,
+        "height": 3,
+        "tiles": [[Tile.FLOOR] * 6 for _ in range(3)],
+        "buildings": [{**pen, "animals": [{"kind": "cow", "dx": 2, "dy": 1}]}],
+        "animals": [{"kind": "sheep", "x": 0, "y": 0}],
+    }
+    game_map = GameMap.model_validate(saved)
+    assert game_map.animals == [Animal(kind="sheep", x=0, y=0), Animal(kind="cow", x=3, y=1)]
 
 
 def test_a_pen_has_a_yard_and_its_gate_off_the_corners():

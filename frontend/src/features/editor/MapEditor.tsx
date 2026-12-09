@@ -28,7 +28,6 @@ import {
   cellKey,
   cellsOfPieces,
   animalAt,
-  animalKind,
   decorAt,
   eraseObject,
   erasePieces,
@@ -694,11 +693,13 @@ export default function MapEditor({
       held.pieces.objects.length > 0 ||
       held.pieces.buildings.length > 0 ||
       held.pieces.props.length > 0
-    // With animals in the group, a click on a pen's yard moves there.
+    // With objects or animals in the group, a click on a pen's yard moves there.
     const pen =
       piece.buildings.length === 1 ? map.buildings[piece.buildings[0]] : null
     const intoYard =
-      held.pieces.animals.length > 0 && !!pen && inYard(pen, x, y)
+      held.pieces.objects.length + held.pieces.animals.length > 0 &&
+      !!pen &&
+      inYard(pen, x, y)
     const target =
       isEmpty(piece) || (coversDecor && piece.decor.length > 0) || intoYard
     if (held.grab && target) {
@@ -722,11 +723,11 @@ export default function MapEditor({
   const selectedAnimal =
     selected && objectOn(selected.x, selected.y) === -1
       ? animalAt(map, selected.x, selected.y)
-      : null
+      : -1
 
   // The building the selection holds: one clicked on away from any object or animal.
   const selectedHouse =
-    selected && objectOn(selected.x, selected.y) === -1 && !selectedAnimal
+    selected && objectOn(selected.x, selected.y) === -1 && selectedAnimal === -1
       ? buildingOn(selected.x, selected.y)
       : -1
 
@@ -741,10 +742,9 @@ export default function MapEditor({
     ? decorAt(map, selected.x, selected.y, sizes)
     : -1
 
-  // The selected animal moved by (dx, dy), into the pen it lands in, or the same map if it
-  // can't go there.
+  // The selected animal moved by (dx, dy), or the same map if it can't go there.
   const moveAnimal = (dx: number, dy: number) =>
-    selectedAnimal
+    selectedAnimal !== -1
       ? movePieces(map, { ...NONE, animals: [selectedAnimal] }, dx, dy, sizes)
       : map
 
@@ -754,8 +754,8 @@ export default function MapEditor({
 
   // Select: click an object, a building, a prop, or a piece of decor, then an empty cell to
   // move it there. A building or prop moves as a whole, with the clicked cell landing on the
-  // target. An object, building, or prop can land on decor, which it hides; decor can't. An
-  // animal moves only to a free cell of a pen's yard.
+  // target. An object, building, or prop can land on decor, which it hides; an animal or decor
+  // can't.
   function select(x: number, y: number) {
     const house = buildingOn(x, y)
     // An object or animal can move into a pen's yard, where the player walks.
@@ -766,22 +766,23 @@ export default function MapEditor({
       inYard(map.buildings[house], x, y)
     const here =
       objectOn(x, y) !== -1 ||
-      animalAt(map, x, y) !== null ||
+      animalAt(map, x, y) !== -1 ||
       (house !== -1 && house !== selectedHouse && !intoYard) ||
       (propOn(x, y) !== -1 && propOn(x, y) !== selectedProp) ||
       ((selected === null || selectedDecor !== -1) &&
         decorAt(map, x, y, sizes) !== -1)
     const same = selected?.x === x && selected.y === y
     if (selected && !here && !same) {
-      const moved = selectedAnimal
-        ? moveAnimal(x - selected.x, y - selected.y)
-        : selectedHouse !== -1
-          ? moveBuilding(map, selected, x, y, sizes)
-          : selectedProp !== -1
-            ? moveProp(x - selected.x, y - selected.y)
-            : selectedDecor !== -1
-              ? moveDecor(map, selected, x, y, sizes)
-              : moveObject(map, selected, x, y, sizes)
+      const moved =
+        selectedAnimal !== -1
+          ? moveAnimal(x - selected.x, y - selected.y)
+          : selectedHouse !== -1
+            ? moveBuilding(map, selected, x, y, sizes)
+            : selectedProp !== -1
+              ? moveProp(x - selected.x, y - selected.y)
+              : selectedDecor !== -1
+                ? moveDecor(map, selected, x, y, sizes)
+                : moveObject(map, selected, x, y, sizes)
       if (moved === map) {
         // A blocked move keeps the selection, to try another cell.
         blockedMove(
@@ -846,8 +847,8 @@ export default function MapEditor({
     const house = b
       ? ` · ${plain(b.kind)}${isDoor(b, x, y) ? ' door' : ''}`
       : ''
-    const a = animalAt(map, x, y)
-    const animal = a ? ` · ${plain(animalKind(map, a))}` : ''
+    const a = map.animals?.[animalAt(map, x, y)]
+    const animal = a ? ` · ${plain(a.kind)}` : ''
     const p = map.props?.[propOn(x, y)]
     const prop = p ? ` · ${plain(p.kind)}` : ''
     const g = map.ground?.[y]?.[x] ?? 0
@@ -949,7 +950,7 @@ export default function MapEditor({
     if (!selected) return map
     const x = selected.x + dx
     const y = selected.y + dy
-    if (selectedAnimal) return moveAnimal(dx, dy)
+    if (selectedAnimal !== -1) return moveAnimal(dx, dy)
     if (selectedHouse !== -1) return moveBuilding(map, selected, x, y, sizes)
     if (selectedProp !== -1) return moveProp(dx, dy)
     if (selectedDecor !== -1) return moveDecor(map, selected, x, y, sizes)

@@ -119,6 +119,9 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
     for crop in game_map.crops:
         if crop.plant in kit.crops and tiles[crop.y][crop.x] in (Tile.FLOOR, Tile.DOOR):
             decor[crop.y + shift][crop.x] = entries[kit.crops[crop.plant][crop.stage - 1]].id
+    for animal in game_map.animals:
+        if animal.kind in kit.animals and tiles[animal.y][animal.x] in (Tile.FLOOR, Tile.DOOR):
+            decor[animal.y + shift][animal.x] = entries[kit.animals[animal.kind]].id
 
     scenery: Layer = [[None] * w for _ in range(height)]
     for d in shown_decor(game_map, tileset.prop_sizes(kit_name)):
@@ -145,7 +148,7 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
 
     for building in game_map.buildings:
         if building.kind == "pen":
-            _pen(walls, decor, kit, entries, tiles, building, shift)
+            _pen(walls, kit, entries, building, shift)
         else:
             _house(walls, kit, entries, building, shift)
 
@@ -203,16 +206,9 @@ def _house(
 
 
 def _pen(
-    walls: Layer,
-    decor: Layer,
-    kit: ThemeKit,
-    entries: dict[str, TileEntry],
-    tiles: list[list[Tile]],
-    pen: Building,
-    shift: int,
+    walls: Layer, kit: ThemeKit, entries: dict[str, TileEntry], pen: Building, shift: int
 ) -> None:
-    """Draws a pen: the kit's walls around its edge, open at the gate with a post on each side,
-    and its animals in the yard, except on cells painted off the floor."""
+    """Draws a pen: the kit's walls around its edge, open at the gate with a post on each side."""
     w, h = pen.width, pen.height
 
     def piece(col: int, row: int) -> str | None:
@@ -237,10 +233,6 @@ def _pen(
                 if tuple(entries[name].footprint) != (1, 1):
                     name = kit.walls["bottom"]
                 walls[pen.y + row + shift][pen.x + col] = entries[name].id
-    for animal in pen.animals:
-        x, y = pen.x + animal.dx, pen.y + animal.dy
-        if animal.kind in kit.animals and tiles[y][x] in (Tile.FLOOR, Tile.DOOR):
-            decor[y + shift][x] = entries[kit.animals[animal.kind]].id
 
 
 def _ground(kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap, x: int, y: int) -> int:
@@ -351,8 +343,8 @@ class Placeable(BaseModel):
 
 
 def placeables(kit_name: str) -> list[Placeable]:
-    """What this kit can place: its objects, its buildings, the animals its pens can hold, then
-    its props and decor, in kits.yaml order. A kit has a building if one of its zones is filled
+    """What this kit can place: its objects, its buildings, its animals, then its props and
+    decor, in kits.yaml order. A kit has a building if one of its zones is filled
     with one."""
     tileset = load_tileset()
     kit = tileset.kits[kit_name]
@@ -387,13 +379,10 @@ def placeables(kit_name: str) -> list[Placeable]:
                 largest=largest,
             )
         )
-    if any(p.kind == "pen" for p in listed):
-        listed += [
-            Placeable(
-                kind=kind, layer="animal", tiles=[entries[name].id], size=(1, 1), blocking=False
-            )
-            for kind, name in kit.animals.items()
-        ]
+    listed += [
+        Placeable(kind=kind, layer="animal", tiles=[entries[name].id], size=(1, 1), blocking=False)
+        for kind, name in kit.animals.items()
+    ]
     pieces = [("prop", k, n) for k, n in kit.props.items()]
     pieces += [("decor", k, n) for k, n in kit.decor.items()]
     listed += [
