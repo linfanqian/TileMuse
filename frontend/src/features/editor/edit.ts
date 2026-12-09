@@ -1,6 +1,8 @@
 // Map edits. Each returns a new map, or the same map when nothing changes.
 import type {
   Building,
+  Decor,
+  Decoration,
   GameMap,
   Ground,
   ObjectKind,
@@ -560,4 +562,43 @@ export function erasePieces(given: GameMap, p: Pieces): GameMap {
   const ground = map.ground!.map((row) => [...row])
   for (const { x, y } of p.tilled.map(parse)) ground[y][x] = 0
   return { ...next, ground }
+}
+
+// The map with a decoration added, its top-left cell at (x, y), and the cells it would cover,
+// each blocked as a moved piece would be (see landing): a prop can cover decor, decor can't.
+export function placing(
+  given: GameMap,
+  d: Decoration,
+  x: number,
+  y: number,
+  sizes: PropSizes = {},
+): { next: GameMap; cells: (Cell & { blocked: boolean })[] } {
+  const map = full(given)
+  if (d.layer === 'prop') {
+    const prop = { kind: d.kind as Prop['kind'], x, y }
+    const next = { ...map, props: [...map.props, prop] }
+    const piece = { ...NONE, props: [map.props.length] }
+    const cells = landing(next, piece, 0, 0, { ...sizes, [d.kind]: d.size })
+    return { next, cells }
+  }
+  const next = {
+    ...map,
+    decor: [...map.decor, { kind: d.kind as Decor['kind'], x, y }],
+  }
+  const piece = { ...NONE, decor: [map.decor.length] }
+  const cells = landing(next, piece, 0, 0, sizes)
+  return { next, cells }
+}
+
+// Places a decoration with its top-left cell at (x, y). Does nothing if any cell it would
+// cover is blocked (see placing).
+export function placeDecoration(
+  given: GameMap,
+  d: Decoration,
+  x: number,
+  y: number,
+  sizes: PropSizes = {},
+): GameMap {
+  const { next, cells } = placing(given, d, x, y, sizes)
+  return cells.some((c) => c.blocked) ? given : next
 }

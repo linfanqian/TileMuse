@@ -8,6 +8,9 @@ export type Drawing = Schemas['DrawResult']
 export type GameMap = Schemas['GameMap']
 export type Building = Schemas['Building']
 export type Prop = Schemas['Prop']
+export type Decor = Schemas['Decor']
+// A prop or decor a kit can place, and how it looks there.
+export type Decoration = Schemas['Decoration']
 // Each prop kind's width and height in cells, in a kit. A kind missing here covers one cell.
 export type PropSizes = Drawing['prop_sizes']
 export type ObjectKind = Schemas['ObjectKind']

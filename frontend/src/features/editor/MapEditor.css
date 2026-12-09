@@ -162,3 +162,111 @@
   border-color: #d64545;
   background: rgb(214 69 69 / 25%);
 }
+
+/* The decoration tool's button and its panel, which opens below it, kept to the editor's side. */
+.decoration-picker {
+  position: relative;
+}
+
+.decoration-button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.decoration-button .caret {
+  font-size: 0.625rem;
+  color: var(--text-muted);
+}
+
+.decoration-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 10;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+}
+
+.decoration-panel h3 {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+}
+
+.decoration-panel input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.decoration-panel h4 {
+  margin: 12px 0 4px;
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.decoration-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 4px;
+}
+
+.decoration-panel .decoration-grid button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: auto;
+  min-width: 0;
+  padding: 6px 2px 4px;
+  border-color: transparent;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.decoration-panel .decoration-grid button:hover {
+  border-color: var(--border);
+}
+
+.decoration-sprite {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+
+.decoration-size {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 0.5625rem;
+}
+
+.decoration-none {
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* The decoration about to be placed, under the pointer. */
+.place-sprite {
+  position: absolute;
+  opacity: 0.6;
+  pointer-events: none;
+}
