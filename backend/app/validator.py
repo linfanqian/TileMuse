@@ -248,7 +248,6 @@ def _extra_zones(game_map: GameMap, spec: MapSpec) -> list[Violation]:
             details={"kind": req.kind, "expected": req.count, "found": len(spots)},
         )
         for req in spec.zones
-        if _fill(spec, req.kind) != "grove"
         for spots in [_zone_spots(game_map, spec, req.kind)]
         if len(spots) > req.count
     ]
