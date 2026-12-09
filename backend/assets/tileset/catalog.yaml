@@ -374,14 +374,14 @@ entries:
   note: green liquid. Sample map only uses 20+32
 - id: 36
   name: stone_stairs_wide
-  kind: object
+  kind: decor
   themes: [dungeon]
   blocking: false
   footprint: [3, 1]
   parts: [36, 37, 38]
   tags: [exit, stairs]
-  confidence: medium
-  note: 37 can repeat for wider stairs (sample uses 36,37x5,38)
+  confidence: high
+  note: stairs down, walked over. 37 can repeat for wider stairs (sample uses 36,37x5,38)
 - id: 39
   name: stone_stairs_single
   kind: object
@@ -397,7 +397,7 @@ entries:
   footprint: [1, 2]
   parts: [63, 75]
   tags: [storage, furniture]
-  confidence: medium
+  confidence: high
   note: sample places 63 on the face row and 75 on the floor row below (against top wall)
 - id: 72
   name: wooden_table
@@ -448,8 +448,8 @@ entries:
   themes: [dungeon]
   blocking: true
   tags: [storage, loot]
-  confidence: medium
-  note: looks like 90 with darker interior; may be 'open' or just a variant
+  confidence: high
+  note: open chest, dark inside. Checked in a dungeon vault
 - id: 92
   name: mimic_chest
   kind: object
@@ -484,8 +484,8 @@ entries:
   themes: [dungeon]
   blocking: true
   tags: [obstacle, decoration]
-  confidence: low
-  note: grey spiky thing on a stone base; could be a spike trap, altar or crown statue
+  confidence: high
+  note: grey spiky statue on a stone base; dungeon shrines stand it around a well
 - id: 54
   name: mine_cart_side
   kind: object
@@ -500,7 +500,7 @@ entries:
   themes: [dungeon]
   blocking: true
   tags: [storage, vehicle]
-  confidence: medium
+  confidence: high
 - id: 56
   name: mine_cart_rotated
   kind: object
@@ -517,7 +517,7 @@ entries:
   footprint: [3, 1]
   parts: [76, 77, 78]
   tags: [obstacle, barrier]
-  confidence: medium
+  confidence: high
   note: iron bars/railing; 77 repeats. Sample uses 77 alone across a corridor
 - id: 12
   name: rocks_on_dirt
@@ -541,7 +541,7 @@ entries:
   themes: [dungeon]
   blocking: false
   tags: [decoration, track]
-  confidence: medium
+  confidence: high
   note: minecart track piece; exact connection roles unverified
 - id: 70
   name: rail_horizontal
@@ -784,7 +784,7 @@ entries:
   themes: [dungeon]
   blocking: false
   tags: [pickup]
-  confidence: medium
+  confidence: high
 - id: 103
   name: dagger
   kind: item
@@ -917,7 +917,7 @@ entries:
   themes: [dungeon]
   blocking: false
   tags: [pickup]
-  confidence: medium
+  confidence: high
 - id: 132
   name: grass
   kind: floor
@@ -1331,7 +1331,7 @@ entries:
   footprint: [1, 2]
   parts: [224, 236]
   tags: [water_source, obstacle]
-  confidence: medium
+  confidence: high
   note: 224 = roof, 236 = stone well with water (matches Sample.png)
 - id: 226
   name: beehive

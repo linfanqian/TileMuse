@@ -15,6 +15,7 @@ from app.walkable import (
     farm_plots,
     neighbors,
     outside_sides,
+    prop_cells,
     reachable,
 )
 
@@ -1006,3 +1007,159 @@ def test_each_plaza_gets_a_landmark(make_spec, shape, seed):
     (plaza,) = [z for z in zones if z.kind == "plaza"]
     marks = [d for d in game_map.decor if (d.x, d.y) in _cells(plaza)]
     assert [d.kind in ("signpost", "notice_board") for d in marks] == [True]
+
+
+DUNGEON_AREAS = ["library", "shrine", "armory", "crypt", "mine", "vault"]
+
+
+def _area_spec(make_spec, shape="rect"):
+    return make_spec(
+        kit="dungeon",
+        width=34,
+        height=24,
+        shape=shape,
+        doors=2,
+        zones=[{"kind": k, "count": 1} for k in DUNGEON_AREAS],
+        objects=[
+            {"kind": "player_spawn", "count": 1},
+            {"kind": "guard", "count": 3},
+            {"kind": "chest", "count": 2},
+            {"kind": "cover", "count": 4},
+        ],
+    )
+
+
+def test_fixed_seed_dungeon_areas(make_spec):
+    spec = _area_spec(make_spec)
+    first, second = generate(spec, Random(5)), generate(spec, Random(5))
+    assert first == second
+    assert [(p.kind, p.x, p.y) for p in first.props] == GOLDEN_AREA_PROPS
+
+
+GOLDEN_AREA_PROPS = [
+    ("headstone", 19, 3),
+    ("grave", 16, 2),
+    ("grave", 18, 2),
+    ("grave", 20, 2),
+    ("grave", 22, 2),
+    ("grave", 16, 5),
+    ("grave", 18, 5),
+    ("grave", 20, 5),
+    ("grave", 22, 5),
+    ("stairs", 11, 20),
+    ("mine_cart", 12, 17),
+    ("rail", 12, 14),
+    ("rail", 12, 18),
+    ("rail", 12, 15),
+    ("rail", 12, 16),
+    ("rail", 12, 19),
+    ("rocks", 14, 14),
+    ("rocks", 14, 17),
+    ("rubble", 10, 19),
+    ("table", 26, 9),
+    ("bookshelf", 24, 7),
+    ("bookshelf", 25, 7),
+    ("bookshelf", 26, 7),
+    ("bookshelf", 27, 7),
+    ("bookshelf", 28, 7),
+    ("bookshelf", 29, 7),
+    ("stool", 25, 9),
+    ("stool", 27, 9),
+    ("anvil", 6, 4),
+    ("battle_axe", 4, 3),
+    ("shield", 5, 3),
+    ("sword", 6, 3),
+    ("war_hammer", 7, 3),
+    ("shield", 8, 3),
+    ("spear", 9, 3),
+    ("barrel", 8, 4),
+    ("barrel", 9, 4),
+    ("barrel", 4, 4),
+    ("mimic", 5, 10),
+    ("railing", 3, 9),
+    ("railing", 6, 9),
+    ("open_chest", 7, 10),
+    ("blue_potion", 8, 10),
+    ("well", 13, 10),
+    ("statue", 11, 9),
+    ("statue", 15, 9),
+    ("statue", 11, 12),
+    ("statue", 15, 12),
+    ("red_potion", 12, 10),
+    ("red_potion", 12, 9),
+]
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+@pytest.mark.parametrize("seed", range(6))
+def test_each_area_lays_out_its_mark_and_pieces_inside_it(make_spec, shape, seed):
+    tileset = load_tileset()
+    sizes = tileset.prop_sizes("dungeon")
+    game_map, zones = _generate(_area_spec(make_spec, shape), Random(seed))
+    assert sorted(z.kind for z in zones) == sorted(DUNGEON_AREAS)
+    owner = {
+        (z.x + dx, z.y + dy): z.kind
+        for z in zones
+        for dy in range(z.height)
+        for dx in range(z.width)
+    }
+    marks = Counter()
+    for prop in game_map.props:
+        w, h = sizes[prop.kind]
+        (kind,) = {owner.get((prop.x + dx, prop.y + dy)) for dy in range(h) for dx in range(w)}
+        entry = tileset.zone("dungeon", kind)
+        assert prop.kind in entry.kinds(), (prop, kind)
+        marks[kind] += prop.kind == entry.mark
+    assert marks == Counter(DUNGEON_AREAS)
+    # No two pieces share a cell, and none sits on an object.
+    cells = [c for p in game_map.props for c in prop_cells([p], sizes)]
+    assert len(cells) == len(set(cells))
+    assert not set(cells) & {(o.x, o.y) for o in game_map.objects}
+
+
+@pytest.mark.parametrize("shape", ["rect", "organic"])
+def test_generated_areas_pass(make_spec, shape):
+    spec = _area_spec(make_spec, shape)
+    for seed in range(10):
+        assert validate(generate(spec, Random(seed)), spec) == [], seed
+
+
+def test_areas_lay_out_their_pieces_where_the_kit_says(make_spec):
+    from app.generator import _arrange
+    from app.models import Zone
+
+    tileset = load_tileset()
+    sizes = tileset.prop_sizes("dungeon")
+
+    def laid(kind, w, h, seed=0):
+        zone = Zone(kind=kind, x=10, y=10, width=w, height=h)
+        entry = tileset.zone("dungeon", kind)
+        return [(p.kind, p.x - 10, p.y - 10) for p in _arrange(zone, entry, sizes, Random(seed))]
+
+    # A library's shelves line its top row, with stools either side of its table.
+    library = laid("library", 6, 5)
+    assert library[0] == ("table", 2, 2)
+    assert [p for p in library if p[0] == "bookshelf"] == [("bookshelf", x, 0) for x in range(6)]
+    assert [p for p in library if p[0] == "stool"] == [("stool", 1, 2), ("stool", 3, 2)]
+    # A shrine's statues stand in its corners around the well.
+    shrine = laid("shrine", 5, 4)
+    assert shrine[0] == ("well", 2, 1)
+    assert {p for p in shrine if p[0] == "statue"} == {
+        ("statue", 0, 0),
+        ("statue", 4, 0),
+        ("statue", 0, 3),
+        ("statue", 4, 3),
+    }
+    # A mine's stairs sit at the middle of its bottom row, below one cart on the rails.
+    mine = laid("mine", 5, 7)
+    assert mine[0] == ("stairs", 1, 6)
+    assert sorted(y for k, x, y in mine if k in ("rail", "mine_cart") and x == 2) == list(range(6))
+    assert [k for k, _, _ in mine].count("mine_cart") == 1
+    # A crypt's graves stand in rows a cell apart, around its headstone.
+    crypt = laid("crypt", 7, 5)
+    assert crypt[0] == ("headstone", 3, 1)
+    assert all(x % 2 == 0 and y in (0, 3) for k, x, y in crypt if k == "grave")
+    # Too small a zone keeps only what fits, and one too small for its mark lays out nothing.
+    assert laid("shrine", 1, 1) == []
+    assert laid("shrine", 1, 2) == [("well", 0, 0)]
+    assert laid("crypt", 7, 5, 3) == crypt

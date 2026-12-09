@@ -171,10 +171,18 @@ def _unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     return violations
 
 
-def _zone_spots(game_map: GameMap, spec: MapSpec) -> dict[str, list[set[Cell]]]:
-    """What stands for each way a zone fills in, as the cells of each one: a house or pen's
-    building, a landmark, and a plot of tilled cells and crops. A grove leaves only trees, so it
-    has none."""
+def _zone_spots(game_map: GameMap, spec: MapSpec, kind: str) -> list[set[Cell]]:
+    """What stands for each zone of a kind, as the cells of each one: a house or pen's building,
+    a landmark, a plot of tilled cells and crops, or an arranged zone's mark. A grove leaves
+    only trees, so it has none."""
+    zone = load_tileset().zone(spec.kit, kind)
+    if zone.fill == "arrange":
+        sizes = load_tileset().prop_sizes(spec.kit)
+        return [prop_cells([p], sizes) for p in game_map.props if p.kind == zone.mark]
+    return _fill_spots(game_map, spec)[zone.fill]
+
+
+def _fill_spots(game_map: GameMap, spec: MapSpec) -> dict[str, list[set[Cell]]]:
     spots: dict[str, list[set[Cell]]] = defaultdict(list)
     for b in game_map.buildings:
         spots[b.kind].append(
@@ -196,25 +204,25 @@ def _fill(spec: MapSpec, kind: str) -> str:
 def _missing_zones(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     """The spec's zones the map has too few of, counted by what stands for them. A grove is
     only trees, which the generator plants, so it is never missing."""
-    spots = _zone_spots(game_map, spec)
     return [
         Violation(
             code="missing_zone",
-            details={"kind": req.kind, "expected": req.count, "found": len(spots[fill])},
+            details={"kind": req.kind, "expected": req.count, "found": len(spots)},
         )
         for req in spec.zones
-        for fill in [_fill(spec, req.kind)]
-        if fill != "grove" and len(spots[fill]) < req.count
+        if _fill(spec, req.kind) != "grove"
+        for spots in [_zone_spots(game_map, spec, req.kind)]
+        if len(spots) < req.count
     ]
 
 
 def _zones_unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation]:
-    """Landmarks and tilled plots of zones the spec asks for that the player can't walk onto or
-    stand next to, at their first cell. A house or pen is reachable by its door, which
+    """Landmarks, tilled plots, and marks of zones the spec asks for that the player can't walk
+    onto or stand next to, at their first cell. A house or pen is reachable by its door, which
     _house_doors_unreachable checks."""
-    kinds = {req.kind for req in spec.zones if _fill(spec, req.kind) in ("landmark", "tilled")}
-    spots = _zone_spots(game_map, spec)
-    zones = [(kind, cells) for kind in sorted(kinds) for cells in spots[_fill(spec, kind)]]
+    fills = ("landmark", "tilled", "arrange")
+    kinds = {req.kind for req in spec.zones if _fill(spec, req.kind) in fills}
+    zones = [(kind, cells) for kind in sorted(kinds) for cells in _zone_spots(game_map, spec, kind)]
     if not zones:
         return []
     walkable = _player_area(game_map, spec)
