@@ -567,7 +567,12 @@ def test_decor_shows_in_a_pens_yard_and_hides_under_its_fence():
     ids = {e.name: e.id for e in load_tileset().catalog.entries}
     kit = load_tileset().kits["farm"]
     game_map = _pen_map()
-    game_map.decor = [Decor(kind="rocks", x=3, y=2), Decor(kind="rocks", x=1, y=1)]
+    game_map.decor = [
+        Decor(kind="rocks", x=3, y=2),
+        Decor(kind="rocks", x=1, y=1),
+        Decor(kind="rocks", x=2, y=2),  # Under the sheep, which hides it.
+    ]
     drawing = draw(game_map, "farm")
     assert drawing.scenery[2 + drawing.shift][3] == ids[kit.decor["rocks"]]
     assert drawing.scenery[1 + drawing.shift][1] is None
+    assert drawing.scenery[2 + drawing.shift][2] is None

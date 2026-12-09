@@ -183,7 +183,8 @@ export function eraseObject(
 
 // Index of the decor that shows on a cell, or -1: it shows only on open floor, so a wall, door,
 // or void under it (in a map saved before painting cleared it) or an object, building, or prop
-// on it hides it. A pen's yard is open floor.
+// on it hides it, and so does an animal on it, in a map saved before animals kept off decor. A
+// pen's yard is open floor.
 export function decorAt(
   map: GameMap,
   x: number,
@@ -191,7 +192,7 @@ export function decorAt(
   sizes: PropSizes = {},
 ): number {
   if (map.tiles[y]?.[x] !== 0) return -1
-  if (objectAt(map, x, y) !== -1) return -1
+  if (objectAt(map, x, y) !== -1 || animalAt(map, x, y) !== -1) return -1
   const b = buildingAt(map, x, y)
   if (b !== -1 && !inYard(map.buildings![b], x, y)) return -1
   if (propAt(map, x, y, sizes) !== -1) return -1
@@ -381,9 +382,11 @@ function shownDecor(map: GameMap, sizes: PropSizes): number[] {
   const objects = indexObjects(map)
   const buildings = indexBuildings(map)
   const props = indexProps(map, sizes)
+  const animals = new Set(map.animals.map((a) => cellKey(a.x, a.y)))
   return map.decor.flatMap((d, i) =>
     map.tiles[d.y]?.[d.x] === 0 &&
     !objects.has(cellKey(d.x, d.y)) &&
+    !animals.has(cellKey(d.x, d.y)) &&
     !(
       buildings.has(cellKey(d.x, d.y)) &&
       !inYard(map.buildings[buildings.get(cellKey(d.x, d.y))!], d.x, d.y)

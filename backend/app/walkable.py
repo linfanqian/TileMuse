@@ -41,9 +41,9 @@ def prop_cells(props: Collection[Prop], sizes: Mapping[str, Size]) -> set[Cell]:
 
 
 def shown_decor(game_map: GameMap, sizes: Mapping[str, Size]) -> list[Decor]:
-    """The decor that shows: on open floor, with no object, building, or prop on its cell. A pen's
-    yard is open floor. `sizes` gives each prop kind's footprint."""
-    taken = {(o.x, o.y) for o in game_map.objects} | {
+    """The decor that shows: on open floor, with no object, animal, building, or prop on its cell.
+    A pen's yard is open floor. `sizes` gives each prop kind's footprint."""
+    taken = {(o.x, o.y) for o in game_map.objects} | {(a.x, a.y) for a in game_map.animals} | {
         (b.x + dx, b.y + dy) for b in game_map.buildings for dy in range(b.height)
         for dx in range(b.width) if not b.in_yard(b.x + dx, b.y + dy)
     } | prop_cells(game_map.props, sizes)  # fmt: skip

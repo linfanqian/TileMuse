@@ -629,6 +629,12 @@ test('an animal places on any free floor cell, in a yard or not', () => {
     decor: [{ kind: 'rocks' as const, x: 2, y: 2 }],
   }
   expect(placePiece(yardRocks, sheep, 2, 2)).toBe(yardRocks)
+  // In a map saved with both on one cell, the animal hides the decor.
+  const both = {
+    ...yardRocks,
+    animals: [{ kind: 'sheep' as const, x: 2, y: 2 }],
+  }
+  expect(decorAt(both, 2, 2)).toBe(-1)
   const under = { ...rocky, decor: [{ kind: 'rocks' as const, x: 1, y: 2 }] }
   expect(movePieces(under, { ...NONE, buildings: [0] }, 0, 1).decor).toEqual([
     { kind: 'rocks', x: 1, y: 3 },
