@@ -356,6 +356,13 @@ def test_a_two_row_wall_turning_inward_bends_its_rim_over_a_framed_face(
     assert walls[5 + shift][6] == ids[f"{inner}_tl"]
 
 
+def test_an_inner_corner_under_painted_floor_draws_no_wall_over_it():
+    game_map = _plus_map()
+    game_map.tiles[1][3] = Tile.FLOOR
+    drawing = draw(game_map, "dungeon")
+    assert drawing.walls[1 + drawing.shift][3] is None
+
+
 def test_forest_tiles_block_in_the_export():
     blocking = set(load_tileset().blocking_tiles("town"))
     kit = load_tileset().kits["town"]
