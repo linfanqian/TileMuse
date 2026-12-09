@@ -56,7 +56,8 @@ export default function SpecEditor({ spec, busy, error, onApply }: Props) {
   }
 
   return (
-    <form className="spec-editor" onSubmit={submit}>
+    // The backend checks every value, so the browser's checks don't block Apply.
+    <form className="spec-editor" onSubmit={submit} noValidate>
       <p className="spec-summary">{summary(draft)}</p>
       <fieldset>
         <legend>Size</legend>
