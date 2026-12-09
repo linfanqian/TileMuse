@@ -51,6 +51,7 @@ import {
   moveDecor,
   moveObject,
   paintGround,
+  atEdge,
   paintTile,
   placePiece,
   sizedBox,
@@ -537,6 +538,8 @@ export default function MapEditor({
     event.preventDefault()
     painted.current = new Set()
     last.current = { x, y }
+    if (tool === 'door' && !atEdge(saved, x, y))
+      setNotice({ map: saved, text: DOOR_INSIDE })
     stroking.current = brush(saved, [{ x, y }])
     setBase(saved)
     setStroke(stroking.current)
@@ -785,6 +788,8 @@ export default function MapEditor({
       else if (!moveGroup(x, y)) select(x, y)
     } else if (tool === 'erase') edit(eraseObject(map, x, y, sizes))
     else if (tool === 'place') place(x, y)
+    else if (tool === 'door' && !atEdge(map, x, y))
+      setNotice({ map, text: DOOR_INSIDE })
     else if (isTileTool(tool)) edit(paintTile(map, x, y, TILE_TOOLS[tool]))
     else if (isGroundTool(tool))
       edit(paintGround(map, x, y, GROUND_TOOLS[tool]))
@@ -855,6 +860,11 @@ export default function MapEditor({
     const { cells } = placing(map, toPlace, x, y, sizes, size)
     blockedAt('place', cells.find((c) => c.blocked) ?? null)
   }
+  // A tile tool or brush paints the hovered cell, with the kit's tiles for it.
+  const painting = isTileTool(tool) || isGroundTool(tool) ? tool : null
+  const paintName = painting === 'wall' ? tileName(TILE_TOOLS.wall) : painting
+  const paintTiles =
+    (paintName && drawn?.drawing.tools?.[paintName]) || NO_TILES
   const placingWith = tool === 'place' && toPlace ? toPlace : null
   // Where a drag that sizes a building began, and the cell the pointer is on.
   const sizeFrom = useRef<Cell | null>(null)
@@ -863,7 +873,11 @@ export default function MapEditor({
   // Where the chosen piece would go with the pointer at `at`: a building being dragged spans
   // the drag, at a size it allows. Its sprite shows only at its default size, the one drawn.
   function aimed(at: Cell) {
-    if (!placingWith) return { cells: [], sprite: null }
+    if (!placingWith) {
+      if (!painting) return { cells: [], sprite: null }
+      const blocked = tool === 'door' && !atEdge(map, at.x, at.y)
+      return { cells: [{ ...at, blocked }], sprite: at }
+    }
     const from = placingWith.layer === 'building' ? sizeFrom.current : null
     const box = from
       ? sizedBox(placingWith, from, at)
@@ -1160,10 +1174,13 @@ export default function MapEditor({
                 }}
               />
             )}
-            {placingWith && drawn && (
+            {(placingWith || painting) && drawn && (
               <PlacePreview
                 setAimRef={setAim}
-                piece={placingWith}
+                tiles={placingWith?.tiles ?? paintTiles}
+                // A door's tiles span its opening, which is centered on the cell.
+                width={placingWith?.size[0]}
+                from={placingWith ? 0 : Math.floor(paintTiles.length / 2)}
                 drawing={drawn.drawing}
                 cell={cell}
                 aimed={aimed}
@@ -1189,7 +1206,11 @@ export default function MapEditor({
       <StatusLine
         setHoverRef={setHover}
         describe={describe}
-        action={placingWith && `place ${about(placingWith)}`}
+        action={
+          placingWith
+            ? `place ${about(placingWith)}`
+            : paintName && `paint ${paintName}`
+        }
         size={`${map.width} × ${map.height}`}
       >
         {shownNotice && (
@@ -1575,18 +1596,23 @@ function PlacePicker({
   )
 }
 
-// Where the place tool would place with the pointer on a cell: the piece's tiles, see-through,
-// over the cells it would cover, outlined red if it can't go there. It owns the hovered cell, as
-// the status line does, so hovering doesn't redraw the grid.
+// What a click on the hovered cell would place or paint: its tiles, see-through, over the
+// cells it would cover, outlined red if it can't go there. Its tiles start `from` cells left of
+// the hovered one, `width` to a row. It owns the hovered cell, as the status line does, so
+// hovering doesn't redraw the grid.
 function PlacePreview({
   setAimRef,
-  piece,
+  tiles,
+  width,
+  from,
   drawing,
   cell,
   aimed,
 }: {
   setAimRef: Ref<SetHover>
-  piece: Placeable
+  tiles: number[]
+  width?: number
+  from: number
   drawing: Drawing
   cell: number
   aimed: (at: Cell) => {
@@ -1605,12 +1631,12 @@ function PlacePreview({
         <div
           aria-hidden
           className="place-sprite"
-          style={{ left: sprite.x * cell, top: sprite.y * cell }}
+          style={{ left: (sprite.x - from) * cell, top: sprite.y * cell }}
         >
           <ToolIcon
-            tiles={piece.tiles}
+            tiles={tiles}
             drawing={drawing}
-            width={piece.size[0]}
+            width={width}
             tile={cell}
             fallback={null}
           />
@@ -1627,6 +1653,10 @@ function PlacePreview({
     </>
   )
 }
+
+const NO_TILES: number[] = []
+const DOOR_INSIDE =
+  "Can't put a door there: a door goes on the map's edge, where it leads out."
 
 // The hovered cell's position and contents, the map size, and the zoom controls.
 function StatusLine({

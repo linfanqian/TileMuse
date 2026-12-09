@@ -88,6 +88,18 @@ export const inYard = (b: Building, x: number, y: number) =>
   y > b.y &&
   y < b.y + b.height - 1
 
+// Whether a door here leads out: the cell has the outside, off the map or void, beside it. A
+// door anywhere else leads nowhere, and the kit draws it as floor.
+export function atEdge(map: GameMap, x: number, y: number): boolean {
+  return [
+    [x, y - 1],
+    [x, y + 1],
+    [x - 1, y],
+    [x + 1, y],
+  ].some(([cx, cy]) => (map.tiles[cy]?.[cx] ?? 3) === 3)
+}
+
+// Paints a tile. A door goes only where it leads out.
 export function paintTile(
   map: GameMap,
   x: number,
@@ -95,6 +107,7 @@ export function paintTile(
   tile: Tile,
 ): GameMap {
   if (map.tiles[y][x] === tile) return map
+  if (tile === 2 && !atEdge(map, x, y)) return map
   const tiles = map.tiles.map((row) => [...row])
   tiles[y][x] = tile
   if (tile === 0 || map.decor === undefined) return { ...map, tiles }
