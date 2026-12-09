@@ -27,13 +27,12 @@ Rules, from the tileset README:
 - A top door goes on the lowest row of the top wall.
 - A wall piece and a door's side come from which neighbors are outside the map, not from where
   the cell is, so the same rules draw any outline.
-- A forest boundary, in a kit with forest pieces, draws trees over grass on every wall and void
-  cell instead of walls. Tiny's tree pieces straddle cell edges and only join inside a whole
-  rectangle, so the trees pack into rectangular clumps, each block of a fixed grid on its own:
-  a change only repacks the blocks it touches. The cells no clump covers, and a few wall cells
-  along the floor picked by a hash, take a lone tree, which gives the forest a ragged inner
-  edge. A door's void cells straight out to the drawing's edge, on the side it leads out
-  of, are a clearing, so the way out shows.
+- A forest boundary, in a kit with forest pieces, draws trees over grass on the wall cells
+  instead of walls, and void draws nothing, as with walls; a door is a gap in the trees. Tiny's
+  tree pieces straddle cell edges and only join inside a whole rectangle, so where walls are
+  thick the trees pack into rectangular clumps, each block of a fixed grid on its own: a change
+  only repacks the blocks it touches. The cells no clump covers, and a few wall cells along the
+  floor picked by a hash, take a lone tree, which gives the forest a ragged inner edge.
 - A wall with the outside only at one diagonal, where the outline turns inward, is an inner
   corner, named for the corner its bend is in. Under a two-row top wall the bend is on the rim,
   one row up, over a face framed on the side the room is on.
@@ -313,9 +312,8 @@ def _forest(
 ) -> None:
     tiles = game_map.tiles
     h, w = len(tiles), len(tiles[0])
-    blocked = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] in (Tile.WALL, Tile.VOID)}
+    blocked = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.WALL}
     doors = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR}
-    clearing = {cell for x, y in doors for cell in (door_way(tiles, (x, y)) or (None, []))[1]}
     near_door = {(x + dx, y + dy) for x, y in doors for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
     lone = {
         (x, y)
@@ -328,11 +326,9 @@ def _forest(
             for dx, dy in SIDE_STEPS
         )
     }
-    pieces = _forest_clumps(blocked - clearing - lone)
+    pieces = _forest_clumps(blocked - lone)
     for x, y in sorted(blocked):
         floor[y][x] = entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
-        if (x, y) in clearing:
-            continue
         walls[y][x] = entries[kit.forest[pieces.get((x, y), "lone")]].id
 
 

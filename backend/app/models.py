@@ -144,7 +144,7 @@ class Prop(BaseModel):
     y: int
 
 
-# What surrounds the map: the kit's walls, or a forest of trees on the walls and the void.
+# What surrounds the map: the kit's walls, or trees on the wall cells.
 Boundary = Literal["wall", "forest"]
 
 

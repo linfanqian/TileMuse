@@ -867,7 +867,7 @@ export default function MapEditor({
   const tools = drawn?.drawing.tools
   const paintTiles = (paintName && tools?.[paintName]) || NO_TILES
   // What painting the cell shows. A door takes the tiles of the side it's on, its opening
-  // centered on the cell, down a side wall; in a forest it clears the way out to the ground.
+  // centered on the cell, down a side wall; in a forest it's a gap in the trees.
   function paintSprite(at: Cell): Ghost {
     if (tool !== 'door') return { ...at, tiles: paintTiles }
     if (forest) return { ...at, tiles: tools?.grass ?? NO_TILES }

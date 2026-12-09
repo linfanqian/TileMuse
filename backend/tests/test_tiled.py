@@ -535,10 +535,10 @@ def test_a_forest_clump_takes_the_edge_pieces_tiled_paints(kit_name):
     """Inside one clump, TileMuse's forest pieces are the ones Tiled's terrain brush picks, with
     the clump's corners as part of the forest. TileMuse draws those corners as lone trees, so a
     whole forest never shows half a tree; Tiled's brush paints Tiny's corner pieces there."""
-    tiles = [[Tile.FLOOR] * 9 for _ in range(9)]
+    tiles = [[Tile.VOID] * 9 for _ in range(9)]
     for y in range(4, 8):
         for x in range(4, 8):
-            tiles[y][x] = Tile.VOID  # void, so no ragged lone trees break up the clump
+            tiles[y][x] = Tile.WALL  # no floor beside it, so no ragged lone trees break it up
     out = to_tiled(GameMap(width=9, height=9, tiles=tiles, boundary="forest"), kit_name)
     kit = TILESET.kits[kit_name]
     ids = {e.name: e.id + FIRST_GID for e in TILESET.catalog.entries}
