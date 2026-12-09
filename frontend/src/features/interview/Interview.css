@@ -232,9 +232,45 @@
   font-size: 0.875rem;
 }
 
-.spec-view {
+.spec-editor {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+.spec-editor fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.spec-editor legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.spec-editor input[type='number'] {
+  width: 4.5em;
+}
+
+.spec-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+}
+
+.spec-name {
+  min-width: 6em;
+}
+
+.spec-actions {
+  display: flex;
+  justify-content: flex-end;
   gap: 8px;
 }
 

@@ -548,8 +548,66 @@ test('the editor shows the chat and the spec in its side rail', async () => {
   within(rail).getByText('The spec is ready.')
   fireEvent.click(within(rail).getByRole('tab', { name: 'Spec' }))
   within(rail).getByText('Dungeon. Mood: quiet. 4×4 tiles, 1 door.')
-  // Read-only: the spec tab has nothing to edit.
-  expect(within(rail).queryByRole('textbox')).toBeNull()
+})
+
+// Opens the Spec tab, sets the doors, and applies the change.
+function applyDoors(doors: number) {
+  const rail = screen.getByRole('complementary', { name: 'Map details' })
+  fireEvent.click(within(rail).getByRole('tab', { name: 'Spec' }))
+  fireEvent.change(within(rail).getByLabelText('Doors'), {
+    target: { value: String(doors) },
+  })
+  fireEvent.click(within(rail).getByRole('button', { name: 'Apply' }))
+  return rail
+}
+
+test('a changed spec regenerates the map with the same seed, once the user agrees', async () => {
+  await generateMap()
+  const [, seed] = vi.mocked(client.generate).mock.lastCall!
+  applyDoors(2)
+  // Asked even though the map has no edits.
+  const dialog = screen.getByRole('alertdialog', {
+    name: 'Regenerate the map?',
+  })
+  within(dialog).getByText(/Your edits to this map will be lost/)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(client.generate).toHaveBeenCalledTimes(1)
+  applyDoors(2)
+  fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
+  await waitFor(() =>
+    expect(client.generate).toHaveBeenLastCalledWith(
+      { ...SPEC, doors: 2 },
+      seed,
+    ),
+  )
+  await screen.findByText('Dungeon. Mood: quiet. 4×4 tiles, 2 doors.')
+  // The chat stays.
+  within(screen.getByRole('complementary', { name: 'Map details' })).getByText(
+    'room',
+  )
+})
+
+test('a spec the backend rejects shows the error by its field and keeps the map', async () => {
+  await generateMap()
+  vi.mocked(client.generate).mockRejectedValueOnce(
+    Object.assign(new Error('/api/generate failed: 422'), {
+      status: 422,
+      detail: [
+        {
+          loc: ['body', 'spec'],
+          msg: '9 doors do not fit',
+          ctx: { field: 'doors' },
+        },
+      ],
+    }),
+  )
+  const rail = applyDoors(9)
+  fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
+  await within(rail).findByText('9 doors do not fit')
+  // The change stays to fix, and the map and the spec it was made from stay too.
+  expect(within(rail).getByLabelText('Doors')).toHaveProperty('value', '9')
+  expect(screen.getAllByRole('gridcell')).toHaveLength(16)
+  expect(screen.queryByText(/api\/generate failed/)).toBeNull()
 })
 
 test('the seed and Export show only on the editor', async () => {

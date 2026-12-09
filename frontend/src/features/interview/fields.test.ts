@@ -1,6 +1,13 @@
 import { expect, test } from 'vitest'
 import type { ChatMessage, SpecDraft } from '../../api/client'
-import { MAX_MESSAGES, allSet, specRows, summary, trimHistory } from './fields'
+import {
+  MAX_MESSAGES,
+  allSet,
+  fieldErrors,
+  specRows,
+  summary,
+  trimHistory,
+} from './fields'
 
 test('rows show set fields as ready and the asked field as asking', () => {
   const rows = specRows(
@@ -95,4 +102,31 @@ test('a half-set size does not count as every field set', () => {
   expect(allSet(spec)).toBe(true)
   expect(allSet({ ...spec, height: null })).toBe(false)
   expect(allSet({ ...spec, rules: undefined })).toBe(false)
+})
+
+test('a 422 puts each error by the Spec tab field to change', () => {
+  const error = Object.assign(new Error('422'), {
+    detail: [
+      { loc: ['body', 'spec', 'width'], msg: 'Too narrow' },
+      { loc: ['body', 'spec'], msg: 'Too many doors', ctx: { field: 'doors' } },
+      {
+        loc: ['body', 'spec', 'rules', 0, 'min_distance', 'tiles'],
+        msg: 'Bad tiles',
+      },
+      { loc: ['body', 'spec'], msg: 'Zone too big', ctx: { field: 'zones' } },
+    ],
+  })
+  expect(fieldErrors(error)).toEqual({
+    size: ['Too narrow'],
+    doors: ['Too many doors'],
+    rules: ['Bad tiles'],
+    other: ['Zone too big'],
+  })
+})
+
+test('any other failure is shown whole, and no failure shows nothing', () => {
+  expect(fieldErrors(new Error('offline'))).toEqual({
+    other: ['Error: offline'],
+  })
+  expect(fieldErrors(null)).toEqual({})
 })

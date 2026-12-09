@@ -32,7 +32,7 @@ const ROWS: { label: string; fields: Field[] }[] = [
 ]
 
 // Code names like player_spawn, shown as words.
-const plain = (name: string) => name.replaceAll('_', ' ')
+export const plain = (name: string) => name.replaceAll('_', ' ')
 
 function describeRule(rule: Rule): string {
   if (rule.type === 'max_density')
@@ -115,4 +115,37 @@ export function trimHistory(messages: ChatMessage[]): ChatMessage[] {
   const kept = [...messages]
   while (kept.length > MAX_MESSAGES) kept.splice(1, 2)
   return kept
+}
+
+// The Spec tab's fields, which a failed Apply's errors are shown next to.
+type SpecTabField = 'size' | 'doors' | 'objects' | 'rules'
+export type FieldErrors = Partial<Record<SpecTabField | 'other', string[]>>
+
+// The spec field each editor field edits.
+const TAB_FIELDS: Record<string, SpecTabField> = {
+  width: 'size',
+  height: 'size',
+  doors: 'doors',
+  objects: 'objects',
+  rules: 'rules',
+}
+
+type Detail = { loc?: unknown[]; msg?: string; ctx?: { field?: string } }
+
+/**
+ * A failed Apply's errors, by the field to change. A 422 places an error on one field at
+ * `loc` ['body', 'spec', field, ...], and one between fields at the spec, with the field to
+ * change in `ctx.field`. Errors on fields this editor doesn't edit, and failures that aren't a
+ * 422, go under `other`.
+ */
+export function fieldErrors(error: unknown): FieldErrors {
+  if (error == null) return {}
+  const detail = (error as { detail?: unknown }).detail
+  if (!Array.isArray(detail)) return { other: [String(error)] }
+  const errors: FieldErrors = {}
+  for (const d of detail as Detail[]) {
+    const field = TAB_FIELDS[String(d.loc?.[2] ?? d.ctx?.field)] ?? 'other'
+    ;(errors[field] ??= []).push(d.msg ?? 'Invalid value')
+  }
+  return errors
 }

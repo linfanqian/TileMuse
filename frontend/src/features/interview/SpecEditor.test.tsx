@@ -1,0 +1,106 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+import type { MapSpec } from '../../api/client'
+import SpecEditor from './SpecEditor'
+
+const SPEC: MapSpec = {
+  theme: 'library',
+  mood: 'quiet',
+  kit: 'dungeon',
+  width: 20,
+  height: 14,
+  shape: 'rect',
+  boundary: 'wall',
+  decor: 'none',
+  doors: 2,
+  objects: [
+    { kind: 'player_spawn', count: 1 },
+    { kind: 'guard', count: 2 },
+  ],
+  zones: [],
+  rules: [
+    { type: 'max_density', max: 0.2 },
+    { type: 'min_distance', a: 'guard', b: 'player_spawn', tiles: 5 },
+  ],
+}
+
+function editor(error: unknown = null) {
+  const onApply = vi.fn()
+  render(
+    <SpecEditor spec={SPEC} busy={false} error={error} onApply={onApply} />,
+  )
+  return onApply
+}
+
+const change = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+test('Apply sends the edited size, doors, objects, and rules', () => {
+  const onApply = editor()
+  const apply = screen.getByRole('button', { name: 'Apply' })
+  expect(apply).toHaveProperty('disabled', true)
+  change('Width', '24')
+  change('Doors', '3')
+  change('guard count', '4')
+  fireEvent.click(screen.getByRole('button', { name: 'Remove player spawn' }))
+  change('Add an object', 'chest')
+  change('Max density, in percent', '15')
+  change('Rule 1 tiles', '6')
+  change('Rule 1 second kind', 'chest')
+  fireEvent.click(screen.getByRole('button', { name: 'Add min distance' }))
+  fireEvent.click(apply)
+  expect(onApply).toHaveBeenCalledWith({
+    ...SPEC,
+    width: 24,
+    doors: 3,
+    objects: [
+      { kind: 'guard', count: 4 },
+      { kind: 'chest', count: 1 },
+    ],
+    rules: [
+      { type: 'max_density', max: 0.15 },
+      { type: 'min_distance', a: 'guard', b: 'chest', tiles: 6 },
+      { type: 'min_distance', a: 'guard', b: 'guard', tiles: 2 },
+    ],
+  })
+})
+
+test('rules can be removed and added back, and Reset undoes every change', () => {
+  const onApply = editor()
+  fireEvent.click(screen.getByRole('button', { name: 'Remove max density' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove rule 1' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  expect(onApply).toHaveBeenLastCalledWith({ ...SPEC, rules: [] })
+  fireEvent.click(screen.getByRole('button', { name: 'Add max density' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+  expect(screen.getByLabelText('Max density, in percent')).toHaveProperty(
+    'value',
+    '20',
+  )
+  expect(screen.getByRole('button', { name: 'Apply' })).toHaveProperty(
+    'disabled',
+    true,
+  )
+})
+
+test('an empty number is sent for the backend to reject', () => {
+  const onApply = editor()
+  change('Height', '')
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  expect(onApply.mock.lastCall![0].height).toBeNaN()
+})
+
+test('each error shows in its field', () => {
+  editor(
+    Object.assign(new Error('422'), {
+      detail: [
+        { loc: ['body', 'spec', 'height'], msg: 'Too short' },
+        { loc: ['body', 'spec'], msg: 'Unknown kind', ctx: { field: 'rules' } },
+      ],
+    }),
+  )
+  const size = screen.getByRole('group', { name: 'Size' })
+  expect(size.textContent).toContain('Too short')
+  const rules = screen.getByRole('group', { name: 'Layout rules' })
+  expect(rules.textContent).toContain('Unknown kind')
+})
