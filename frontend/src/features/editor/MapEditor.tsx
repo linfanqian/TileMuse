@@ -693,13 +693,10 @@ export default function MapEditor({
       held.pieces.objects.length > 0 ||
       held.pieces.buildings.length > 0 ||
       held.pieces.props.length > 0
-    // A group with no building or tilled ground moves to a click on a pen's yard.
+    // A click on a pen's yard moves the group there, as a drag does, if it fits.
     const pen =
       piece.buildings.length === 1 ? map.buildings[piece.buildings[0]] : null
-    const intoYard =
-      held.pieces.buildings.length + held.pieces.tilled.length === 0 &&
-      !!pen &&
-      inYard(pen, x, y)
+    const intoYard = !!pen && inYard(pen, x, y)
     const target =
       isEmpty(piece) || (coversDecor && piece.decor.length > 0) || intoYard
     if (held.grab && target) {
