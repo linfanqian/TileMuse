@@ -545,8 +545,12 @@ test('the editor shows the chat and the spec in its side rail', async () => {
   within(rail).getByText('The spec is ready.')
   fireEvent.click(within(rail).getByRole('tab', { name: 'Spec' }))
   within(rail).getByText('Dungeon. Mood: quiet. 4×4 tiles, 1 door.')
-  // Read-only: the spec tab has nothing to edit.
+  // Only the shape can change: the spec tab has no text to edit.
   expect(within(rail).queryByRole('textbox')).toBeNull()
+  expect(within(rail).getByRole('combobox', { name: 'Shape' })).toHaveProperty(
+    'value',
+    'rect',
+  )
 })
 
 test('the seed and Export show only on the editor', async () => {
@@ -610,6 +614,38 @@ test('Random picks a new seed, and Cancel leaves the map as it is', async () => 
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(client.generate).toHaveBeenCalledTimes(1)
   screen.getByRole('button', { name: seedButton(2 ** 30) })
+})
+
+// Switches the shape in the editor's Spec tab.
+function switchShape(shape: client.MapSpec['shape']) {
+  const rail = screen.getByRole('complementary', { name: 'Map details' })
+  fireEvent.click(within(rail).getByRole('tab', { name: 'Spec' }))
+  fireEvent.change(within(rail).getByRole('combobox', { name: 'Shape' }), {
+    target: { value: shape },
+  })
+}
+
+test('switching the shape remakes the map with the same seed', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
+  await generateMap()
+  switchShape('organic')
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(client.generate).toHaveBeenLastCalledWith(
+    { ...SPEC, shape: 'organic' },
+    2 ** 30,
+  )
+  await waitFor(() =>
+    expect(screen.getByRole('combobox', { name: 'Shape' })).toHaveProperty(
+      'value',
+      'organic',
+    ),
+  )
+  screen.getByRole('button', { name: seedButton(2 ** 30) })
+  // The chat that led to the spec is still there.
+  fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
+  within(screen.getByRole('complementary', { name: 'Map details' })).getByText(
+    'room',
+  )
 })
 
 test('Show on map outlines the issue cell until the issues change', async () => {
@@ -773,6 +809,34 @@ test('a new map over an edited one asks first', async () => {
   regenerate()
   fireEvent.click(screen.getByRole('button', { name: 'Replace map' }))
   await waitFor(() => expect(client.generate).toHaveBeenCalledTimes(3))
+})
+
+test('switching the shape of an edited map asks first', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
+  vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
+  const cells = await generateMap()
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(cells[5])
+  await screen.findByText('Fine.')
+  switchShape('organic')
+  const dialog = screen.getByRole('alertdialog', {
+    name: 'Replace the edited map?',
+  })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(client.generate).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('combobox', { name: 'Shape' })).toHaveProperty(
+    'value',
+    'rect',
+  )
+
+  switchShape('organic')
+  fireEvent.click(screen.getByRole('button', { name: 'Replace map' }))
+  await waitFor(() =>
+    expect(client.generate).toHaveBeenLastCalledWith(
+      { ...SPEC, shape: 'organic' },
+      2 ** 30,
+    ),
+  )
 })
 
 test('start over asks while the first message waits for its reply', () => {

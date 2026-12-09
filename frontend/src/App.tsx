@@ -28,10 +28,11 @@ import './App.css'
 
 type Screen = Session['screen']
 
-// What the confirm dialog asks about: Start over, or a new map over an edited one.
+// What the confirm dialog asks about: Start over, or a new map over an edited one. A new map
+// from the interview brings its chat; one with another shape keeps the seed.
 type Confirming =
   | { action: 'start-over' }
-  | { action: 'generate'; spec: MapSpec; turns: Turn[] }
+  | { action: 'generate'; spec: MapSpec; turns?: Turn[]; seed?: number }
 
 const REVOKE_AFTER_MS = 60_000
 
@@ -181,6 +182,15 @@ export default function App() {
     if (map && (edited || checking))
       setConfirming({ action: 'generate', spec: nextSpec, turns })
     else void handleGenerate(nextSpec, { turns })
+  }
+
+  // From the Spec tab: the same spec and seed with another shape, asking first over edits.
+  function requestShape(shape: MapSpec['shape']) {
+    if (busy || !spec || seed === null || shape === spec.shape) return
+    const next = { ...spec, shape }
+    if (map && (edited || checking))
+      setConfirming({ action: 'generate', spec: next, seed })
+    else void handleGenerate(next, { seed })
   }
 
   // Asks first when there is a chat or a map to lose.
@@ -337,7 +347,16 @@ export default function App() {
             label="Map details"
             tabs={[
               { name: 'Chat', content: <Transcript turns={chat} /> },
-              { name: 'Spec', content: <SpecView spec={spec} /> },
+              {
+                name: 'Spec',
+                content: (
+                  <SpecView
+                    spec={spec}
+                    onShape={requestShape}
+                    disabled={busy}
+                  />
+                ),
+              },
             ]}
           />
           <section className="workspace" aria-label="Map">
@@ -380,7 +399,10 @@ export default function App() {
           onCancel={() => setConfirming(null)}
           onConfirm={() => {
             setConfirming(null)
-            void handleGenerate(confirming.spec, { turns: confirming.turns })
+            void handleGenerate(confirming.spec, {
+              turns: confirming.turns,
+              seed: confirming.seed,
+            })
           }}
         />
       )}
