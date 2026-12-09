@@ -371,6 +371,7 @@ function drawingOf(map: GameMap): Drawing {
     // A three-tile door, like a fence opening, and one tile for each other tool.
     tools: { floor: [48], wall: [25], door: [5, 48, 4], player_spawn: [85] },
     prop_sizes: {},
+    decorations: [],
   }
 }
 

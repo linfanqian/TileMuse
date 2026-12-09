@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import api, explainer
 from app.api import MAX_MESSAGES
-from app.drawing import tool_tiles
+from app.drawing import decorations, tool_tiles
 from app.generator import generate
 from app.interview import MAX_MESSAGE
 from app.kits import ASSETS
@@ -113,6 +113,11 @@ def test_draw_returns_the_tiles_the_export_uses(make_spec):
     sizes = load_tileset().prop_sizes("dungeon")
     assert drawing["prop_sizes"] == {kind: list(size) for kind, size in sizes.items()}
     assert drawing["prop_sizes"]["grave"] == [1, 2]
+    # So the editor can offer the kit's props and decor.
+    listed = [d.model_dump(mode="json") for d in decorations("dungeon")]
+    assert drawing["decorations"] == listed
+    grave = next(d for d in drawing["decorations"] if d["kind"] == "grave")
+    assert (grave["layer"], grave["size"], len(grave["tiles"])) == ("prop", [1, 2], 2)
 
     tiled = to_tiled(GameMap.model_validate(game_map), "dungeon")
     for name in ("floor", "walls"):

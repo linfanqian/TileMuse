@@ -40,7 +40,7 @@ Rules, from the tileset README:
   room leads nowhere, so it is drawn as floor.
 """
 
-from typing import cast
+from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict
 
@@ -48,6 +48,7 @@ from app.models import Building, GameMap, Ground, Tile
 from app.spec import ObjectKind
 from app.tileset import (
     ForestPiece,
+    Kind,
     Side,
     ThemeKit,
     TileEntry,
@@ -394,6 +395,39 @@ def tool_tiles(kit_name: str) -> dict[str, list[int]]:
         **({"tilled": [entries[kit.tilled["single"]].id]} if kit.grass and kit.tilled else {}),
         **({"forest": [entries[kit.forest["lone"]].id]} if kit.forest else {}),
     }
+
+
+class Decoration(BaseModel):
+    """A prop or a piece of decor the editor can place, as its kit draws it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: str
+    layer: Literal["prop", "decor"]
+    tiles: list[int]  # sheet ids, left to right and top to bottom
+    size: tuple[int, int]  # width, height in cells
+    blocking: bool
+    group: Kind  # its tile's catalog kind, which the editor groups decorations by
+
+
+def decorations(kit_name: str) -> list[Decoration]:
+    """The props, then the decor, this kit has tiles for, in kits.yaml order."""
+    tileset = load_tileset()
+    kit = tileset.kits[kit_name]
+    entries = {e.name: e for e in tileset.catalog.entries}
+    pieces = [("prop", k, n) for k, n in kit.props.items()]
+    pieces += [("decor", k, n) for k, n in kit.decor.items()]
+    return [
+        Decoration(
+            kind=kind,
+            layer=layer,
+            tiles=entries[name].parts or [entries[name].id],
+            size=entries[name].footprint,
+            blocking=entries[name].blocking,
+            group=entries[name].kind,
+        )
+        for layer, kind, name in pieces
+    ]
 
 
 def _place(walls: Layer, x: int, y: int, entry: TileEntry) -> None:

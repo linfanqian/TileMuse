@@ -2,10 +2,10 @@ from random import Random
 
 import pytest
 
-from app.drawing import draw, tool_tiles
+from app.drawing import decorations, draw, tool_tiles
 from app.generator import generate
 from app.kits import ASSETS
-from app.models import GameMap, Ground, MapObject, Tile
+from app.models import Decor, GameMap, Ground, MapObject, Prop, Tile
 from app.spec import ObjectKind
 from app.tiled import FIRST_GID, to_tiled
 from app.tileset import load_tileset
@@ -255,6 +255,33 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
         if has
     }
     assert set(tools) == {"floor", "wall", "door", *(kind.value for kind in ObjectKind), *brushes}
+
+
+@pytest.mark.parametrize("kit_name", list(TILESET.kits))
+def test_each_decoration_shows_the_tiles_it_draws(kit_name):
+    kit = TILESET.kits[kit_name]
+    listed = decorations(kit_name)
+    assert [(d.layer, d.kind) for d in listed] == [
+        *(("prop", k) for k in kit.props),
+        *(("decor", k) for k in kit.decor),
+    ]
+    floor = [[Tile.FLOOR] * W for _ in range(H)]
+    for d in listed:
+        x, y = 2, 2
+        if d.layer == "prop":
+            game_map = GameMap(width=W, height=H, tiles=floor, props=[Prop(kind=d.kind, x=x, y=y)])
+            assert d.size == TILESET.prop_sizes(kit_name)[d.kind]
+            assert d.blocking == (d.kind in TILESET.blocking_props(kit_name))
+        else:
+            game_map = GameMap(width=W, height=H, tiles=floor, decor=[Decor(kind=d.kind, x=x, y=y)])
+            assert d.size == (1, 1)
+            assert d.blocking == (d.kind in TILESET.blocking_decor(kit_name))
+        drawing = draw(game_map, kit_name)
+        w, h = d.size
+        drawn = [
+            drawing.scenery[y + dy + drawing.shift][x + dx] for dy in range(h) for dx in range(w)
+        ]
+        assert drawn == d.tiles, d.kind
 
 
 @pytest.mark.parametrize("kit_name", [n for n, k in TILESET.kits.items() if k.grass])
