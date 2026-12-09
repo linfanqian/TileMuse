@@ -161,7 +161,7 @@ entries:
   blocking: true
   wall_role: face
   tags: [structure, 'set:dungeon_stone']
-  confidence: medium
+  confidence: high
   note: brick face with a vertical rim on its left; used below inner corner 16
 - id: 59
   name: stone_wall_face_edge_right
@@ -170,7 +170,7 @@ entries:
   blocking: true
   wall_role: face
   tags: [structure, 'set:dungeon_stone']
-  confidence: medium
+  confidence: high
   note: brick face with a vertical rim on its right; used below inner corner 17
 - id: 58
   name: stone_wall_face_pillar
@@ -197,7 +197,7 @@ entries:
   blocking: true
   wall_role: inner_corner_tl
   tags: [structure, 'set:dungeon_stone']
-  confidence: medium
+  confidence: high
   note: rim bend in tile's top-left; not needed for rectangular rooms
 - id: 5
   name: stone_wall_inner_corner_tr
@@ -206,7 +206,7 @@ entries:
   blocking: true
   wall_role: inner_corner_tr
   tags: [structure, 'set:dungeon_stone']
-  confidence: medium
+  confidence: high
   note: rim bend in tile's top-right
 - id: 16
   name: stone_wall_inner_corner_bl
@@ -215,7 +215,7 @@ entries:
   blocking: true
   wall_role: inner_corner_bl
   tags: [structure, 'set:dungeon_stone']
-  confidence: medium
+  confidence: high
   note: rim bend in tile's bottom-left
 - id: 17
   name: stone_wall_inner_corner_br
@@ -224,7 +224,7 @@ entries:
   blocking: true
   wall_role: inner_corner_br
   tags: [structure, 'set:dungeon_stone']
-  confidence: medium
+  confidence: high
   note: rim bend in tile's bottom-right
 - id: 14
   name: stone_wall_block
@@ -2386,7 +2386,7 @@ entries:
   blocking: true
   wall_role: inner_corner_tl
   tags: [structure, 'set:factory_metal']
-  confidence: medium
+  confidence: high
 - id: 404
   name: metal_wall_inner_corner_tr
   kind: wall
@@ -2394,7 +2394,7 @@ entries:
   blocking: true
   wall_role: inner_corner_tr
   tags: [structure, 'set:factory_metal']
-  confidence: medium
+  confidence: high
 - id: 415
   name: metal_wall_inner_corner_bl
   kind: wall
@@ -2402,7 +2402,7 @@ entries:
   blocking: true
   wall_role: inner_corner_bl
   tags: [structure, 'set:factory_metal']
-  confidence: medium
+  confidence: high
 - id: 416
   name: metal_wall_inner_corner_br
   kind: wall
@@ -2410,7 +2410,7 @@ entries:
   blocking: true
   wall_role: inner_corner_br
   tags: [structure, 'set:factory_metal']
-  confidence: medium
+  confidence: high
 - id: 453
   name: metal_door_closed
   kind: door

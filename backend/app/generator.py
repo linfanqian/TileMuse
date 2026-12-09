@@ -610,9 +610,9 @@ def _organic_outline(spec: MapSpec, rng: Random) -> tuple[list[list[Tile]], list
 
 def _outline_doors(tiles: list[list[Tile]], count: int, rng: Random) -> list[Cell] | None:
     """Door spots on straight runs of wall, spread out: the first at random, each next one as
-    far as it can be from those chosen. A spot needs wall on both sides along the run, for the
-    door's ends, and floor across from the outside. Spots stay 3 apart, so doors never share
-    a wall end. None if there aren't enough."""
+    far as it can be from those chosen. A spot needs straight wall on both sides along the run,
+    for the door's ends, so an end never covers a corner, and floor across from the outside.
+    Spots stay 3 apart, so doors never share a wall end. None if there aren't enough."""
     spots = []
     for y, row in enumerate(tiles):
         for x, tile in enumerate(row):
@@ -621,7 +621,9 @@ def _outline_doors(tiles: list[list[Tile]], count: int, rng: Random) -> list[Cel
                 continue
             along = ((x - 1, y), (x + 1, y)) if sides[0] or sides[1] else ((x, y - 1), (x, y + 1))
             ix, iy = _inside(tiles, (x, y))
-            if tiles[iy][ix] == Tile.FLOOR and all(tiles[b][a] == Tile.WALL for a, b in along):
+            if tiles[iy][ix] == Tile.FLOOR and all(
+                tiles[b][a] == Tile.WALL and outside_sides(tiles, (a, b)) == sides for a, b in along
+            ):
                 spots.append((x, y))
     if not spots:
         return None

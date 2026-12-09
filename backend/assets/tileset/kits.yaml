@@ -19,6 +19,12 @@ dungeon:
     corner_tr: stone_wall_corner_tr
     corner_bl: stone_wall_corner_bl
     corner_br: stone_wall_corner_br
+    inner_tl: stone_wall_inner_corner_tl
+    inner_tr: stone_wall_inner_corner_tr
+    inner_bl: stone_wall_inner_corner_bl
+    inner_br: stone_wall_inner_corner_br
+  inner_face_left: stone_wall_face_edge_left
+  inner_face_right: stone_wall_face_edge_right
   doors:
     top: wooden_door_closed
     bottom: stone_opening_bottom
@@ -70,6 +76,10 @@ town:
     corner_tr: fence_corner_tr
     corner_bl: fence_corner_bl
     corner_br: fence_corner_br
+    inner_tl: fence_corner_tl
+    inner_tr: fence_corner_tr
+    inner_bl: fence_corner_bl
+    inner_br: fence_corner_br
   doors:
     top: fence_opening_horizontal
     bottom: fence_opening_horizontal
@@ -170,6 +180,10 @@ farm:
     corner_tr: fence_corner_tr
     corner_bl: fence_corner_bl
     corner_br: fence_corner_br
+    inner_tl: fence_corner_tl
+    inner_tr: fence_corner_tr
+    inner_bl: fence_corner_bl
+    inner_br: fence_corner_br
   doors:
     top: fence_opening_horizontal
     bottom: fence_opening_horizontal
@@ -244,8 +258,14 @@ factory:
     corner_tr: metal_wall_corner_tr
     corner_bl: metal_wall_corner_bl
     corner_br: metal_wall_corner_br
+    inner_tl: metal_wall_inner_corner_tl
+    inner_tr: metal_wall_inner_corner_tr
+    inner_bl: metal_wall_inner_corner_bl
+    inner_br: metal_wall_inner_corner_br
   face_end_left: metal_wall_face_end_left
   face_end_right: metal_wall_face_end_right
+  inner_face_left: metal_wall_face_end_left
+  inner_face_right: metal_wall_face_end_right
   doors:
     top: metal_door_closed
     bottom: metal_opening_bottom

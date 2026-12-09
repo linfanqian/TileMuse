@@ -18,8 +18,21 @@ from app.walkable import BLOCKING_KINDS
 Kind = Literal["floor", "wall", "door", "object", "decor", "character", "item"]
 Confidence = Literal["high", "medium", "low"]
 Side = Literal["top", "bottom", "left", "right"]
+# An inner corner is a wall where the outline turns inward, with the outside only at one
+# diagonal. It is named for the corner its bend is in, across from that diagonal.
 WallPiece = Literal[
-    "top", "bottom", "left", "right", "corner_tl", "corner_tr", "corner_bl", "corner_br"
+    "top",
+    "bottom",
+    "left",
+    "right",
+    "corner_tl",
+    "corner_tr",
+    "corner_bl",
+    "corner_br",
+    "inner_tl",
+    "inner_tr",
+    "inner_bl",
+    "inner_br",
 ]
 
 # The catalog kind each object's tile must have.
@@ -126,6 +139,10 @@ class ThemeKit(BaseModel):
     walls: dict[WallPiece, str]
     face_end_left: str | None = None  # ends of the lower row of a two-row top wall
     face_end_right: str | None = None
+    # The lower row of a two-row top wall under an inner corner, framed on the side the room is
+    # on. Without them it is the plain top wall face.
+    inner_face_left: str | None = None
+    inner_face_right: str | None = None
     doors: dict[Side, str]
     objects: dict[ObjectKind, str]
 
@@ -205,6 +222,8 @@ class ThemeKit(BaseModel):
             *((name, "floor") for name in self.dirt_edges.values()),
             (self.face_end_left, "wall"),
             (self.face_end_right, "wall"),
+            (self.inner_face_left, "wall"),
+            (self.inner_face_right, "wall"),
             *((name, "wall") for name in self.walls.values()),
             *(
                 (name, "object" if piece == "lone" else "wall")
@@ -338,7 +357,13 @@ def _ground_names(kit: ThemeKit) -> tuple[str | None, ...]:
 def _wall_names(kit: ThemeKit) -> tuple[str | None, ...]:
     """The pieces a kit draws that block: walls, forest, and fence posts."""
     walls = (*kit.walls.values(), *kit.forest.values(), *kit.gate_posts.values())
-    return (*walls, kit.face_end_left, kit.face_end_right)
+    return (
+        *walls,
+        kit.face_end_left,
+        kit.face_end_right,
+        kit.inner_face_left,
+        kit.inner_face_right,
+    )
 
 
 def _crop_names(kit: ThemeKit) -> list[str]:
