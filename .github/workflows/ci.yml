@@ -13,8 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
-    timeout-minutes: 15
+  test:
+    # Backend then frontend on one runner per OS, so a PR waits for 3 runners, not 6.
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -23,50 +24,45 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: backend
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.0 # no floating major tag; pin the release
         with:
           enable-cache: true
-      - name: Install dependencies
-        run: uv sync --locked
-      - name: Lint (ruff)
-        run: uv run ruff check --output-format=github .
-      - name: Format check (ruff)
-        run: uv run ruff format --check .
-      - name: Tests (pytest)
-        run: uv run pytest
-
-  frontend:
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install dependencies
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --locked
+      - name: Lint (ruff)
+        working-directory: backend
+        run: uv run ruff check --output-format=github .
+      - name: Format check (ruff)
+        working-directory: backend
+        run: uv run ruff format --check .
+      - name: Tests (pytest)
+        working-directory: backend
+        run: uv run pytest
+      - name: Install frontend dependencies
+        working-directory: frontend
         run: npm ci
       - name: Lint (oxlint)
+        working-directory: frontend
         run: npm run lint -- --format=github
       - name: Format check (prettier)
+        working-directory: frontend
         run: npx prettier --check .
       - name: Typecheck (tsc)
+        working-directory: frontend
         run: npm run typecheck
       - name: Tests (vitest)
+        working-directory: frontend
         run: npm test
       - name: Build (vite)
+        working-directory: frontend
         run: npm run build
 
   api-schema:
@@ -116,13 +112,13 @@ jobs:
     # The single required status check: passes only if every job above succeeded.
     # `always()` is required: a skipped required check counts as passing.
     if: always()
-    needs: [backend, frontend, api-schema]
+    needs: [test, api-schema]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check all jobs passed
         env:
-          RESULTS: backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} api-schema=${{ needs.api-schema.result }}
+          RESULTS: test=${{ needs.test.result }} api-schema=${{ needs.api-schema.result }}
         run: |
           echo "$RESULTS"
           failed=0
