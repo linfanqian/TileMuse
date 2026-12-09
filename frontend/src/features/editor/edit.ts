@@ -97,8 +97,11 @@ export function eraseObject(map: GameMap, x: number, y: number): GameMap {
   return map
 }
 
-// Index of the decor that shows on a cell, or -1: an object or building on it hides it.
+// Index of the decor that shows on a cell, or -1: it shows only on open floor, so a wall, door,
+// or void under it (in a map saved before painting cleared it) or an object or building on it
+// hides it.
 export function decorAt(map: GameMap, x: number, y: number): number {
+  if (map.tiles[y]?.[x] !== 0) return -1
   if (objectAt(map, x, y) !== -1 || buildingAt(map, x, y) !== -1) return -1
   return (map.decor ?? []).findIndex((d) => d.x === x && d.y === y)
 }
