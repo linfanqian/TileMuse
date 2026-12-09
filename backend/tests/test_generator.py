@@ -828,8 +828,9 @@ def test_each_pen_zone_holds_a_fenced_pen_whose_gate_a_path_reaches(make_spec, s
         assert 0 < pen.door < pen.width - 1
         x, y = pen.door_cell()
         assert (x, y + 1) in dirt
-        assert 1 <= len(pen.animals) <= 4 and len({a.kind for a in pen.animals}) == 1
-        yard = {(pen.x + a.dx, pen.y + a.dy) for a in pen.animals}
+        herd = [a for a in game_map.animals if pen.in_yard(a.x, a.y)]
+        assert 1 <= len(herd) <= 4 and len({a.kind for a in herd}) == 1
+        yard = {(a.x, a.y) for a in herd}
         assert yard <= walkable  # Through the gate, past the animals, which don't block.
         assert _fence(pen).isdisjoint(dirt)
         assert _fence(pen).isdisjoint((o.x, o.y) for o in game_map.objects)
@@ -841,7 +842,14 @@ def test_fixed_seed_pens(make_spec):
     first = generate(spec, Random(2))
     assert first == generate(spec, Random(2))
     pens = [
-        (b.x, b.y, b.width, b.height, b.door, [(a.kind, a.dx, a.dy) for a in b.animals])
+        (
+            b.x,
+            b.y,
+            b.width,
+            b.height,
+            b.door,
+            [(a.kind, a.x - b.x, a.y - b.y) for a in first.animals if b.in_yard(a.x, a.y)],
+        )
         for b in first.buildings
         if b.kind == "pen"
     ]
@@ -855,7 +863,7 @@ GOLDEN_PENS = [
 
 
 def test_a_pen_zone_too_small_for_a_yard_gets_none():
-    from app.generator import _pen
+    from app.generator import _herd, _pen
     from app.models import Zone
 
     for width, height in [(2, 5), (5, 3)]:
@@ -865,7 +873,7 @@ def test_a_pen_zone_too_small_for_a_yard_gets_none():
     pen = _pen(Zone(kind="pen", x=2, y=3, width=3, height=4), Random(0), "farm")
     assert pen is not None
     assert (pen.kind, pen.width, pen.height, pen.door) == ("pen", 3, 3, 1)
-    assert [(a.dx, a.dy) for a in pen.animals] == [(1, 1)]
+    assert [(a.x - pen.x, a.y - pen.y) for a in _herd(pen, Random(0), "farm")] == [(1, 1)]
 
 
 def _decor_spec(make_spec, shape, decor="normal", **overrides):

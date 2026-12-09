@@ -265,14 +265,20 @@ def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Ce
     zone_cells = {cell for zone in zones for cell in _cells(zone)}
     free = [cell for cell in free if cell not in zone_cells]  # Zones fill in their own content.
     rng.shuffle(free)
-    homes = [
-        _house(zone, rng)
-        if _fill(spec, zone.kind) == "house"
-        else _pen(zone, rng, spec.kit)
-        if _fill(spec, zone.kind) == "pen"
-        else None
-        for zone in zones
-    ]
+    homes: list[Building | None] = []
+    animals: list[Animal] = []
+    for zone in zones:
+        fill = _fill(spec, zone.kind)
+        home = (
+            _house(zone, rng)
+            if fill == "house"
+            else _pen(zone, rng, spec.kit)
+            if fill == "pen"
+            else None
+        )
+        if home and home.kind == "pen":
+            animals += _herd(home, rng, spec.kit)
+        homes.append(home)
     houses = [house for house in homes if house]
     walls = building_walls(houses)
     interior -= walls
@@ -384,6 +390,7 @@ def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Ce
         ground=ground,
         boundary=spec.boundary,
         buildings=houses,
+        animals=animals,
         crops=crops,
         props=props,
     )
@@ -663,20 +670,25 @@ def _till(zone: Zone, rng: Random, kit: str) -> tuple[list[Cell], list[Crop]]:
 
 def _pen(zone: Zone, rng: Random, kit: str) -> Building | None:
     """A fence around the zone but its last row, which is left in front of the gate. The gate is
-    on the fence's bottom row, at a seeded place with a post on each side, and a seeded kind of
-    the kit's animals, or of any kit's if it has none, stands about the yard. None if the zone
-    is too small for a yard and its front row."""
+    on the fence's bottom row, at a seeded place with a post on each side. None if the zone is
+    too small for a yard and its front row."""
     if zone.width < PEN_SMALLEST[0] or zone.height <= PEN_SMALLEST[1]:
         return None
     width, height = zone.width, zone.height - 1
     door = rng.randint(2, width - 3) if width >= 5 else 1
-    yard = [(dx, dy) for dy in range(1, height - 1) for dx in range(1, width - 1)]
+    return Building(kind="pen", x=zone.x, y=zone.y, width=width, height=height, door=door)
+
+
+def _herd(pen: Building, rng: Random, kit: str) -> list[Animal]:
+    """A seeded kind of the kit's animals, or of any kit's if it has none, about the pen's yard."""
+    yard = [
+        (pen.x + dx, pen.y + dy)
+        for dy in range(1, pen.height - 1)
+        for dx in range(1, pen.width - 1)
+    ]
     kind = rng.choice(list(load_tileset().kits[kit].animals) or get_args(AnimalKind))
     herd = rng.sample(yard, rng.randint(1, min(PEN_ANIMALS, len(yard))))
-    animals = [Animal(kind=kind, dx=dx, dy=dy) for dx, dy in sorted(herd)]
-    return Building(
-        kind="pen", x=zone.x, y=zone.y, width=width, height=height, door=door, animals=animals
-    )
+    return [Animal(kind=kind, x=x, y=y) for x, y in sorted(herd)]
 
 
 def _front(house: Building) -> Cell:

@@ -53,12 +53,11 @@ AnimalKind = Literal[kit_names("animals")]
 
 
 class Animal(BaseModel):
-    """An animal in a pen, `dx` and `dy` cells from the pen's top-left, so it moves with the pen.
-    Animals don't block movement."""
+    """An animal on a cell, in a pen's yard or anywhere else. Animals don't block movement."""
 
     kind: AnimalKind
-    dx: int
-    dy: int
+    x: int
+    y: int
 
 
 BuildingKind = Literal["house", "pen"]
@@ -73,7 +72,7 @@ BUILDING_SIZES: dict[BuildingKind, tuple[tuple[int, int], tuple[int, int]]] = {
 class Building(BaseModel):
     """A rectangle from its top-left cell, with a door on its bottom row `door` cells from the
     left. A house blocks movement all over but at its door. A pen is a fence around a yard: only
-    its edge blocks, the door is its gate, and its animals are in the yard."""
+    its edge blocks, and the door is its gate."""
 
     kind: BuildingKind = "house"
     x: int
@@ -81,7 +80,6 @@ class Building(BaseModel):
     width: int = Field(ge=1)
     height: int = Field(ge=1)
     door: int = Field(ge=0)
-    animals: list[Animal] = Field(default=[], max_length=MAX_OBJECTS)
 
     @model_validator(mode="after")
     def check_door(self) -> Self:
@@ -89,9 +87,6 @@ class Building(BaseModel):
             raise ValueError(f"door {self.door} is past the {self.width}-cell-wide {self.kind}")
         if self.kind == "pen" and not (self.height >= 3 and 0 < self.door < self.width - 1):
             raise ValueError("a pen needs a yard, and its gate off the fence's corners")
-        for a in self.animals:
-            if self.kind != "pen" or not self.in_yard(self.x + a.dx, self.y + a.dy):
-                raise ValueError(f"{a.kind} at ({a.dx}, {a.dy}) is not in the {self.kind}'s yard")
         return self
 
     def in_yard(self, x: int, y: int) -> bool:
@@ -160,9 +155,29 @@ class GameMap(BaseModel):
     )
     boundary: Boundary = "wall"
     buildings: list[Building] = Field(default=[], max_length=MAX_OBJECTS)
+    animals: list[Animal] = Field(default=[], max_length=MAX_OBJECTS)
     crops: list[Crop] = Field(default=[], max_length=MAX_OBJECTS)
     decor: list[Decor] = Field(default=[], max_length=MAX_OBJECTS)
     props: list[Prop] = Field(default=[], max_length=MAX_OBJECTS)
+
+    @model_validator(mode="before")
+    @classmethod
+    def lift_pen_animals(cls, data: Any) -> Any:
+        """A map saved when animals belonged to a pen, `dx` and `dy` from its top-left, has them
+        on the map instead, on the same cells."""
+        if not isinstance(data, dict) or not isinstance(data.get("buildings"), list):
+            return data
+        lifted = [
+            {"kind": a.get("kind"), "x": b["x"] + a["dx"], "y": b["y"] + a["dy"]}
+            for b in data["buildings"]
+            if isinstance(b, dict) and isinstance(b.get("animals"), list)
+            for a in b["animals"]
+            if isinstance(a, dict)
+            and all(isinstance(n, int) for n in (b.get("x"), b.get("y"), a.get("dx"), a.get("dy")))
+        ]
+        if not lifted:
+            return data
+        return {**data, "animals": [*(data.get("animals") or []), *lifted]}
 
     @model_validator(mode="after")
     def check_shape(self) -> Self:
@@ -175,6 +190,9 @@ class GameMap(BaseModel):
         for obj in self.objects:
             if not (0 <= obj.x < self.width and 0 <= obj.y < self.height):
                 raise ValueError(f"object {obj.kind!r} at ({obj.x}, {obj.y}) is outside the map")
+        for a in self.animals:
+            if not (0 <= a.x < self.width and 0 <= a.y < self.height):
+                raise ValueError(f"{a.kind} at ({a.x}, {a.y}) is outside the map")
         for crop in self.crops:
             if not (0 <= crop.x < self.width and 0 <= crop.y < self.height):
                 raise ValueError(f"{crop.plant} at ({crop.x}, {crop.y}) is outside the map")

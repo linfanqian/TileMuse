@@ -88,6 +88,7 @@ const map = {
   objects: [],
   boundary: 'wall',
   buildings: [],
+  animals: [],
   crops: [],
   decor: [],
   props: [],

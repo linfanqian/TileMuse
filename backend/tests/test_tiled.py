@@ -284,12 +284,11 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
     assert [(p.layer, p.kind) for p in listed] == [
         *(("object", k.value) for k in kit.objects),
         *(("building", k) for k in buildings),
-        *(("animal", k) for k in (kit.animals if "pen" in buildings else [])),
+        *(("animal", k) for k in kit.animals),
         *(("prop", k) for k in kit.props),
         *(("decor", k) for k in kit.decor),
     ]
     floor = [[Tile.FLOOR] * W for _ in range(H)]
-    pen = Building(kind="pen", x=1, y=1, width=4, height=4, door=1)
     for p in listed:
         x, y = 2, 2
         layer = "scenery"
@@ -319,8 +318,8 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
             assert drawn == p.tiles, p.kind
             continue
         if p.layer == "animal":
-            herd = pen.model_copy(update={"animals": [Animal(kind=p.kind, dx=1, dy=1)]})
-            game_map = GameMap(width=W, height=H, tiles=floor, buildings=[herd])
+            animal = Animal(kind=p.kind, x=x, y=y)
+            game_map = GameMap(width=W, height=H, tiles=floor, animals=[animal])
             assert (p.size, p.blocking) == ((1, 1), False)
             layer = "decor"
         elif p.layer == "prop":
@@ -405,10 +404,9 @@ def test_a_pen_exports_a_blocking_fence_a_gate_and_animals_that_do_not_block():
     from app.models import Animal, Building
 
     tiles = [[Tile.FLOOR] * 7 for _ in range(6)]
-    pen = Building(
-        kind="pen", x=1, y=1, width=5, height=4, door=2, animals=[Animal(kind="cow", dx=2, dy=1)]
-    )
-    out = to_tiled(GameMap(width=7, height=6, tiles=tiles, buildings=[pen]), "farm")
+    pen = Building(kind="pen", x=1, y=1, width=5, height=4, door=2)
+    cow = Animal(kind="cow", x=3, y=2)
+    out = to_tiled(GameMap(width=7, height=6, tiles=tiles, buildings=[pen], animals=[cow]), "farm")
     shift = out["height"] - 6
     (tileset,) = out["tilesets"]
     blocking = {tileset["firstgid"] + tile["id"] for tile in tileset["tiles"]}

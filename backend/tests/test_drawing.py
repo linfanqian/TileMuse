@@ -433,9 +433,9 @@ def _pen_map() -> GameMap:
     from app.models import Animal, Building
 
     tiles = [[Tile.FLOOR] * 8 for _ in range(6)]
-    animals = [Animal(kind="sheep", dx=1, dy=1), Animal(kind="cow", dx=4, dy=2)]
-    pen = Building(kind="pen", x=1, y=1, width=6, height=4, door=3, animals=animals)
-    return GameMap(width=8, height=6, tiles=tiles, buildings=[pen])
+    animals = [Animal(kind="sheep", x=2, y=2), Animal(kind="cow", x=5, y=3)]
+    pen = Building(kind="pen", x=1, y=1, width=6, height=4, door=3)
+    return GameMap(width=8, height=6, tiles=tiles, buildings=[pen], animals=animals)
 
 
 def test_a_pen_draws_a_fence_with_posts_by_its_gate_and_animals_in_its_yard():
@@ -465,7 +465,17 @@ def test_a_pen_draws_a_fence_with_posts_by_its_gate_and_animals_in_its_yard():
     assert animals == {(2, 2): ids["sheep"], (5, 3): ids["cow"]}
 
 
-def test_a_pen_skips_an_animal_on_a_cell_painted_to_void():
+def test_an_animal_draws_outside_a_pen_too():
+    from app.models import Animal
+
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    game_map = _pen_map()
+    game_map.animals = [Animal(kind="cow", x=0, y=5)]
+    drawing = draw(game_map, "farm")
+    assert drawing.decor[5 + drawing.shift][0] == ids["cow"]
+
+
+def test_an_animal_on_a_cell_painted_to_void_is_not_drawn():
     ids = {e.name: e.id for e in load_tileset().catalog.entries}
     game_map = _pen_map()
     game_map.tiles[2][2] = Tile.VOID
@@ -549,3 +559,20 @@ def test_decor_hides_under_every_cell_of_a_prop():
     )
     assert shown_decor(game_map, {"grave": (1, 2)}) == [decor[2]]
     assert shown_decor(game_map, {}) == decor[1:]
+
+
+def test_decor_shows_in_a_pens_yard_and_hides_under_its_fence():
+    from app.models import Decor
+
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    kit = load_tileset().kits["farm"]
+    game_map = _pen_map()
+    game_map.decor = [
+        Decor(kind="rocks", x=3, y=2),
+        Decor(kind="rocks", x=1, y=1),
+        Decor(kind="rocks", x=2, y=2),  # Under the sheep, which hides it.
+    ]
+    drawing = draw(game_map, "farm")
+    assert drawing.scenery[2 + drawing.shift][3] == ids[kit.decor["rocks"]]
+    assert drawing.scenery[1 + drawing.shift][1] is None
+    assert drawing.scenery[2 + drawing.shift][2] is None

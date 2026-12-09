@@ -1,5 +1,11 @@
 // Saves the user's work in localStorage, so a reload or a closed tab doesn't lose it.
-import type { Explanation, GameMap, MapSpec, Violation } from './api/client'
+import type {
+  Building,
+  Explanation,
+  GameMap,
+  MapSpec,
+  Violation,
+} from './api/client'
 import type { InterviewState } from './features/interview/Interview'
 import type { Turn } from './features/interview/Transcript'
 
@@ -106,6 +112,41 @@ function readInterview(v: unknown): InterviewState | null {
   return { turns: v.turns, draft: v.draft, spec: v.spec }
 }
 
+// A map saved when animals belonged to a pen, `dx` and `dy` from its top-left, has them on the
+// map instead, on the same cells.
+type OldPen = Building & {
+  animals?: {
+    kind: GameMap['animals'][number]['kind']
+    dx: number
+    dy: number
+  }[]
+}
+function liftAnimals(map: GameMap): GameMap {
+  const pens = (map.buildings ?? []) as OldPen[]
+  if (!pens.some((b) => b.animals)) return map
+  return {
+    ...map,
+    buildings: pens.map(({ kind, x, y, width, height, door }) => ({
+      kind,
+      x,
+      y,
+      width,
+      height,
+      door,
+    })),
+    animals: [
+      ...(map.animals ?? []),
+      ...pens.flatMap((b) =>
+        (b.animals ?? []).map((a) => ({
+          kind: a.kind,
+          x: b.x + a.dx,
+          y: b.y + a.dy,
+        })),
+      ),
+    ],
+  }
+}
+
 function readEditor(v: unknown): EditorState | null {
   if (
     !isObject(v) ||
@@ -121,7 +162,7 @@ function readEditor(v: unknown): EditorState | null {
   return {
     spec: v.spec,
     seed: v.seed as number,
-    map: v.map,
+    map: liftAnimals(v.map),
     violations: v.violations,
     explanations: v.explanations,
     chat: v.chat,

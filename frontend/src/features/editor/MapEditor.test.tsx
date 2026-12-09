@@ -25,6 +25,7 @@ const start: GameMap = {
   height: 3,
   boundary: 'wall',
   buildings: [],
+  animals: [],
   crops: [],
   decor: [],
   props: [],
@@ -273,9 +274,7 @@ const village: GameMap = {
   height: 5,
   tiles: Array.from({ length: 5 }, () => [0, 0, 0, 0, 0, 0]),
   objects: [{ kind: 'player_spawn', x: 0, y: 0 }],
-  buildings: [
-    { kind: 'house', x: 1, y: 1, width: 3, height: 2, door: 1, animals: [] },
-  ],
+  buildings: [{ kind: 'house', x: 1, y: 1, width: 3, height: 2, door: 1 }],
 }
 
 test('selects, moves, and erases a house as one thing', () => {
@@ -310,9 +309,7 @@ test('selects, moves, and erases a house as one thing', () => {
 test('an object moves into a pen yard', () => {
   const farm = {
     ...village,
-    buildings: [
-      { kind: 'pen', x: 1, y: 1, width: 4, height: 3, door: 1, animals: [] },
-    ],
+    buildings: [{ kind: 'pen', x: 1, y: 1, width: 4, height: 3, door: 1 }],
   } satisfies GameMap
   const { onChange, cell } = setup(farm)
   fireEvent.click(cell(0, 0))
@@ -1019,6 +1016,7 @@ const field: GameMap = {
   ],
   objects: [{ kind: 'chest', x: 3, y: 0 }],
   buildings: [],
+  animals: [],
   crops: [{ plant: 'wheat', stage: 2, x: 0, y: 0 }],
   decor: [{ kind: 'sunflower', x: 2, y: 0 }],
   props: [],
@@ -1528,10 +1526,11 @@ test('the place panel groups everything the kit can place and searches it by nam
     within(panel)
       .queryAllByRole('heading')
       .map((h) => h.textContent)
-  // No title, and no animals until a pen can take them.
+  // No title.
   expect(headings()).toEqual([
     'Gameplay · 1',
     'Buildings · 2',
+    'Animals · 1',
     'Scenery · 1',
     'Items · 1',
     'Ground details · 1',
@@ -1544,6 +1543,7 @@ test('the place panel groups everything the kit can place and searches it by nam
   fireEvent.change(search, { target: { value: 'e' } })
   expect(headings()).toEqual([
     'Buildings · 2',
+    'Animals · 1',
     'Scenery · 1',
     'Ground details · 1',
   ])
@@ -1558,6 +1558,71 @@ test('the place panel groups everything the kit can place and searches it by nam
   // Esc closes it.
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+// Two pens side by side, each with a yard of 2 x 2, and a sheep in the first.
+const farmyard: GameMap = {
+  ...start,
+  width: 9,
+  height: 4,
+  tiles: Array.from({ length: 4 }, () => Array<0>(9).fill(0)),
+  objects: [],
+  buildings: [
+    { kind: 'pen', x: 0, y: 0, width: 4, height: 4, door: 1 },
+    { kind: 'pen', x: 5, y: 0, width: 4, height: 4, door: 1 },
+  ],
+  animals: [{ kind: 'sheep', x: 1, y: 1 }],
+}
+
+test('an animal places in a pen, and is selected, moved, and erased alone', async () => {
+  const animals = decorated.placeables!.filter((p) => p.layer === 'animal')
+  vi.mocked(client.drawMap).mockResolvedValue({
+    ...drawingOf(farmyard),
+    placeables: animals,
+  })
+  const { onChange, cell, container } = setup(farmyard)
+  const herds = () => onChange.mock.lastCall?.[0].animals
+  const blocked = () => container.querySelectorAll('.drag-ghost.blocked')
+
+  // On a fence, or on the sheep, the preview is red and a click places nothing, saying what
+  // is in the way.
+  await choose('sheep')
+  fireEvent.mouseEnter(cell(0, 1))
+  expect(blocked()).toHaveLength(1)
+  fireEvent.click(cell(0, 1))
+  fireEvent.mouseEnter(cell(1, 1))
+  expect(blocked()).toHaveLength(1)
+  fireEvent.click(cell(1, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toContain(
+    "Can't place there: (1, 1) · floor · pen · sheep is in the way.",
+  )
+  // Outside the pens it places too.
+  fireEvent.mouseEnter(cell(4, 2))
+  expect(blocked()).toHaveLength(0)
+  fireEvent.click(cell(4, 2))
+  expect(herds()).toEqual([
+    { kind: 'sheep', x: 1, y: 1 },
+    { kind: 'sheep', x: 4, y: 2 },
+  ])
+
+  // A click selects the sheep, not its pen, and a click on a free cell moves it there.
+  fireEvent.click(screen.getByRole('button', { name: 'select' }))
+  fireEvent.click(cell(1, 1))
+  expect(cell(1, 1).getAttribute('aria-selected')).toBe('true')
+  expect(cell(0, 0).getAttribute('aria-selected')).toBe('false')
+  expect(cell(1, 1).getAttribute('aria-label')).toBe(
+    '(1, 1) · floor · pen · sheep',
+  )
+  fireEvent.click(cell(7, 1))
+  expect(herds()).toEqual([
+    { kind: 'sheep', x: 7, y: 1 },
+    { kind: 'sheep', x: 4, y: 2 },
+  ])
+
+  fireEvent.click(screen.getByRole('button', { name: 'erase' }))
+  fireEvent.click(cell(7, 1))
+  expect(herds()).toEqual([{ kind: 'sheep', x: 4, y: 2 }])
 })
 
 test('places the chosen decoration where it fits, previewing the cells it covers', async () => {
@@ -1634,7 +1699,6 @@ test('a house or pen places at its size by click, and at the size dragged, withi
     width: 3,
     height: 2,
     door: 1,
-    animals: [],
   })
 })
 
@@ -1659,7 +1723,6 @@ test('a drag sizes a house or pen to the box it spans, clamped to its limits', a
     width: 4,
     height: 3,
     door: 2,
-    animals: [],
   })
 })
 
@@ -1673,7 +1736,7 @@ test('a house dragged up and left grows that way, no wider or shorter than it ca
   fireEvent.mouseEnter(cell(0, 1), held)
   fireEvent.mouseUp(window)
   expect(onChange.mock.lastCall?.[0].buildings).toEqual([
-    { kind: 'house', x: 1, y: 1, width: 4, height: 2, door: 2, animals: [] },
+    { kind: 'house', x: 1, y: 1, width: 4, height: 2, door: 2 },
   ])
 })
 
