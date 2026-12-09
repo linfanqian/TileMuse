@@ -245,9 +245,9 @@ export function moveObject(
   return { ...map, objects: map.objects.with(i, { ...map.objects[i], x, y }) }
 }
 
-// Moves the building covering `from` so that cell lands on (x, y), keeping its shape. Does
-// nothing if it would leave the map or cover anything but floor: an object, a prop, or another
-// building.
+// Moves the building covering `from` so that cell lands on (x, y), keeping its shape, and a
+// pen carries the animals in its yard. Does nothing if it would leave the map or cover anything
+// but floor: an object, an animal, a prop, or another building.
 export function moveBuilding(
   map: GameMap,
   from: { x: number; y: number },
@@ -260,6 +260,13 @@ export function moveBuilding(
   const b = map.buildings[i]
   const moved = { ...b, x: b.x + x - from.x, y: b.y + y - from.y }
   if (moved.x === b.x && moved.y === b.y) return map
+  const dx = moved.x - b.x
+  const dy = moved.y - b.y
+  const animals = map.animals ?? []
+  const herd = herdOf(full(map), { ...NONE, buildings: [i] })
+  const loose = new Set(
+    animals.flatMap((a, k) => (herd.includes(k) ? [] : [cellKey(a.x, a.y)])),
+  )
   const objects = indexObjects(map)
   const props = indexProps(map, sizes)
   const others = indexBuildings({
@@ -272,12 +279,19 @@ export function moveBuilding(
       if (
         map.tiles[cy]?.[cx] !== 0 ||
         objects.has(key) ||
+        loose.has(key) ||
         others.has(key) ||
         props.has(key)
       )
         return map
     }
-  return { ...map, buildings: map.buildings.with(i, moved) }
+  return {
+    ...map,
+    buildings: map.buildings.with(i, moved),
+    animals: animals.map((a, k) =>
+      herd.includes(k) ? { ...a, x: a.x + dx, y: a.y + dy } : a,
+    ),
+  }
 }
 
 // The cells on a straight line from one cell to another, both ends included, so a fast drag

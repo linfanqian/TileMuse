@@ -661,9 +661,12 @@ test('a pen carries the animals in its yard, once if they are picked too', () =>
   expect(movePieces(farmyard, pen, 0, 1).animals).toEqual(carried)
   const both = { ...pen, animals: [0] }
   expect(movePieces(farmyard, both, 0, 1).animals).toEqual(carried)
+  // Moved alone too.
+  expect(moveBuilding(farmyard, { x: 2, y: 2 }, 2, 3).animals).toEqual(carried)
   // Not onto an animal outside it.
   const outside = placePiece(farmyard, sheep, 4, 1)
   expect(movePieces(outside, pen, 1, 0)).toBe(outside)
+  expect(moveBuilding(outside, { x: 2, y: 2 }, 3, 2)).toBe(outside)
   expect(
     piecesIn(farmyard, boxOf({ x: 0, y: 0 }, { x: 3, y: 3 })),
   ).toMatchObject({ buildings: [0], animals: [0] })
