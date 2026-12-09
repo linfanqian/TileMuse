@@ -981,12 +981,8 @@ test('a select drag boxes everything in it, which then moves together as one edi
   drag(cell, [0, 0], [3, 1])
   expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(2, 0)', '(3, 0)'])
   expect(onChange).not.toHaveBeenCalled()
-  // A free cell does nothing until a selected cell is clicked to move from.
-  fireEvent.click(cell(4, 1))
-  expect(selectedCells()).toEqual([])
-  drag(cell, [0, 0], [3, 1])
-  fireEvent.click(cell(1, 0))
-  fireEvent.click(cell(2, 1))
+  // The move is measured from where the box began, (0, 0).
+  fireEvent.click(cell(1, 1))
   expect(onChange).toHaveBeenCalledTimes(1)
   const moved = onChange.mock.lastCall?.[0]
   expect(moved.objects).toEqual([{ kind: 'chest', x: 4, y: 1 }])
@@ -1036,9 +1032,13 @@ test('Shift, Ctrl, or Cmd adds things to the selection, or takes them out', () =
   // A box with Shift adds what it holds.
   drag(cell, [1, 0], [2, 1], { shiftKey: true })
   expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(2, 0)', '(3, 0)'])
-  // Taking out the grab point, (2, 0), left none, so a click on a selected cell sets it.
+  // Taking out the grab point, (2, 0), left none, so the Shift box set it where it began,
+  // (1, 0): moving from there to (4, 1) would take the chest off the map.
   fireEvent.click(cell(4, 1))
   expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't move there: it would go off the map.",
+  )
   drag(cell, [0, 0], [3, 0])
   fireEvent.click(cell(1, 0), { shiftKey: true })
   fireEvent.click(cell(1, 0), { shiftKey: true })
@@ -1092,4 +1092,19 @@ test('a Shift box released outside the window still adds to the selection', () =
   const moved = onChange.mock.lastCall?.[0]
   expect(moved.objects).toEqual([{ kind: 'chest', x: 4, y: 1 }])
   expect(moved.ground[1]).toEqual([0, 2, 2, 0, 0, 0])
+})
+
+test('a box begun on a free cell moves from there, and a click there does nothing', () => {
+  const { onChange, cell } = setup(field)
+  drag(cell, [4, 1], [2, 0])
+  expect(selectedCells()).toEqual(['(2, 0)', '(3, 0)'])
+  fireEvent.click(cell(4, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(selectedCells()).toEqual(['(2, 0)', '(3, 0)'])
+  fireEvent.click(cell(3, 2))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const moved = onChange.mock.lastCall?.[0]
+  expect(moved.objects).toEqual([{ kind: 'chest', x: 2, y: 1 }])
+  expect(moved.decor).toEqual([{ kind: 'sunflower', x: 1, y: 1 }])
 })

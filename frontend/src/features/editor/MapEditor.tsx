@@ -492,6 +492,7 @@ export default function MapEditor({
     // A release seen in the window is followed by a click, which the box takes.
     const end = (clicks: boolean) => {
       const add = boxFrom.current?.add ?? false
+      const from = boxFrom.current?.cell ?? null
       boxFrom.current = null
       stroked.current = clicks
       setDragBox(null)
@@ -501,7 +502,13 @@ export default function MapEditor({
       setGroup(
         isEmpty(pieces)
           ? null
-          : { map, pieces, grab: add ? (held?.grab ?? selected) : null },
+          : {
+              map,
+              pieces,
+              // Moves are measured from where the box began, unless it adds to a group
+              // that has a grab point already.
+              grab: (add ? (held?.grab ?? selected) : null) ?? from,
+            },
       )
     }
     const release = () => end(true)
@@ -537,8 +544,9 @@ export default function MapEditor({
     )
   }
 
-  // With things selected together, a click on one of them makes it the grab point, and a
-  // click on a free cell then moves them all by its offset from there. Returns false when the
+  // With things selected together, a click on one of them makes it the grab point (a box
+  // starts with it where the box began), and a click on a free cell moves them all by its
+  // offset from there. Returns false when the
   // click is left to the single selection, which drops the group.
   function moveGroup(x: number, y: number): boolean {
     if (!held) return false
@@ -546,6 +554,7 @@ export default function MapEditor({
       setGroup({ ...held, grab: { x, y } })
       return true
     }
+    if (held.grab?.x === x && held.grab.y === y) return true
     // Objects and buildings can land on decor, so with them in the group a click on decor
     // moves there, as with one selected; a click on anything else selects that.
     const piece = pieceAt(map, x, y)
