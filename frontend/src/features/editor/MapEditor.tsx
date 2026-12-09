@@ -693,11 +693,11 @@ export default function MapEditor({
       held.pieces.objects.length > 0 ||
       held.pieces.buildings.length > 0 ||
       held.pieces.props.length > 0
-    // With objects or animals in the group, a click on a pen's yard moves there.
+    // A group with no building or tilled ground moves to a click on a pen's yard.
     const pen =
       piece.buildings.length === 1 ? map.buildings[piece.buildings[0]] : null
     const intoYard =
-      held.pieces.objects.length + held.pieces.animals.length > 0 &&
+      held.pieces.buildings.length + held.pieces.tilled.length === 0 &&
       !!pen &&
       inYard(pen, x, y)
     const target =
