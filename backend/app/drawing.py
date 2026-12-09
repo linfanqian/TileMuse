@@ -57,7 +57,14 @@ from app.tileset import (
     WallPiece,
     load_tileset,
 )
-from app.walkable import BLOCKING_KINDS, is_outside, outside_sides, shown_decor
+from app.walkable import (
+    BLOCKING_KINDS,
+    SIDE_STEPS,
+    door_way,
+    is_outside,
+    outside_sides,
+    shown_decor,
+)
 
 Cell = tuple[int, int]  # x, y
 Layer = list[list[int | None]]  # [y][x] sheet ids; None draws nothing
@@ -307,7 +314,7 @@ def _forest(
     h, w = len(tiles), len(tiles[0])
     blocked = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] in (Tile.WALL, Tile.VOID)}
     doors = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR}
-    clearing = {cell for x, y in doors for cell in (_door_way(tiles, x, y) or (None, []))[1]}
+    clearing = {cell for x, y in doors for cell in (door_way(tiles, (x, y)) or (None, []))[1]}
     near_door = {(x + dx, y + dy) for x, y in doors for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
     lone = {
         (x, y)
@@ -339,9 +346,6 @@ def _tree_piece(trees: set[Cell], x: int, y: int, w: int, h: int) -> ForestPiece
         if 0 <= x + dx < w and 0 <= y + dy < h and (x + dx, y + dy) not in trees
     ]
     return cast(ForestPiece, opened[0] if len(opened) == 1 else "lone" if opened else "c")
-
-
-SIDE_STEPS = ((0, -1), (0, 1), (-1, 0), (1, 0))  # the order of `outside_sides`
 
 
 def _cell_hash(x: int, y: int) -> int:
@@ -616,25 +620,8 @@ def _door(
 
 def _door_side(tiles: list[list[Tile]], x: int, y: int) -> Side | None:
     """The wall a door is in. None for a door that leads nowhere."""
-    way = _door_way(tiles, x, y)
-    return way[0] if way else None
-
-
-def _door_way(tiles: list[list[Tile]], x: int, y: int) -> tuple[Side, list[Cell]] | None:
-    """The side a door leads out of, and the void cells straight out from it to the map's edge:
-    the first side, top, bottom, left, then right, that faces the outside and whose way out
-    doesn't run into the map again. None for a door inside the room or beside a hole."""
-    sides: tuple[Side, ...] = ("top", "bottom", "left", "right")
-    h, w = len(tiles), len(tiles[0])
-    for side, (dx, dy), out in zip(sides, SIDE_STEPS, outside_sides(tiles, (x, y)), strict=True):
-        cx, cy = x + dx, y + dy
-        way: list[Cell] = []
-        while out and 0 <= cx < w and 0 <= cy < h and tiles[cy][cx] == Tile.VOID:
-            way.append((cx, cy))
-            cx, cy = cx + dx, cy + dy
-        if out and not (0 <= cx < w and 0 <= cy < h):
-            return side, way
-    return None
+    way = door_way(tiles, (x, y))
+    return cast(Side, way[0]) if way else None
 
 
 def _object_tile(kit: ThemeKit, entries: dict[str, TileEntry], kind: str) -> int | None:

@@ -102,14 +102,36 @@ def outside_sides(tiles: Sequence[Sequence[Tile]], cell: Cell) -> tuple[bool, bo
     )
 
 
+SIDES = ("top", "bottom", "left", "right")  # the order of `outside_sides`
+SIDE_STEPS = ((0, -1), (0, 1), (-1, 0), (1, 0))
+
+
+def door_way(tiles: Sequence[Sequence[Tile]], cell: Cell) -> tuple[str, list[Cell]] | None:
+    """The side a door leads out of, and the void cells straight out from it to the map's edge:
+    the first side in `SIDES` that faces the outside and whose way out doesn't run into the map
+    again. None for a door inside the room or beside a hole."""
+    x, y = cell
+    for side, (dx, dy), out in zip(SIDES, SIDE_STEPS, outside_sides(tiles, cell), strict=True):
+        if not out:
+            continue
+        way: list[Cell] = []
+        cx, cy = x + dx, y + dy
+        while 0 <= cy < len(tiles) and 0 <= cx < len(tiles[cy]) and tiles[cy][cx] == Tile.VOID:
+            way.append((cx, cy))
+            cx, cy = cx + dx, cy + dy
+        if not (0 <= cy < len(tiles) and 0 <= cx < len(tiles[cy])):
+            return side, way
+    return None
+
+
 def exits(tiles: Sequence[Sequence[Tile]]) -> list[Cell]:
-    """Door tiles that lead out of the map, row by row: those next to the outside. A door tile
-    inside the room leads nowhere, so it isn't one."""
+    """Door tiles that lead out of the map, row by row: those with a way out (see door_way). A
+    door tile inside the room, or beside a hole that runs back into the map, leads nowhere."""
     return [
         (x, y)
         for y, row in enumerate(tiles)
         for x, tile in enumerate(row)
-        if tile == Tile.DOOR and any(outside_sides(tiles, (x, y)))
+        if tile == Tile.DOOR and door_way(tiles, (x, y))
     ]
 
 
