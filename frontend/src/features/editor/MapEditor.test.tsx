@@ -1003,13 +1003,24 @@ test('Shift, Ctrl, or Cmd adds things to the selection, or takes them out', () =
   fireEvent.click(cell(2, 0), { shiftKey: true })
   fireEvent.click(cell(0, 0), { ctrlKey: true })
   expect(selectedCells()).toEqual(['(0, 0)', '(2, 0)', '(3, 0)'])
+  // On a Mac, Control-click comes as a context menu instead.
+  fireEvent.contextMenu(cell(2, 0), { ctrlKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(3, 0)'])
+  fireEvent.click(cell(2, 0), { metaKey: true })
+  expect(selectedCells()).toEqual(['(0, 0)', '(2, 0)', '(3, 0)'])
   fireEvent.click(cell(2, 0), { metaKey: true })
   expect(selectedCells()).toEqual(['(0, 0)', '(3, 0)'])
   // A box with Shift adds what it holds.
   drag(cell, [1, 0], [2, 1], { shiftKey: true })
   expect(selectedCells()).toEqual(['(0, 0)', '(1, 0)', '(2, 0)', '(3, 0)'])
-  // The move is measured from the last thing clicked in: the tilled cell at (0, 0).
-  fireEvent.click(cell(0, 1))
+  // Taking out the grab point, (2, 0), left none, so a click on a selected cell sets it.
+  fireEvent.click(cell(4, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  drag(cell, [0, 0], [3, 0])
+  fireEvent.click(cell(1, 0), { shiftKey: true })
+  fireEvent.click(cell(1, 0), { shiftKey: true })
+  // The move is measured from the last thing clicked in: the tilled cell at (1, 0).
+  fireEvent.click(cell(1, 1))
   expect(onChange).toHaveBeenCalledTimes(1)
   const moved = onChange.mock.lastCall?.[0]
   expect(moved.objects).toEqual([{ kind: 'chest', x: 3, y: 1 }])

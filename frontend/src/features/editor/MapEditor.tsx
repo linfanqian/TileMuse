@@ -777,6 +777,12 @@ export default function MapEditor({
                     aria-label={describe({ x, y })}
                     aria-selected={isSelected}
                     onClick={(event) => click(event, x, y)}
+                    onContextMenu={(event) => {
+                      // On a Mac, Control-click opens this menu instead of clicking.
+                      if (tool !== 'select' || !event.ctrlKey) return
+                      event.preventDefault()
+                      click(event, x, y)
+                    }}
                     onMouseDown={(event) => press(event, x, y)}
                     onMouseEnter={(event) => {
                       setHover.current?.({ x, y })
