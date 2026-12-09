@@ -1363,17 +1363,27 @@ function DecorationPicker({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const root = useRef<HTMLSpanElement>(null)
-  // A press outside, or Esc, closes it.
+  // A press outside, or Esc, closes it. A press on the map only closes it: the map doesn't see
+  // that press or its click, so it doesn't place what was chosen before.
   useEffect(() => {
     if (!open) return
+    const swallow = (e: Event) => e.stopPropagation()
+    const release = () =>
+      setTimeout(() => window.removeEventListener('click', swallow, true))
     const away = (e: globalThis.MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false)
+      const target = e.target as Element
+      if (root.current?.contains(target)) return
+      setOpen(false)
+      if (!target.closest?.('[role="grid"]')) return
+      e.stopPropagation()
+      window.addEventListener('click', swallow, true)
+      window.addEventListener('mouseup', release, { capture: true, once: true })
     }
     const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    window.addEventListener('mousedown', away)
+    window.addEventListener('mousedown', away, true)
     window.addEventListener('keydown', key)
     return () => {
-      window.removeEventListener('mousedown', away)
+      window.removeEventListener('mousedown', away, true)
       window.removeEventListener('keydown', key)
     }
   }, [open])

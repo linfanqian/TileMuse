@@ -1502,6 +1502,15 @@ test('places the chosen decoration where it fits, previewing the cells it covers
     "Can't place there: (5, 3) · wall is in the way.",
   )
 
+  // A press on the map that closes the panel places nothing.
+  fireEvent.click(screen.getByRole('button', { name: 'decorations' }))
+  fireEvent.mouseDown(cell(3, 1))
+  fireEvent.mouseUp(cell(3, 1))
+  fireEvent.click(cell(3, 1))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(onChange).toHaveBeenCalledTimes(1)
+  await new Promise((done) => setTimeout(done))
+
   choose('weeds')
   fireEvent.click(cell(4, 1))
   expect(onChange.mock.lastCall?.[0].decor).toEqual([
