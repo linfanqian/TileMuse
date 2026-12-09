@@ -535,20 +535,20 @@ def test_a_forest_clump_takes_the_edge_pieces_tiled_paints(kit_name):
     """Inside one clump, TileMuse's forest pieces are the ones Tiled's terrain brush picks, with
     the clump's corners as part of the forest. TileMuse draws those corners as lone trees, so a
     whole forest never shows half a tree; Tiled's brush paints Tiny's corner pieces there."""
-    tiles = [[Tile.FLOOR] * 7 for _ in range(6)]
-    for y in range(1, 5):
-        for x in range(1, 6):
+    tiles = [[Tile.FLOOR] * 9 for _ in range(9)]
+    for y in range(4, 8):
+        for x in range(4, 8):
             tiles[y][x] = Tile.VOID  # void, so no ragged lone trees break up the clump
-    out = to_tiled(GameMap(width=7, height=6, tiles=tiles, boundary="forest"), kit_name)
+    out = to_tiled(GameMap(width=9, height=9, tiles=tiles, boundary="forest"), kit_name)
     kit = TILESET.kits[kit_name]
     ids = {e.name: e.id + FIRST_GID for e in TILESET.catalog.entries}
     sets = {s["name"]: s for s in out["tilesets"][0]["wangsets"]}
     wang = {t["tileid"] + FIRST_GID: t["wangid"][1::2] for t in sets["forest"]["wangtiles"]}
     walls = next(layer for layer in out["layers"] if layer["name"] == "walls")
-    rows = [walls["data"][y * 7 : (y + 1) * 7] for y in range(6)]
+    rows = [walls["data"][y * 9 : (y + 1) * 9] for y in range(9)]
     cells = [[g in wang or g == ids[kit.forest["lone"]] for g in row] for row in rows]
     pieces = {(x, y): g for y, row in enumerate(rows) for x, g in enumerate(row) if g in wang}
-    assert len(pieces) == 5 * 4 - 4
+    assert len(pieces) == 4 * 4 - 4
     for (x, y), g in pieces.items():
         assert tuple(wang[g]) == tuple(int(c) for c in _corners(cells, x, y)), (x, y)
 

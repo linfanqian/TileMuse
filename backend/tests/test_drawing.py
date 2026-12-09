@@ -3,7 +3,7 @@ from random import Random
 
 import pytest
 
-from app.drawing import draw
+from app.drawing import FOREST_BLOCK, draw
 from app.generator import generate
 from app.kits import read_kits
 from app.models import GameMap, Ground, Tile
@@ -187,46 +187,55 @@ def forest_walls(rows: list[str]) -> list[list[str]]:
     return [["" if t is None else names[t] for t in row] for row in drawing.walls]
 
 
+OPPOSITE = {"t": "b", "b": "t", "l": "r", "r": "l"}
 STEPS = {"t": (0, -1), "b": (0, 1), "l": (-1, 0), "r": (1, 0)}
 
 
-def misfaced(walls: list[list[str]]) -> list[tuple[int, int]]:
-    """The forest pieces that don't face the one side where no tree stands beside them. Beyond
-    the map counts as forest, and a lone tree is a tree."""
+def cut_trees(walls: list[list[str]]) -> list[tuple[int, int]]:
+    """The forest cells whose piece runs on into a neighbor that doesn't carry it on: Tiny's
+    pieces only join inside one clump's slice, where each side a piece leaves open is either
+    open ground or another clump's open side, and a clump's corners are lone trees."""
     h, w = len(walls), len(walls[0])
-    tree = {"lone", *(f"forest_green_{p}" for p in ("t", "b", "l", "r", "c"))}
-    wrong = []
+    cut = []
     for y in range(h):
         for x in range(w):
             name = walls[y][x]
             if not name.startswith("forest_green_"):
                 continue
-            opened = {
-                side
-                for side, (dx, dy) in STEPS.items()
-                if 0 <= y + dy < h and 0 <= x + dx < w and walls[y + dy][x + dx] not in tree
-            }
-            if len(opened) > 1 or opened != set(name.removeprefix("forest_green_")) - {"c"}:
-                wrong.append((x, y))
-    return wrong
+            opened = set(name.removeprefix("forest_green_")) - {"c"}
+            for side, (dx, dy) in STEPS.items():
+                if side in opened:
+                    continue
+                nx, ny = x + dx, y + dy
+                other = walls[ny][nx] if 0 <= ny < h and 0 <= nx < w else ""
+                joined = other.startswith("forest_green_") and OPPOSITE[side] not in other[13:]
+                # Beside an open side, the clump's corner is a lone tree.
+                if not joined and not (other == "lone" and opened):
+                    cut.append((x, y))
+    return cut
 
 
-def test_forest_masses_take_pieces_facing_the_floor():
+def test_forest_masses_take_clump_pieces_facing_the_floor():
     walls = forest_walls(["~~~~~~~", "~#####~", "~#...#~", "~#...#~", "~#####~", "~~~~~~~"])
     assert walls[2][1] in ("forest_green_r", "lone")
     assert walls[2][5] in ("forest_green_l", "lone")
     assert walls[4][3] in ("forest_green_t", "forest_green_b", "lone")
     assert all(name == "" for row in walls[2:4] for name in row[2:5])
-    assert not misfaced(walls)
+    assert not cut_trees(walls)
 
 
 def test_a_forest_block_is_one_clump_with_lone_trees_at_its_corners():
-    walls = forest_walls(
-        ["......", ".~~~~.", ".~~~~.", ".~~~~.", "......"]
-    )  # no ragged lone trees on void
-    assert walls[1][1:5] == ["lone", "forest_green_t", "forest_green_t", "lone"]
-    assert walls[2][1:5] == ["forest_green_l", "forest_green_c", "forest_green_c", "forest_green_r"]
-    assert walls[3][1:5] == ["lone", "forest_green_b", "forest_green_b", "lone"]
+    # Void, so no ragged lone trees, and inside one block of the grid the trees pack in.
+    walls = forest_walls(["~~~~..", "~~~~..", "~~~~..", "......", "......"])
+    assert walls[0][0:4] == ["lone", "forest_green_t", "forest_green_t", "lone"]
+    assert walls[1][0:4] == ["forest_green_l", "forest_green_c", "forest_green_c", "forest_green_r"]
+    assert walls[2][0:4] == ["lone", "forest_green_b", "forest_green_b", "lone"]
+
+
+def test_trees_pack_into_clumps_block_by_block():
+    # One wide mass across two blocks of the grid: a clump in each.
+    walls = forest_walls(["~~~~~~~~", "~~~~~~~~", "........"])
+    assert walls[0] == ["lone", "forest_green_t", "forest_green_t", "lone"] * 2
 
 
 def test_forest_pieces_have_no_corner_pieces():
@@ -237,7 +246,7 @@ def test_forest_pieces_have_no_corner_pieces():
 
 @pytest.mark.parametrize("kit", ["town", "farm"])
 @pytest.mark.parametrize("seed", range(1, 9))
-def test_generated_forest_pieces_face_the_open_ground(kit, seed, make_spec):
+def test_generated_forests_have_no_cut_trees(kit, seed, make_spec):
     spec = make_spec(kit=kit, width=28, height=20, shape="organic", boundary="forest")
     drawing = draw(generate(spec, Random(seed)), kit)
     names = {e.id: e.name for e in load_tileset().catalog.entries}
@@ -247,7 +256,7 @@ def test_generated_forest_pieces_face_the_open_ground(kit, seed, make_spec):
         for row in drawing.walls
     ]
     assert any(name.startswith("forest_green_") for row in walls for name in row)
-    assert not misfaced(walls)
+    assert not cut_trees(walls)
 
 
 def test_forest_draws_grass_under_the_void():
@@ -268,7 +277,7 @@ def test_a_door_opens_a_clearing_out_to_the_edge():
     assert walls[0][3] == walls[1][3] == walls[2][3] == ""
     assert walls[1][2] in ("forest_green_r", "lone")
     assert walls[0][2] in ("forest_green_r", "lone")
-    assert not misfaced(walls)
+    assert not cut_trees(walls)
 
 
 def test_a_door_clears_only_the_side_it_leads_out_of():
@@ -281,7 +290,9 @@ def test_a_door_clears_only_the_side_it_leads_out_of():
 
 
 @pytest.mark.parametrize("seed", range(1, 4))
-def test_a_forest_door_changes_only_the_trees_beside_it_and_its_way_out(seed, make_spec):
+def test_a_forest_door_repacks_only_the_blocks_it_touches(seed, make_spec):
+    """Trees beyond the forest blocks that hold the door, its clearing, and the cells around
+    the door keep their pieces."""
     spec = make_spec(kit="town", width=24, height=16, shape="organic", boundary="forest")
     game_map = generate(spec, Random(seed))
     before = draw(game_map, "town").walls
@@ -298,11 +309,10 @@ def test_a_forest_door_changes_only_the_trees_beside_it_and_its_way_out(seed, ma
                 for cx, t in enumerate(r)
                 if t != before[cy][cx]
             }
-            cleared = {(x, y)} | {(cx, cy) for cx, cy in changed if after[cy][cx] is None}
-            near = {
-                (cx + dx, cy + dy) for cx, cy in cleared for dx in (-1, 0, 1) for dy in (-1, 0, 1)
-            }
-            assert changed <= near, (x, y)
+            cleared = {(cx, cy) for cx, cy in changed if after[cy][cx] is None}
+            near = {(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+            touched = {(cx // FOREST_BLOCK, cy // FOREST_BLOCK) for cx, cy in cleared | near}
+            assert all((cx // FOREST_BLOCK, cy // FOREST_BLOCK) in touched for cx, cy in changed)
 
 
 def test_forest_gives_a_ragged_edge_of_lone_trees():
@@ -404,7 +414,7 @@ def test_forest_town_matches_golden(make_spec):
     spec = make_spec(kit="town", width=24, height=18, shape="organic", boundary="forest", doors=2)
     drawing = draw(generate(spec, Random(7)), "town")
     assert hashlib.sha256(drawing.model_dump_json(exclude={"scenery"}).encode()).hexdigest() == (
-        "4547f829e0a7b1b372daf82f325c8b3095c081edd2a6c3b5d58299fcf0996d66"
+        "9a9aeb37708b269dcf56a963994d1303fcfa6852c3edc0a125917464dc0e3711"
     )
 
 

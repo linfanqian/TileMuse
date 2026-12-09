@@ -28,11 +28,11 @@ Rules, from the tileset README:
 - A wall piece and a door's side come from which neighbors are outside the map, not from where
   the cell is, so the same rules draw any outline.
 - A forest boundary, in a kit with forest pieces, draws trees over grass on every wall and void
-  cell instead of walls. As a wall's piece does, each takes the piece for the one side where
-  open ground shows, from its own neighbors only; cells beyond the drawing count as forest, so
-  the mass runs off its edge. A cell with open ground on two or more sides, and a few wall
-  cells along the floor picked by a hash, take a lone tree, which gives the forest a ragged
-  inner edge. A door's void cells straight out to the drawing's edge, on the side it leads out
+  cell instead of walls. Tiny's tree pieces straddle cell edges and only join inside a whole
+  rectangle, so the trees pack into rectangular clumps, each block of a fixed grid on its own:
+  a change only repacks the blocks it touches. The cells no clump covers, and a few wall cells
+  along the floor picked by a hash, take a lone tree, which gives the forest a ragged inner
+  edge. A door's void cells straight out to the drawing's edge, on the side it leads out
   of, are a clearing, so the way out shows.
 - A wall with the outside only at one diagonal, where the outline turns inward, is an inner
   corner, named for the corner its bend is in. Under a two-row top wall the bend is on the rim,
@@ -305,6 +305,7 @@ def _tilled_piece(game_map: GameMap, x: int, y: int) -> TilledPiece:
 
 
 LONE_TREES = 4  # About one wall cell in this many along the floor gets a lone tree.
+FOREST_BLOCK = 4  # Trees pack into clumps within blocks of this many cells across and down.
 
 
 def _forest(
@@ -327,25 +328,51 @@ def _forest(
             for dx, dy in SIDE_STEPS
         )
     }
-    trees = blocked - clearing
+    pieces = _forest_clumps(blocked - clearing - lone)
     for x, y in sorted(blocked):
         floor[y][x] = entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
         if (x, y) in clearing:
             continue
-        piece = "lone" if (x, y) in lone else _tree_piece(trees, x, y, w, h)
-        walls[y][x] = entries[kit.forest[piece]].id
+        walls[y][x] = entries[kit.forest[pieces.get((x, y), "lone")]].id
 
 
-def _tree_piece(trees: set[Cell], x: int, y: int, w: int, h: int) -> ForestPiece:
-    """A tree's piece from its own neighbors, as a wall's is: its edge faces the side with no
-    tree, and off the map the forest goes on. Tiny's corner pieces don't join their neighbors,
-    so a tree open on two sides stands alone."""
-    opened = [
-        side
-        for side, (dx, dy) in zip(("t", "b", "l", "r"), SIDE_STEPS, strict=True)
-        if 0 <= x + dx < w and 0 <= y + dy < h and (x + dx, y + dy) not in trees
-    ]
-    return cast(ForestPiece, opened[0] if len(opened) == 1 else "lone" if opened else "c")
+def _forest_clumps(trees: set[Cell]) -> dict[Cell, ForestPiece]:
+    """Packs the trees into rectangular clumps, at least 2 x 2, and gives each cell its clump's
+    piece. Tiny's pieces only join inside one clump's 3 x 3 slice and edge to edge between
+    clumps, with no inner corners, so the cells no clump covers are lone trees. Each block of
+    the map's fixed grid packs on its own, so a change only repacks the blocks it touches."""
+    blocks: dict[Cell, set[Cell]] = {}
+    for x, y in trees:
+        blocks.setdefault((x // FOREST_BLOCK, y // FOREST_BLOCK), set()).add((x, y))
+    return {cell: piece for block in blocks.values() for cell, piece in _pack(block).items()}
+
+
+def _pack(trees: set[Cell]) -> dict[Cell, ForestPiece]:
+    """Packs one block's trees into clumps, greedily from the top left (see _forest_clumps)."""
+    pieces: dict[Cell, ForestPiece] = {}
+    for y0, x0 in sorted((y, x) for x, y in trees):
+        if (x0, y0) in pieces:
+            continue
+        best = (0, 0, 0)
+        width = 0
+        while (x0 + width, y0) in trees and (x0 + width, y0) not in pieces:
+            width += 1
+            height = 1
+            while all(
+                (x, y0 + height) in trees and (x, y0 + height) not in pieces
+                for x in range(x0, x0 + width)
+            ):
+                height += 1
+            if width >= 2 and height >= 2 and width * height > best[0]:
+                best = (width * height, width, height)
+        _, width, height = best
+        for y in range(y0, y0 + height):
+            for x in range(x0, x0 + width):
+                vertical = "t" if y == y0 else "b" if y == y0 + height - 1 else ""
+                side = "l" if x == x0 else "r" if x == x0 + width - 1 else ""
+                piece = vertical + side
+                pieces[(x, y)] = cast(ForestPiece, "lone" if len(piece) == 2 else piece or "c")
+    return pieces
 
 
 def _cell_hash(x: int, y: int) -> int:
