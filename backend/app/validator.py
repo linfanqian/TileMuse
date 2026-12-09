@@ -10,8 +10,9 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from itertools import combinations, product
 
-from app.models import LANDMARKS, GameMap, MapObject, Tile, Violation
+from app.models import GameMap, MapObject, Tile, Violation
 from app.spec import MapSpec, MaxDensityRule, MinDistanceRule, ObjectKind, ZoneKind, density
+from app.tileset import load_tileset
 from app.walkable import (
     BLOCKING_KINDS,
     Cell,
@@ -33,11 +34,15 @@ def _on_wall(game_map: GameMap, obj: MapObject, walls: set[Cell]) -> bool:
     return game_map.tiles[obj.y][obj.x] == Tile.WALL or (obj.x, obj.y) in walls
 
 
-def _blocked(game_map: GameMap) -> set[Cell]:
+def _blocked(game_map: GameMap, spec: MapSpec) -> set[Cell]:
     """Cells walls and doors aside that a player can't step on: blocking objects, buildings,
     and blocking decor."""
     objects = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
-    return objects | building_walls(game_map.buildings) | decor_blocks(game_map)
+    return (
+        objects
+        | building_walls(game_map.buildings)
+        | decor_blocks(game_map, load_tileset().blocking_decor(spec.kit))
+    )
 
 
 def _off_map(game_map: GameMap, obj: MapObject) -> bool:
@@ -101,11 +106,11 @@ def _main_area(
     return best
 
 
-def _player_area(game_map: GameMap) -> set[Cell]:
+def _player_area(game_map: GameMap, spec: MapSpec) -> set[Cell]:
     """Where the player can walk: the area that reaches the most doors, starting from a spawn,
     or from a door if no spawn can be stood on. Empty if there is nowhere to start."""
     doors = exits(game_map.tiles)
-    blocked = _blocked(game_map)
+    blocked = _blocked(game_map, spec)
     spawns = [(o.x, o.y) for o in game_map.objects if o.kind == ObjectKind.PLAYER_SPAWN]
     return _main_area(game_map.tiles, blocked, spawns, set(doors)) or _main_area(
         game_map.tiles, blocked, doors, set(doors)
@@ -117,9 +122,9 @@ def _unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     it counts as reachable when the player can stand next to it. Objects on walls or off the map
     are left to _objects_on_walls and _objects_off_map."""
     doors = exits(game_map.tiles)
-    blocked = _blocked(game_map)
+    blocked = _blocked(game_map, spec)
     spawns = [(o.x, o.y) for o in game_map.objects if o.kind == ObjectKind.PLAYER_SPAWN]
-    walkable = _player_area(game_map)
+    walkable = _player_area(game_map, spec)
     if not walkable:
         # Nowhere to start from, so objects can't be judged. Every door is blocked or leads into
         # no room, so each is reported, with any spawn under a blocking object. Spawns on walls
@@ -161,7 +166,7 @@ def _unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     return violations
 
 
-def _zone_spots(game_map: GameMap) -> dict[str, list[set[Cell]]]:
+def _zone_spots(game_map: GameMap, spec: MapSpec) -> dict[str, list[set[Cell]]]:
     """What stands for each kind of zone, as the cells of each one: a house or pen's building, a
     plaza's landmark, and a farm plot's tilled cells and crops. A grove leaves only trees, so it
     has none."""
@@ -170,8 +175,9 @@ def _zone_spots(game_map: GameMap) -> dict[str, list[set[Cell]]]:
         spots[b.kind].append(
             {(b.x + dx, b.y + dy) for dy in range(b.height) for dx in range(b.width)}
         )
+    landmarks = load_tileset().kits[spec.kit].landmarks
     for d in shown_decor(game_map):
-        if d.kind in LANDMARKS:
+        if d.kind in landmarks:
             spots[ZoneKind.PLAZA].append({(d.x, d.y)})
     spots[ZoneKind.FARM_PLOT] = farm_plots(game_map)
     return spots
@@ -180,7 +186,7 @@ def _zone_spots(game_map: GameMap) -> dict[str, list[set[Cell]]]:
 def _missing_zones(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     """The spec's zones the map has too few of, counted by what stands for them. A grove is
     only trees, which the generator plants, so it is never missing."""
-    spots = _zone_spots(game_map)
+    spots = _zone_spots(game_map, spec)
     return [
         Violation(
             code="missing_zone",
@@ -196,11 +202,11 @@ def _zones_unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     to, at their first cell. A house or pen is reachable by its door, which
     _house_doors_unreachable checks."""
     kinds = {req.kind for req in spec.zones} & {ZoneKind.PLAZA, ZoneKind.FARM_PLOT}
-    spots = _zone_spots(game_map)
+    spots = _zone_spots(game_map, spec)
     zones = [(kind, cells) for kind in sorted(kinds) for cells in spots[kind]]
     if not zones:
         return []
-    walkable = _player_area(game_map)
+    walkable = _player_area(game_map, spec)
     violations = []
     for kind, cells in zones:
         near = cells.union(*(neighbors(cell) for cell in cells))
@@ -222,7 +228,7 @@ def _house_doors_unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation
     """Buildings whose door the player can't walk to."""
     if not game_map.buildings:
         return []
-    walkable = _player_area(game_map)
+    walkable = _player_area(game_map, spec)
     return [
         Violation(code="house_door_unreachable", x=x, y=y, details={"kind": b.kind}, blocking=True)
         for b in game_map.buildings

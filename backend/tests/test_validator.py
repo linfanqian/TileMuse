@@ -347,6 +347,7 @@ ISLAND_MOAT = [(4, 3), (6, 3), (5, 2), (5, 4)]
 def every_violation(make_spec):
     """Maps that between them break every rule, checked against one spec."""
     spec = make_spec(
+        kit="town",
         objects=[{"kind": "player_spawn", "count": 2}, {"kind": "guard", "count": 2}],
         zones=[{"kind": "plaza", "count": 1, "width": 2, "height": 2}],
         rules=[
@@ -468,7 +469,7 @@ def test_missing_zone_counts_houses_and_pens_by_their_building(make_spec):
 
 
 def test_missing_zone_counts_plazas_by_their_landmark(make_spec):
-    spec = make_spec(zones=[{"kind": "plaza", "count": 1, "width": 2, "height": 2}])
+    spec = make_spec(kit="town", zones=[{"kind": "plaza", "count": 1, "width": 2, "height": 2}])
     assert [(v.code, v.details) for v in validate(room(), spec)] == [
         ("missing_zone", {"kind": "plaza", "expected": 1, "found": 0})
     ]
@@ -500,14 +501,14 @@ def test_a_grove_is_never_missing(make_spec):
 
 
 def test_zone_unreachable(make_spec):
-    spec = make_spec(zones=[{"kind": "plaza", "count": 1, "width": 1, "height": 1}])
+    spec = make_spec(kit="town", zones=[{"kind": "plaza", "count": 1, "width": 1, "height": 1}])
     assert codes(room(decor=[ISLAND_MARK]), spec) == []
     violations = validate(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), spec)
     assert [(v.code, v.x, v.y, v.details, v.blocking) for v in violations] == [
         ("zone_unreachable", 5, 3, {"kind": "plaza"}, True)
     ]
     # A landmark is only checked when the spec asks for a plaza.
-    assert codes(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), make_spec()) == []
+    assert codes(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), make_spec(kit="town")) == []
 
 
 def test_farm_plot_unreachable(make_spec):
@@ -522,7 +523,7 @@ def test_farm_plot_unreachable(make_spec):
 
 
 def test_zone_next_to_the_player_counts_as_reachable(make_spec):
-    spec = make_spec(zones=[{"kind": "plaza", "count": 1, "width": 1, "height": 1}])
+    spec = make_spec(kit="town", zones=[{"kind": "plaza", "count": 1, "width": 1, "height": 1}])
     # The landmark blocks its own cell, but the player can stand beside it.
     assert codes(room(decor=[("signpost", 5, 3)], void=[(4, 3), (6, 3), (5, 2)]), spec) == []
 
@@ -547,7 +548,7 @@ def test_blocking_decor_can_cut_off_a_door_and_flat_or_hidden_decor_cannot(make_
     from app.models import Decor
 
     # Trees at (5, 1) and (6, 2) close off (6, 1), the only way to the door at (7, 1).
-    spec = make_spec()
+    spec = make_spec(kit="town")
     trees = [Decor(kind="tree", x=5, y=1), Decor(kind="pine", x=6, y=2)]
     walled = room(doors=[(7, 1)]).model_copy(update={"decor": trees})
     (violation,) = validate(walled, spec)

@@ -4,6 +4,8 @@ from typing import Any, get_args
 import pytest
 from pydantic import ValidationError
 
+from app.kits import read_kits
+from app.models import AnimalKind, CropPlant, DecorKind
 from app.spec import ObjectKind
 from app.tileset import (
     ASSETS,
@@ -286,15 +288,38 @@ def test_gate_posts_block_and_animals_are_walked_on():
         Tileset(catalog=catalog(*tiles(), bull), kits={"dungeon": kit(animals={"cow": "bull"})})
 
 
-def test_blocking_decor_must_block_and_flat_decor_must_not():
+def test_decor_blocks_where_its_tile_does():
     flat_kit = kit(decor={"sprout": "decor", "tree": "object"})
     tileset = Tileset(catalog=catalog(*tiles()), kits={"dungeon": flat_kit})
     names = {e.name: e.id for e in tileset.catalog.entries}
     assert names["object"] in tileset.blocking_tiles("dungeon")
     assert names["decor"] not in tileset.blocking_tiles("dungeon")
-    object_id = names["object"]
-    stump = entry("stump", kind="object", id=object_id, blocking=False)
-    with pytest.raises(ValidationError, match="tree decor stump must have blocking True"):
+    assert tileset.blocking_decor("dungeon") == {"tree"}
+    # The name doesn't decide: a tree drawn with a flat tile is walked over.
+    flat_tree = Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(decor={"tree": "decor"})})
+    assert flat_tree.blocking_decor("dungeon") == set()
+    stump = entry("stump", kind="object", id=names["object"], blocking=False)
+    with pytest.raises(ValidationError, match="stump is object, not decor"):
         Tileset(catalog=catalog(*tiles(), stump), kits={"dungeon": kit(decor={"tree": "stump"})})
-    with pytest.raises(ValidationError, match="decor is decor, not object"):
-        Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(decor={"tree": "decor"})})
+
+
+def test_decor_weights_and_landmarks_need_a_decor_tile():
+    decor = {"sprout": "decor", "signpost": "object"}
+    good = kit(decor=decor, decor_weights={"sprout": 3}, landmarks=["signpost"])
+    Tileset(catalog=catalog(*tiles()), kits={"dungeon": good})
+    for extra in ({"decor_weights": {"tree": 2}}, {"landmarks": ["notice_board"]}):
+        with pytest.raises(ValidationError, match="but no decor tile"):
+            Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(decor=decor, **extra)})
+    with pytest.raises(ValidationError):
+        Tileset(
+            catalog=catalog(*tiles()),
+            kits={"dungeon": kit(decor=decor, decor_weights={"sprout": 0})},
+        )
+
+
+@pytest.mark.parametrize(
+    ("kind", "field"), [(DecorKind, "decor"), (CropPlant, "crops"), (AnimalKind, "animals")]
+)
+def test_decor_crop_and_animal_names_are_the_ones_kits_yaml_lists(kind, field):
+    listed = {name for k in read_kits().values() for name in k.get(field) or {}}
+    assert set(get_args(kind)) == listed

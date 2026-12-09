@@ -4,7 +4,8 @@ from random import Random
 import pytest
 
 from app.generator import _generate, _grow, generate
-from app.models import LANDMARKS, GameMap, Ground, Tile
+from app.models import GameMap, Ground, Tile
+from app.tileset import load_tileset
 from app.validator import validate
 from app.walkable import (
     BLOCKING_KINDS,
@@ -781,7 +782,7 @@ def test_a_plot_one_cell_thick_gets_one_row_along_it():
 
     for width, height in [(5, 1), (1, 5)]:
         tilled, crops = _till(
-            Zone(kind="farm_plot", x=2, y=3, width=width, height=height), Random(0)
+            Zone(kind="farm_plot", x=2, y=3, width=width, height=height), Random(0), "farm"
         )
         assert sorted(tilled) == sorted(
             (2 + dx, 3 + dy) for dy in range(height) for dx in range(width)
@@ -853,8 +854,10 @@ def test_a_pen_zone_too_small_for_a_yard_gets_none():
     from app.models import Zone
 
     for width, height in [(2, 5), (5, 3)]:
-        assert _pen(Zone(kind="pen", x=2, y=3, width=width, height=height), Random(0)) is None
-    pen = _pen(Zone(kind="pen", x=2, y=3, width=3, height=4), Random(0))
+        assert (
+            _pen(Zone(kind="pen", x=2, y=3, width=width, height=height), Random(0), "farm") is None
+        )
+    pen = _pen(Zone(kind="pen", x=2, y=3, width=3, height=4), Random(0), "farm")
     assert pen is not None
     assert (pen.kind, pen.width, pen.height, pen.door) == ("pen", 3, 3, 1)
     assert [(a.dx, a.dy) for a in pen.animals] == [(1, 1)]
@@ -890,7 +893,6 @@ def _decor_spec(make_spec, shape, decor="normal", **overrides):
 @pytest.mark.parametrize("shape", ["rect", "organic"])
 @pytest.mark.parametrize("seed", range(8))
 def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, seed):
-    from app.models import BLOCKING_DECOR
     from app.walkable import decor_blocks
 
     spec = _decor_spec(make_spec, shape)
@@ -921,12 +923,13 @@ def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, 
         (x, y) for y, row in enumerate(plain.tiles) for x, t in enumerate(row) if t == Tile.DOOR
     ]
     before = {c for door in doors for c in reachable(plain.tiles, blocked, door)}
-    trees = decor_blocks(game_map)
-    assert trees == {(d.x, d.y) for d in game_map.decor if d.kind in BLOCKING_DECOR}
+    blocking = load_tileset().blocking_decor(spec.kit)
+    trees = decor_blocks(game_map, blocking)
+    assert trees == {(d.x, d.y) for d in game_map.decor if d.kind in blocking}
     after = {c for door in doors for c in reachable(game_map.tiles, blocked | trees, door)}
     assert before - trees == after  # Every cell open before is still reachable.
     assert [v for v in validate(game_map, spec) if v.blocking] == []
-    assert validate(game_map, spec) == validate(_landmarks_only(game_map), spec)
+    assert validate(game_map, spec) == validate(_landmarks_only(game_map, spec), spec)
 
 
 def _cells(area):
@@ -938,12 +941,13 @@ def test_lush_decor_keeps_every_exit_and_object_reachable(make_spec, seed):
     # Three doors: decor that splits the map, with a door on each side, must not survive.
     spec = _decor_spec(make_spec, "organic", "lush", doors=3)
     game_map = generate(spec, Random(seed))
-    assert validate(game_map, spec) == validate(_landmarks_only(game_map), spec)
+    assert validate(game_map, spec) == validate(_landmarks_only(game_map, spec), spec)
 
 
-def _landmarks_only(game_map):
+def _landmarks_only(game_map, spec):
     """The map without its decor, but for the landmarks that stand for its plazas."""
-    return game_map.model_copy(update={"decor": [d for d in game_map.decor if d.kind in LANDMARKS]})
+    landmarks = load_tileset().kits[spec.kit].landmarks
+    return game_map.model_copy(update={"decor": [d for d in game_map.decor if d.kind in landmarks]})
 
 
 def test_fixed_seed_decor(make_spec):
