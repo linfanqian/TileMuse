@@ -8,6 +8,7 @@ from app.models import Explanation, Violation
 # Violation code -> str.format template, filled from details plus code, x and y.
 TEMPLATES: dict[str, str] = {
     "missing_object": "Too few of {kind}: the spec asks for {expected}, but the map has {found}.",
+    "extra_object": "Too many of {kind}: the spec asks for {expected}, but the map has {found}.",
     "door_count": "Wrong number of doors: the spec asks for {expected}, but the map has {found}.",
     "object_on_wall": "The {kind} at ({x}, {y}) is inside a wall.",
     "object_off_map": "The {kind} at ({x}, {y}) is outside the map.",
@@ -16,6 +17,7 @@ TEMPLATES: dict[str, str] = {
     "missing_zone": (
         "Too few {kind} areas: the spec asks for {expected}, but the map has {found}."
     ),
+    "extra_zone": ("Too many {kind} areas: the spec asks for {expected}, but the map has {found}."),
     "zone_unreachable": "The {kind} area at ({x}, {y}) can't be reached.",
     "house_door_unreachable": "The door of the {kind} at ({x}, {y}) can't be reached.",
     "max_density": (

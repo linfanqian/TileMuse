@@ -82,12 +82,25 @@ def test_missing_object(make_spec):
             {"kind": "key", "count": 1},
         ]
     )
-    enough = room(objects=[SPAWN, ("guard", 3, 3), ("guard", 5, 3), ("key", 4, 4), ("key", 2, 4)])
+    enough = room(objects=[SPAWN, ("guard", 3, 3), ("guard", 5, 3), ("key", 4, 4)])
     assert validate(enough, spec) == []
 
     (violation,) = validate(room(objects=[SPAWN, ("guard", 3, 3), ("key", 4, 4)]), spec)
     assert violation.code == "missing_object"
     assert violation.details == {"kind": "guard", "expected": 2, "found": 1}
+
+
+def test_extra_object(make_spec):
+    spec = make_spec(objects=[{"kind": "player_spawn", "count": 1}, {"kind": "guard", "count": 1}])
+    # A kind the spec doesn't list is never too many.
+    assert (
+        validate(room(objects=[SPAWN, ("guard", 3, 3), ("key", 4, 4), ("key", 2, 4)]), spec) == []
+    )
+
+    (violation,) = validate(room(objects=[SPAWN, ("guard", 3, 3), ("guard", 5, 3)]), spec)
+    assert violation.code == "extra_object"
+    assert violation.details == {"kind": "guard", "expected": 1, "found": 2}
+    assert not violation.blocking
 
 
 def test_door_unreachable(make_spec):
@@ -241,7 +254,8 @@ def test_max_density_matches_the_spec_at_the_limit(make_spec):
     covers = [("cover", x, 4) for x in range(2, 7)]
     assert validate(room(objects=[SPAWN, *covers]), spec) == []
 
-    (violation,) = validate(room(objects=[SPAWN, *covers, ("cover", 3, 2)]), spec)
+    # A key, which the spec doesn't list, so it isn't one too many.
+    (violation,) = validate(room(objects=[SPAWN, *covers, ("key", 3, 2)]), spec)
     assert violation.code == "max_density"
     assert violation.details == {"objects": 7, "max": 0.25}
 
@@ -367,6 +381,10 @@ def every_violation(make_spec):
         room(objects=[SPAWN, ("key", 2, 2)], void=[(2, 2)]),
         room(decor=[ISLAND_MARK], void=ISLAND_MOAT),
         room(objects=[SPAWN, ("cover", 5, 3)], buildings=[HOUSE]),
+        room(
+            objects=[SPAWN, ("player_spawn", 2, 1), ("player_spawn", 3, 1)],
+            decor=[("notice_board", 4, 3), ("signpost", 2, 3)],
+        ),
     ]
     violations = [v for game_map in broken for v in validate(game_map, spec)]
     assert {v.code for v in violations} == set(TEMPLATES)
@@ -498,6 +516,24 @@ def test_missing_zone_counts_farm_plots_by_tilled_cells_close_together(make_spec
 def test_a_grove_is_never_missing(make_spec):
     spec = make_spec(zones=[{"kind": "grove", "count": 2, "width": 2, "height": 2}])
     assert validate(room(), spec) == []
+
+
+def test_extra_zone_counts_as_missing_zone_does(make_spec):
+    spec = make_spec(zones=[{"kind": "house", "count": 1, "width": 2, "height": 2}])
+    # A pen isn't a house, and a zone kind the spec doesn't list is never too many.
+    one = room(buildings=[(1, 2, 2, 2, 0), (4, 1, 3, 3, 1, "pen")])
+    assert validate(one, spec) == []
+    (violation,) = validate(room(buildings=[(1, 2, 2, 2, 0), (4, 2, 2, 2, 0)]), spec)
+    assert (violation.code, violation.details) == (
+        "extra_zone",
+        {"kind": "house", "expected": 1, "found": 2},
+    )
+    assert not violation.blocking
+
+
+def test_a_grove_is_never_extra(make_spec):
+    spec = make_spec(zones=[{"kind": "grove", "count": 1, "width": 2, "height": 2}])
+    assert validate(room(buildings=[(1, 2, 2, 2, 0)]), spec) == []
 
 
 def test_zone_unreachable(make_spec):

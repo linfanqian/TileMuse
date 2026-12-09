@@ -2,8 +2,9 @@
 
 Hard rules make the map unplayable, so their violations are `blocking`: required objects are
 present, and every door, house door, and object can be reached (an object inside a wall
-can't be). The spec's counts and spacing rules (`door_count`, `max_density`, `min_distance`)
-are not, since fixing them may take several edits, like moving a door.
+can't be). The spec's counts and spacing rules (`door_count`, `extra_object`, `extra_zone`,
+`max_density`, `min_distance`) are not, since fixing them may take several edits, like moving
+a door.
 """
 
 from collections import Counter, defaultdict
@@ -64,6 +65,19 @@ def _missing_objects(game_map: GameMap, spec: MapSpec) -> list[Violation]:
         )
         for req in spec.objects
         if found[req.kind] < req.count
+    ]
+
+
+def _extra_objects(game_map: GameMap, spec: MapSpec) -> list[Violation]:
+    """Kinds the spec lists that the map has more of than it asks for."""
+    found = Counter(o.kind for o in game_map.objects)
+    return [
+        Violation(
+            code="extra_object",
+            details={"kind": req.kind.value, "expected": req.count, "found": found[req.kind]},
+        )
+        for req in spec.objects
+        if found[req.kind] > req.count
     ]
 
 
@@ -226,6 +240,20 @@ def _missing_zones(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     ]
 
 
+def _extra_zones(game_map: GameMap, spec: MapSpec) -> list[Violation]:
+    """The spec's zones the map has more of than it asks for, counted as for missing ones."""
+    return [
+        Violation(
+            code="extra_zone",
+            details={"kind": req.kind, "expected": req.count, "found": len(spots)},
+        )
+        for req in spec.zones
+        if _fill(spec, req.kind) != "grove"
+        for spots in [_zone_spots(game_map, spec, req.kind)]
+        if len(spots) > req.count
+    ]
+
+
 def _zones_unreachable(game_map: GameMap, spec: MapSpec) -> list[Violation]:
     """Landmarks, tilled plots, and marks of zones the spec asks for that the player can't walk
     onto or stand next to, at their first cell. A house or pen is reachable by its door, which
@@ -318,11 +346,13 @@ def _min_distance(game_map: GameMap, spec: MapSpec) -> list[Violation]:
 # and a passing-map and violating-map test.
 RULES: list[Rule] = [
     _missing_objects,
+    _extra_objects,
     _door_count,
     _objects_on_walls,
     _objects_off_map,
     _unreachable,
     _missing_zones,
+    _extra_zones,
     _zones_unreachable,
     _house_doors_unreachable,
     _max_density,
