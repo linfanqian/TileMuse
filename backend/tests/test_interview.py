@@ -24,7 +24,13 @@ def test_prompt_describes_every_kit():
 
 def test_prompt_lists_the_zones_each_kit_fills_in():
     kits = load_tileset().kits
-    assert kits["factory"].zone_kinds == []
+    assert kits["factory"].zone_kinds == [
+        "assembly_line",
+        "server_room",
+        "locker_room",
+        "loading_dock",
+        "storage",
+    ]
     assert kits["dungeon"].zone_kinds == ["library", "shrine", "armory", "crypt", "mine", "vault"]
     assert kits["farm"].zone_kinds == ["house", "farm_plot", "pen", "grove", "plaza"]
     assert set(get_args(ZoneKind)) == {k for kit in kits.values() for k in kit.zone_kinds}

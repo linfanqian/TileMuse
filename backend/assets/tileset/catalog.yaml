@@ -2470,7 +2470,7 @@ entries:
   themes: [factory]
   blocking: true
   tags: [surface, furniture]
-  confidence: medium
+  confidence: high
 - id: 462
   name: work_table_end_left
   kind: object
@@ -2499,7 +2499,7 @@ entries:
   footprint: [1, 2]
   parts: [469, 481]
   tags: [storage, obstacle]
-  confidence: medium
+  confidence: high
   note: Sample.png shows boxes stacked 2 tall
 - id: 493
   name: cardboard_box
@@ -2523,7 +2523,7 @@ entries:
   footprint: [1, 2]
   parts: [468, 480]
   tags: [machine, obstacle]
-  confidence: medium
+  confidence: high
 - id: 470
   name: metal_barrel
   kind: object
@@ -2537,21 +2537,21 @@ entries:
   themes: [factory]
   blocking: true
   tags: [machine, obstacle]
-  confidence: medium
+  confidence: high
 - id: 492
   name: metal_canister
   kind: object
   themes: [factory]
   blocking: true
   tags: [storage, obstacle]
-  confidence: medium
+  confidence: high
 - id: 522
   name: red_gas_tank
   kind: object
   themes: [factory]
   blocking: true
   tags: [storage, obstacle, hazard]
-  confidence: medium
+  confidence: high
 - id: 504
   name: metal_bin
   kind: object
@@ -2565,7 +2565,7 @@ entries:
   themes: [factory]
   blocking: true
   tags: [machine, obstacle]
-  confidence: low
+  confidence: high
   note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
 - id: 472
   name: machine_red_b
@@ -2589,7 +2589,7 @@ entries:
   themes: [factory]
   blocking: true
   tags: [machine, obstacle]
-  confidence: low
+  confidence: high
   note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
 - id: 484
   name: machine_orange_b
@@ -2613,7 +2613,7 @@ entries:
   themes: [factory]
   blocking: true
   tags: [machine, obstacle]
-  confidence: low
+  confidence: high
   note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
 - id: 496
   name: machine_green_b
@@ -2637,7 +2637,7 @@ entries:
   themes: [factory]
   blocking: true
   tags: [machine, obstacle]
-  confidence: low
+  confidence: high
   note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
 - id: 508
   name: machine_blue_b
@@ -2661,7 +2661,8 @@ entries:
   themes: [factory]
   blocking: true
   tags: [vehicle, obstacle]
-  confidence: low
+  confidence: high
+  note: a red cart on wheels; reads as a hand cart more than a forklift
 - id: 506
   name: robot_rover
   kind: character
@@ -2678,11 +2679,11 @@ entries:
   confidence: high
 - id: 519
   name: toolbox
-  kind: object
+  kind: item
   themes: [factory]
   blocking: false
   tags: [storage, tool]
-  confidence: medium
+  confidence: high
 - id: 520
   name: warning_sign
   kind: object
@@ -2698,7 +2699,7 @@ entries:
   footprint: [3, 1]
   parts: [513, 514, 515]
   tags: [barrier, hazard]
-  confidence: medium
+  confidence: high
 - id: 527
   name: hazard_barrier
   kind: object
@@ -2754,8 +2755,8 @@ entries:
   themes: [factory]
   blocking: true
   tags: [storage]
-  confidence: low
-  note: tall grey unit; locker or pillar
+  confidence: high
+  note: grey metal locker with a handle
 - id: 420
   name: conveyor_single_right
   kind: object
@@ -2767,11 +2768,11 @@ entries:
   name: conveyor_horizontal
   kind: object
   themes: [factory]
-  blocking: false
+  blocking: true
   footprint: [3, 1]
   parts: [421, 422, 423]
   tags: [machine, conveyor]
-  confidence: medium
+  confidence: high
   note: 422 repeats; arrows point right
 - id: 400
   name: conveyor_vertical
@@ -2914,7 +2915,7 @@ entries:
   footprint: [1, 3]
   parts: [499, 511, 523]
   tags: [decoration]
-  confidence: low
+  confidence: high
   note: orange trolley on a rail, chain, hook
 - id: 416
   name: metal_opening_left
