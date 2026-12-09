@@ -108,6 +108,7 @@ const HOUSE_COLOR = '#a0522d'
 const PROP_COLOR = '#8b7d6b'
 // No prop sizes until a drawing gives them, so each prop covers one cell.
 const NO_SIZES: PropSizes = {}
+const WAITING = "Can't edit yet: the kit's piece sizes haven't loaded."
 
 // Every object kind needs a marker; `satisfies` fails typecheck if a kind is missing.
 const MARKERS = {
@@ -409,7 +410,15 @@ export default function MapEditor({
   }
 
   function edit(next: GameMap) {
-    if (next !== map) onChange(next)
+    if (next !== map) commit(next)
+  }
+
+  // Sends an edit on, unless the map has props whose sizes no drawing has given yet: until
+  // then each covers one cell, and an edit could put something on the rest of one.
+  const waiting = !drawn && (saved.props?.length ?? 0) > 0
+  function commit(next: GameMap) {
+    if (waiting) setNotice({ map: saved, text: WAITING })
+    else onChange(next)
   }
 
   // The cells a drag has painted, each once, and the last one the pointer was on.
@@ -527,7 +536,9 @@ export default function MapEditor({
       stroked.current = true
       last.current = null
       setStroke(null)
-      if (done && live && done !== saved) onChange(done)
+      if (!done || !live || done === saved) return
+      if (waiting) setNotice({ map: saved, text: WAITING })
+      else onChange(done)
     }
     endStroke.current = end
     window.addEventListener('mouseup', end)
@@ -535,7 +546,7 @@ export default function MapEditor({
       endStroke.current = null
       window.removeEventListener('mouseup', end)
     }
-  }, [stroke, live, saved, onChange])
+  }, [stroke, live, saved, onChange, waiting])
 
   // What is selected before a Shift, Ctrl, or Cmd click or box adds to it.
   const picked = (): Pieces =>

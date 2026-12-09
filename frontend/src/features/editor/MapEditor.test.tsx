@@ -1355,3 +1355,44 @@ test('a prop is selected, moved, dragged, and erased whole', async () => {
     { kind: 'grave', x: 4, y: 0 },
   ])
 })
+
+test("a map with props can't be edited until a drawing gives their sizes", async () => {
+  let draw: (drawing: Drawing) => void = () => {}
+  vi.mocked(client.drawMap).mockReturnValue(
+    new Promise((resolve) => (draw = resolve)),
+  )
+  const { onChange, cell, tool } = setup(hall)
+  // Placing on the grave's lower cell, or painting a wall there.
+  tool('key')
+  fireEvent.click(cell(0, 1))
+  tool('wall')
+  fireEvent.mouseDown(cell(0, 1))
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't edit yet: the kit's piece sizes haven't loaded.",
+  )
+
+  await act(async () =>
+    draw({
+      ...drawingOf(hall),
+      prop_sizes: { grave: [1, 2], work_table: [3, 1] },
+    }),
+  )
+  tool('key')
+  fireEvent.click(cell(0, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.click(cell(2, 1))
+  expect(onChange.mock.lastCall?.[0].objects).toContainEqual({
+    kind: 'key',
+    x: 2,
+    y: 1,
+  })
+})
+
+test('a map with no props edits before any drawing', () => {
+  const { onChange, cell, tool } = setup(wide)
+  tool('key')
+  fireEvent.click(cell(2, 2))
+  expect(onChange).toHaveBeenCalledTimes(1)
+})
