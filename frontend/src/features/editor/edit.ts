@@ -2,10 +2,10 @@
 import type {
   Building,
   Decor,
-  Decoration,
   GameMap,
   Ground,
   ObjectKind,
+  Placeable,
   Prop,
   PropSizes,
   Tile,
@@ -564,41 +564,112 @@ export function erasePieces(given: GameMap, p: Pieces): GameMap {
   return { ...next, ground }
 }
 
-// The map with a decoration added, its top-left cell at (x, y), and the cells it would cover,
-// each blocked as a moved piece would be (see landing): a prop can cover decor, decor can't.
-export function placing(
-  given: GameMap,
-  d: Decoration,
+// The building a placeable makes with its top-left cell at (x, y), at a size, its door (a pen's
+// gate) in the middle of its bottom row.
+export function newBuilding(
+  p: Placeable,
   x: number,
   y: number,
-  sizes: PropSizes = {},
-): { next: GameMap; cells: (Cell & { blocked: boolean })[] } {
-  const map = full(given)
-  if (d.layer === 'prop') {
-    const prop = { kind: d.kind as Prop['kind'], x, y }
-    const next = { ...map, props: [...map.props, prop] }
-    const piece = { ...NONE, props: [map.props.length] }
-    const cells = landing(next, piece, 0, 0, { ...sizes, [d.kind]: d.size })
-    return { next, cells }
-  }
-  const next = {
-    ...map,
-    decor: [...map.decor, { kind: d.kind as Decor['kind'], x, y }],
-  }
-  const piece = { ...NONE, decor: [map.decor.length] }
-  const cells = landing(next, piece, 0, 0, sizes)
-  return { next, cells }
+  [width, height]: [number, number] = p.size,
+): Building {
+  const kind = p.kind as Building['kind']
+  return { kind, x, y, width, height, door: Math.floor(width / 2), animals: [] }
 }
 
-// Places a decoration with its top-left cell at (x, y). Does nothing if any cell it would
-// cover is blocked (see placing).
-export function placeDecoration(
+// Where a building goes for a drag from one cell to another: the box they span, clamped to the
+// smallest and largest size it allows, growing from `from` toward `to`.
+export function sizedBox(
+  p: Placeable,
+  from: Cell,
+  to: Cell,
+): Cell & { size: [number, number] } {
+  const [minW, minH] = p.smallest ?? p.size
+  const [maxW, maxH] = p.largest ?? p.size
+  const clamp = (n: number, lo: number, hi: number) =>
+    Math.min(hi, Math.max(lo, n))
+  const w = clamp(Math.abs(to.x - from.x) + 1, minW, maxW)
+  const h = clamp(Math.abs(to.y - from.y) + 1, minH, maxH)
+  return {
+    x: to.x < from.x ? from.x - w + 1 : from.x,
+    y: to.y < from.y ? from.y - h + 1 : from.y,
+    size: [w, h],
+  }
+}
+
+// The map with a placeable added, its top-left cell at (x, y), and the cells it would cover,
+// each blocked as a moved piece would be (see landing): an object, building, or prop can cover
+// decor, decor can't. A building takes `size`, or its default. An animal goes in a pen, so it
+// can't be placed alone.
+export function placing(
   given: GameMap,
-  d: Decoration,
+  p: Placeable,
   x: number,
   y: number,
   sizes: PropSizes = {},
+  size: [number, number] = p.size,
+): { next: GameMap; cells: (Cell & { blocked: boolean })[] } {
+  const map = full(given)
+  const add = (next: GameMap, piece: Pieces, with_: PropSizes = sizes) => ({
+    next,
+    cells: landing(next, piece, 0, 0, with_),
+  })
+  switch (p.layer) {
+    case 'object': {
+      // A pen's yard is open ground, where an object can go, as it can move there, but not
+      // onto an animal.
+      const pen = map.buildings.findIndex(
+        (b) =>
+          inYard(b, x, y) &&
+          !b.animals.some((a) => b.x + a.dx === x && b.y + a.dy === y),
+      )
+      const objects = [...map.objects, { kind: p.kind as ObjectKind, x, y }]
+      const piece = { ...NONE, objects: [map.objects.length] }
+      const open =
+        pen === -1
+          ? map
+          : { ...map, buildings: map.buildings.toSpliced(pen, 1) }
+      return {
+        next: { ...map, objects },
+        cells: landing({ ...open, objects }, piece, 0, 0, sizes),
+      }
+    }
+    case 'building':
+      return add(
+        { ...map, buildings: [...map.buildings, newBuilding(p, x, y, size)] },
+        { ...NONE, buildings: [map.buildings.length] },
+      )
+    case 'prop':
+      return add(
+        {
+          ...map,
+          props: [...map.props, { kind: p.kind as Prop['kind'], x, y }],
+        },
+        { ...NONE, props: [map.props.length] },
+        { ...sizes, [p.kind]: p.size },
+      )
+    case 'decor':
+      return add(
+        {
+          ...map,
+          decor: [...map.decor, { kind: p.kind as Decor['kind'], x, y }],
+        },
+        { ...NONE, decor: [map.decor.length] },
+      )
+    case 'animal':
+      return { next: given, cells: [{ x, y, blocked: true }] }
+  }
+}
+
+// Places a placeable with its top-left cell at (x, y). Does nothing if any cell it would cover
+// is blocked (see placing).
+export function placePiece(
+  given: GameMap,
+  p: Placeable,
+  x: number,
+  y: number,
+  sizes: PropSizes = {},
+  size?: [number, number],
 ): GameMap {
-  const { next, cells } = placing(given, d, x, y, sizes)
+  const { next, cells } = placing(given, p, x, y, sizes, size)
   return cells.some((c) => c.blocked) ? given : next
 }

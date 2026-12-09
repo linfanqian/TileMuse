@@ -9,7 +9,7 @@ import {
 import { Profiler, useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as client from '../../api/client'
-import type { Drawing, GameMap } from '../../api/client'
+import type { Drawing, GameMap, Placeable } from '../../api/client'
 import MapEditor from './MapEditor'
 
 vi.mock('../../api/client')
@@ -73,20 +73,7 @@ test('the palette has select, erase, four tiles, and every object kind', () => {
   const names = within(screen.getByRole('toolbar'))
     .getAllByRole('button')
     .map((b) => b.getAttribute('aria-label'))
-  expect(names).toEqual([
-    'select',
-    'erase',
-    'floor',
-    'wall',
-    'door',
-    'void',
-    'player spawn',
-    'guard',
-    'cover',
-    'chest',
-    'key',
-    'light',
-  ])
+  expect(names).toEqual(['select', 'erase', 'floor', 'wall', 'door', 'void'])
 })
 
 test('select and erase show icons, not text', () => {
@@ -222,19 +209,45 @@ test('a drag released outside the window ends when the pointer comes back', () =
   expect(onChange.mock.lastCall?.[0].tiles[1]).toEqual([1, 1, 1, 0, 0, 1])
 })
 
-test('places, moves, and erases objects, one per cell', () => {
+// The kit's gameplay objects, as the place panel lists them.
+const OBJECTS: Placeable[] = [
+  {
+    kind: 'guard',
+    layer: 'object',
+    tiles: [85],
+    size: [1, 1],
+    blocking: false,
+  },
+  { kind: 'key', layer: 'object', tiles: [86], size: [1, 1], blocking: false },
+]
+
+// Picks a piece in the place panel.
+async function choose(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name: 'place' }))
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name }),
+  )
+}
+
+test('places, moves, and erases objects, one per cell', async () => {
+  // So the sheet the panel's icons load is one that loads.
+  stubCanvas(null)
+  vi.mocked(client.drawMap).mockResolvedValue({
+    ...drawingOf(start),
+    placeables: OBJECTS,
+  })
   const { onChange, cell, tool } = setup()
-  tool('guard')
+  await choose('guard')
   fireEvent.click(cell(2, 1))
   expect(cell(2, 1).textContent).toBe('G')
 
-  // Placing on a taken cell replaces the object there.
-  tool('key')
+  // A taken cell takes no other object.
+  await choose('key')
   fireEvent.click(cell(2, 1))
-  expect(onChange.mock.lastCall?.[0].objects).toEqual([
-    { kind: 'player_spawn', x: 1, y: 1 },
-    { kind: 'key', x: 2, y: 1 },
-  ])
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't place there: (2, 1) · floor · guard is in the way.",
+  )
 
   // A move onto a taken cell selects that object instead.
   tool('select')
@@ -243,7 +256,7 @@ test('places, moves, and erases objects, one per cell', () => {
   fireEvent.click(cell(2, 1))
   expect(cell(2, 1).getAttribute('aria-selected')).toBe('true')
   fireEvent.click(cell(1, 0))
-  expect(cell(1, 0).textContent).toBe('K')
+  expect(cell(1, 0).textContent).toBe('G')
   expect(cell(2, 1).textContent).toBe('')
 
   tool('erase')
@@ -570,9 +583,8 @@ test('the tool buttons show the kit tiles once a drawing says what they are', as
   vi.mocked(client.drawMap).mockReturnValue(new Promise((r) => (arrive = r)))
   setup()
   const button = (name: string) => screen.getByRole('button', { name })
-  // Until then, colors and markers.
+  // Until then, colors.
   expect(button('wall').querySelector('canvas')).toBeNull()
-  expect(button('player spawn').textContent).toBe('P')
 
   await act(async () => arrive(drawingOf(start)))
   await waitFor(() =>
@@ -593,9 +605,6 @@ test('the tool buttons show the kit tiles once a drawing says what they are', as
     16,
     16,
   )
-  expect(button('player spawn').textContent).toBe('')
-  // A kind the drawing has no tiles for keeps its marker.
-  expect(button('guard').textContent).toBe('G')
 })
 
 test('a drawing without tool tiles keeps the colored tools', async () => {
@@ -610,9 +619,6 @@ test('a drawing without tool tiles keeps the colored tools', async () => {
   expect(
     screen.getByRole('button', { name: 'wall' }).querySelector('canvas'),
   ).toBeNull()
-  expect(screen.getByRole('button', { name: 'player spawn' }).textContent).toBe(
-    'P',
-  )
 })
 
 // A farm by the woods: a forest map in a kit that draws ground.
@@ -1372,9 +1378,7 @@ test("a map with props can't be edited until a drawing gives their sizes", async
     new Promise((resolve) => (draw = resolve)),
   )
   const { onChange, cell, tool } = setup(hall)
-  // Placing on the grave's lower cell, or painting a wall there.
-  tool('key')
-  fireEvent.click(cell(0, 1))
+  // Painting a wall on the grave's lower cell.
   tool('wall')
   fireEvent.mouseDown(cell(0, 1))
   fireEvent.mouseUp(window)
@@ -1387,9 +1391,10 @@ test("a map with props can't be edited until a drawing gives their sizes", async
     draw({
       ...drawingOf(hall),
       prop_sizes: { grave: [1, 2], work_table: [3, 1] },
+      placeables: OBJECTS,
     }),
   )
-  tool('key')
+  await choose('key')
   fireEvent.click(cell(0, 1))
   expect(onChange).not.toHaveBeenCalled()
   fireEvent.click(cell(2, 1))
@@ -1402,16 +1407,44 @@ test("a map with props can't be edited until a drawing gives their sizes", async
 
 test('a map with no props edits before any drawing', () => {
   const { onChange, cell, tool } = setup(wide)
-  tool('key')
-  fireEvent.click(cell(2, 2))
+  tool('wall')
+  fireEvent.mouseDown(cell(2, 2))
+  fireEvent.mouseUp(window)
   expect(onChange).toHaveBeenCalledTimes(1)
 })
 
-// The kit's decorations: a 1x2 grave, a sword, and weeds, which are decor.
+// What the kit can place: a guard, a house and a pen that size from 3×2 and 3×3, a sheep,
+// which goes in a pen, a 1×2 grave, a sword, and weeds, which are decor.
 const decorated: Drawing = {
   ...drawingOf(hall),
   prop_sizes: { grave: [1, 2], work_table: [3, 1], sword: [1, 1] },
   placeables: [
+    OBJECTS[0],
+    {
+      kind: 'house',
+      layer: 'building',
+      tiles: [20, 21, 22, 32, 33, 34],
+      size: [3, 2],
+      blocking: true,
+      smallest: [3, 2],
+      largest: [4, 3],
+    },
+    {
+      kind: 'pen',
+      layer: 'building',
+      tiles: [40, 41, 42, 52, 53, 54, 64, 65, 66],
+      size: [3, 3],
+      blocking: true,
+      smallest: [3, 3],
+      largest: [6, 6],
+    },
+    {
+      kind: 'sheep',
+      layer: 'animal',
+      tiles: [70],
+      size: [1, 1],
+      blocking: false,
+    },
     {
       kind: 'grave',
       layer: 'prop',
@@ -1439,20 +1472,36 @@ const decorated: Drawing = {
   ],
 }
 
-test('the decorations panel groups the kit decorations and searches them by name', async () => {
+test('the place panel groups everything the kit can place and searches it by name', async () => {
   vi.mocked(client.drawMap).mockResolvedValue(decorated)
   setup(hall)
-  fireEvent.click(await screen.findByRole('button', { name: 'decorations' }))
-  const panel = screen.getByRole('dialog', { name: 'Decorations' })
-  const headings = within(panel)
-    .getAllByRole('heading', { level: 4 })
-    .map((h) => h.textContent)
-  expect(headings).toEqual(['Scenery · 1', 'Items · 1', 'Ground details · 1'])
+  // No per-object buttons: objects are placed from the panel.
+  expect(screen.queryByRole('button', { name: 'guard' })).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: 'place' }))
+  const panel = screen.getByRole('dialog', { name: 'Place' })
+  const headings = () =>
+    within(panel)
+      .queryAllByRole('heading')
+      .map((h) => h.textContent)
+  // No title, and no animals until a pen can take them.
+  expect(headings()).toEqual([
+    'Gameplay · 1',
+    'Buildings · 2',
+    'Scenery · 1',
+    'Items · 1',
+    'Ground details · 1',
+  ])
   expect(within(panel).getByRole('button', { name: 'grave' }).textContent).toBe(
     'grave1×2',
   )
   const search = within(panel).getByRole('searchbox')
-  expect(search.getAttribute('placeholder')).toBe('Search decorations…')
+  expect(search.getAttribute('placeholder')).toBe('Search…')
+  fireEvent.change(search, { target: { value: 'e' } })
+  expect(headings()).toEqual([
+    'Buildings · 2',
+    'Scenery · 1',
+    'Ground details · 1',
+  ])
   fireEvent.change(search, { target: { value: 'SWO' } })
   expect(
     within(panel)
@@ -1469,16 +1518,9 @@ test('the decorations panel groups the kit decorations and searches them by name
 test('places the chosen decoration where it fits, previewing the cells it covers', async () => {
   vi.mocked(client.drawMap).mockResolvedValue(decorated)
   const { onChange, cell, container } = setup(hall)
-  const choose = (name: string) => {
-    fireEvent.click(screen.getByRole('button', { name: 'decorations' }))
-    fireEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name }),
-    )
-  }
-  await screen.findByRole('button', { name: 'decorations' })
-  choose('grave')
+  await choose('grave')
   expect(screen.queryByRole('dialog')).toBeNull()
-  const button = screen.getByRole('button', { name: 'decorations' })
+  const button = screen.getByRole('button', { name: 'place' })
   expect(button.getAttribute('aria-pressed')).toBe('true')
 
   fireEvent.mouseEnter(cell(2, 0))
@@ -1503,7 +1545,7 @@ test('places the chosen decoration where it fits, previewing the cells it covers
   )
 
   // A press on the map that closes the panel places nothing.
-  fireEvent.click(screen.getByRole('button', { name: 'decorations' }))
+  fireEvent.click(screen.getByRole('button', { name: 'place' }))
   fireEvent.mouseDown(cell(3, 1))
   fireEvent.mouseUp(cell(3, 1))
   fireEvent.click(cell(3, 1))
@@ -1511,7 +1553,7 @@ test('places the chosen decoration where it fits, previewing the cells it covers
   expect(onChange).toHaveBeenCalledTimes(1)
   await new Promise((done) => setTimeout(done))
 
-  choose('weeds')
+  await choose('weeds')
   fireEvent.click(cell(4, 1))
   expect(onChange.mock.lastCall?.[0].decor).toEqual([
     { kind: 'weeds', x: 4, y: 1 },
@@ -1520,4 +1562,118 @@ test('places the chosen decoration where it fits, previewing the cells it covers
   fireEvent.click(screen.getByRole('button', { name: 'select' }))
   fireEvent.mouseEnter(cell(3, 1))
   expect(container.querySelectorAll('.drag-ghost')).toHaveLength(0)
+})
+
+test('a house or pen places at its size by click, and at the size dragged, within its limits', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  const { onChange, cell, container } = setup(hall)
+  const ghosts = () => container.querySelectorAll('.drag-ghost')
+  const blocked = () => container.querySelectorAll('.drag-ghost.blocked')
+  const added = () => onChange.mock.lastCall?.[0].buildings.at(-1)
+
+  // A click places a house at its default size, its door in the middle of its bottom row.
+  await choose('house')
+  fireEvent.mouseEnter(cell(1, 0))
+  expect(screen.getByRole('status').textContent).toContain(
+    'place house · 3×2 · blocks',
+  )
+  expect([ghosts().length, blocked().length]).toEqual([6, 0])
+  expect(container.querySelector('.place-sprite')).not.toBeNull()
+  fireEvent.mouseDown(cell(1, 0))
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(1, 0))
+  expect(added()).toEqual({
+    kind: 'house',
+    x: 1,
+    y: 0,
+    width: 3,
+    height: 2,
+    door: 1,
+    animals: [],
+  })
+})
+
+test('a drag sizes a house or pen to the box it spans, clamped to its limits', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  const { onChange, cell, container } = setup(hall)
+  const ghosts = () => container.querySelectorAll('.drag-ghost')
+  const added = () => onChange.mock.lastCall?.[0].buildings.at(-1)
+
+  // A pen dragged over 4×3 cells. Its sprite is drawn at its default size only.
+  await choose('pen')
+  fireEvent.mouseEnter(cell(1, 0))
+  fireEvent.mouseDown(cell(1, 0))
+  fireEvent.mouseEnter(cell(4, 2), held)
+  expect(ghosts()).toHaveLength(12)
+  expect(container.querySelector('.place-sprite')).toBeNull()
+  fireEvent.mouseUp(window)
+  expect(added()).toEqual({
+    kind: 'pen',
+    x: 1,
+    y: 0,
+    width: 4,
+    height: 3,
+    door: 2,
+    animals: [],
+  })
+})
+
+test('a house dragged up and left grows that way, no wider or shorter than it can be', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  const { onChange, cell } = setup(hall)
+  await choose('house')
+  // Five cells across and one down: four wide, its largest, and two high, its smallest.
+  fireEvent.mouseEnter(cell(4, 1))
+  fireEvent.mouseDown(cell(4, 1))
+  fireEvent.mouseEnter(cell(0, 1), held)
+  fireEvent.mouseUp(window)
+  expect(onChange.mock.lastCall?.[0].buildings).toEqual([
+    { kind: 'house', x: 1, y: 1, width: 4, height: 2, door: 2, animals: [] },
+  ])
+})
+
+test('Esc drops a drag that sizes a building', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  const { onChange, cell } = setup(hall)
+  await choose('pen')
+  fireEvent.mouseEnter(cell(1, 0))
+  fireEvent.mouseDown(cell(1, 0))
+  fireEvent.mouseEnter(cell(4, 2), held)
+  fireEvent.keyDown(window, { key: 'Escape' })
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+  // The next click places again.
+  fireEvent.mouseDown(cell(1, 0))
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(1, 0))
+  expect(onChange).toHaveBeenCalledTimes(1)
+})
+
+test('a drag that sizes a building ends where its release went unseen', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  const { onChange, cell } = setup(hall)
+  await choose('pen')
+  fireEvent.mouseEnter(cell(1, 0))
+  fireEvent.mouseDown(cell(1, 0))
+  fireEvent.mouseEnter(cell(4, 2), held)
+  // Back with no button held: it was let go outside the window.
+  fireEvent.mouseEnter(cell(4, 3))
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+test("a building isn't placed where it would cover a piece or a wall", async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  const { onChange, cell, container } = setup(hall)
+  await choose('pen')
+  // Its bottom row would cover the work table and the wall.
+  fireEvent.mouseEnter(cell(2, 1))
+  expect(container.querySelectorAll('.drag-ghost.blocked')).toHaveLength(9)
+  fireEvent.mouseDown(cell(2, 1))
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(2, 1))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't place there: (2, 3) · floor · work table is in the way.",
+  )
 })
