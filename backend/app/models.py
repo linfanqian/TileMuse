@@ -164,6 +164,8 @@ class GameMap(BaseModel):
         for d in self.decor:
             if not (0 <= d.x < self.width and 0 <= d.y < self.height):
                 raise ValueError(f"decor {d.kind!r} at ({d.x}, {d.y}) is outside the map")
+        # Decor only stands on floor: painting a wall, door or void over it clears it.
+        self.decor = [d for d in self.decor if self.tiles[d.y][d.x] == Tile.FLOOR]
         for b in self.buildings:
             if not (
                 0 <= b.x

@@ -60,7 +60,12 @@ export function paintTile(
   if (map.tiles[y][x] === tile) return map
   const tiles = map.tiles.map((row) => [...row])
   tiles[y][x] = tile
-  return { ...map, tiles }
+  if (tile === 0 || map.decor === undefined) return { ...map, tiles }
+  return {
+    ...map,
+    tiles,
+    decor: map.decor.filter((d) => d.x !== x || d.y !== y),
+  }
 }
 
 // Places an object, replacing any object already on the cell.
@@ -92,10 +97,8 @@ export function eraseObject(map: GameMap, x: number, y: number): GameMap {
   return map
 }
 
-// Index of the decor that shows on a cell, or -1: it shows only on open floor, so a wall, door,
-// void, object, or building on its cell hides it.
+// Index of the decor that shows on a cell, or -1: an object or building on it hides it.
 export function decorAt(map: GameMap, x: number, y: number): number {
-  if (map.tiles[y]?.[x] !== 0) return -1
   if (objectAt(map, x, y) !== -1 || buildingAt(map, x, y) !== -1) return -1
   return (map.decor ?? []).findIndex((d) => d.x === x && d.y === y)
 }

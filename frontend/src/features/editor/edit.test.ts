@@ -191,8 +191,8 @@ test('decorAt finds decor that shows, not decor under an object or building', ()
   const covered = { ...plot, objects: [{ kind: 'chest', x: 3, y: 2 }] }
   expect(decorAt(covered, 3, 2)).toBe(-1)
   const walled = paintTile(plot, 3, 2, 1)
-  expect(decorAt(walled, 3, 2)).toBe(-1)
-  expect(moveDecor(walled, { x: 3, y: 2 }, 4, 0)).toBe(walled)
+  expect(walled.decor).toEqual([])
+  expect(paintTile(walled, 3, 2, 0).decor).toEqual([])
   const { decor: _d, ...old } = plot
   expect(decorAt(old as GameMap, 3, 2)).toBe(-1)
 })
