@@ -1632,6 +1632,23 @@ test('a house dragged up and left grows that way, no wider or shorter than it ca
   ])
 })
 
+test('Esc drops a drag that sizes a building', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  const { onChange, cell } = setup(hall)
+  await choose('pen')
+  fireEvent.mouseEnter(cell(1, 0))
+  fireEvent.mouseDown(cell(1, 0))
+  fireEvent.mouseEnter(cell(4, 2), held)
+  fireEvent.keyDown(window, { key: 'Escape' })
+  fireEvent.mouseUp(window)
+  expect(onChange).not.toHaveBeenCalled()
+  // The next click places again.
+  fireEvent.mouseDown(cell(1, 0))
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(1, 0))
+  expect(onChange).toHaveBeenCalledTimes(1)
+})
+
 test("a building isn't placed where it would cover a piece or a wall", async () => {
   vi.mocked(client.drawMap).mockResolvedValue(decorated)
   const { onChange, cell, container } = setup(hall)

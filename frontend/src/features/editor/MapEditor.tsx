@@ -508,9 +508,23 @@ export default function MapEditor({
     if (event.button === 0 && placingWith?.layer === 'building') {
       event.preventDefault()
       sizeFrom.current = { x, y }
-      window.addEventListener('mouseup', () => endSize.current(), {
-        once: true,
-      })
+      const done = () => {
+        window.removeEventListener('mouseup', release)
+        window.removeEventListener('keydown', key)
+      }
+      const release = () => {
+        done()
+        endSize.current()
+      }
+      // Esc drops the drag, and the click its release brings.
+      const key = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return
+        done()
+        sizeFrom.current = null
+        stroked.current = true
+      }
+      window.addEventListener('mouseup', release)
+      window.addEventListener('keydown', key)
       return
     }
     if (event.button !== 0 || !strokes) return
