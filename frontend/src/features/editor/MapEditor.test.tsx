@@ -1406,3 +1406,118 @@ test('a map with no props edits before any drawing', () => {
   fireEvent.click(cell(2, 2))
   expect(onChange).toHaveBeenCalledTimes(1)
 })
+
+// The kit's decorations: a 1x2 grave, a sword, and weeds, which are decor.
+const decorated: Drawing = {
+  ...drawingOf(hall),
+  prop_sizes: { grave: [1, 2], work_table: [3, 1], sword: [1, 1] },
+  decorations: [
+    {
+      kind: 'grave',
+      layer: 'prop',
+      tiles: [1, 13],
+      size: [1, 2],
+      blocking: true,
+      group: 'object',
+    },
+    {
+      kind: 'sword',
+      layer: 'prop',
+      tiles: [2],
+      size: [1, 1],
+      blocking: false,
+      group: 'item',
+    },
+    {
+      kind: 'weeds',
+      layer: 'decor',
+      tiles: [3],
+      size: [1, 1],
+      blocking: false,
+      group: 'decor',
+    },
+  ],
+}
+
+test('the decorations panel groups the kit decorations and searches them by name', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  setup(hall)
+  fireEvent.click(await screen.findByRole('button', { name: 'decorations' }))
+  const panel = screen.getByRole('dialog', { name: 'Decorations' })
+  const headings = within(panel)
+    .getAllByRole('heading', { level: 4 })
+    .map((h) => h.textContent)
+  expect(headings).toEqual(['Scenery · 1', 'Items · 1', 'Ground details · 1'])
+  expect(within(panel).getByRole('button', { name: 'grave' }).textContent).toBe(
+    'grave1×2',
+  )
+  const search = within(panel).getByRole('searchbox')
+  expect(search.getAttribute('placeholder')).toBe('Search decorations…')
+  fireEvent.change(search, { target: { value: 'SWO' } })
+  expect(
+    within(panel)
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label')),
+  ).toEqual(['sword'])
+  fireEvent.change(search, { target: { value: 'moon' } })
+  expect(within(panel).getByText('No matches.')).toBeTruthy()
+  // Esc closes it.
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('places the chosen decoration where it fits, previewing the cells it covers', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  const { onChange, cell, container } = setup(hall)
+  const choose = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'decorations' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name }),
+    )
+  }
+  await screen.findByRole('button', { name: 'decorations' })
+  choose('grave')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  const button = screen.getByRole('button', { name: 'decorations' })
+  expect(button.getAttribute('aria-pressed')).toBe('true')
+
+  fireEvent.mouseEnter(cell(2, 0))
+  expect(screen.getByRole('status').textContent).toContain(
+    '(2, 0) · floor · place grave · 1×2 · blocks',
+  )
+  expect(container.querySelectorAll('.drag-ghost')).toHaveLength(2)
+  expect(container.querySelectorAll('.drag-ghost.blocked')).toHaveLength(0)
+  fireEvent.click(cell(2, 0))
+  expect(onChange.mock.lastCall?.[0].props).toEqual([
+    ...hall.props,
+    { kind: 'grave', x: 2, y: 0 },
+  ])
+
+  // Its lower cell would be on the wall.
+  fireEvent.mouseEnter(cell(5, 2))
+  expect(container.querySelectorAll('.drag-ghost.blocked')).toHaveLength(2)
+  fireEvent.click(cell(5, 2))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't place there: (5, 3) · wall is in the way.",
+  )
+
+  // A press on the map that closes the panel places nothing.
+  fireEvent.click(screen.getByRole('button', { name: 'decorations' }))
+  fireEvent.mouseDown(cell(3, 1))
+  fireEvent.mouseUp(cell(3, 1))
+  fireEvent.click(cell(3, 1))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(onChange).toHaveBeenCalledTimes(1)
+  await new Promise((done) => setTimeout(done))
+
+  choose('weeds')
+  fireEvent.click(cell(4, 1))
+  expect(onChange.mock.lastCall?.[0].decor).toEqual([
+    { kind: 'weeds', x: 4, y: 1 },
+  ])
+  // Back to select, nothing is previewed.
+  fireEvent.click(screen.getByRole('button', { name: 'select' }))
+  fireEvent.mouseEnter(cell(3, 1))
+  expect(container.querySelectorAll('.drag-ghost')).toHaveLength(0)
+})

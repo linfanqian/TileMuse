@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { GameMap, PropSizes } from '../../api/client'
+import type { Decoration, GameMap, PropSizes } from '../../api/client'
 import {
   blockedCell,
   boxOf,
@@ -26,6 +26,8 @@ import {
   paintTile,
   placeObject,
   propAt,
+  placeDecoration,
+  placing,
 } from './edit'
 
 const map: GameMap = {
@@ -437,4 +439,54 @@ test('erasing any cell of a prop erases all of it, and it hides decor under it',
   const covered = { ...hall, decor: [{ kind: 'weeds' as const, x: 0, y: 1 }] }
   expect(decorAt(covered, 0, 1, SIZES)).toBe(-1)
   expect(decorAt(covered, 0, 1)).toBe(0)
+})
+
+const shelf: Decoration = {
+  kind: 'bookshelf',
+  layer: 'prop',
+  tiles: [7, 19],
+  size: [1, 2],
+  blocking: true,
+  group: 'object',
+}
+const weeds: Decoration = {
+  kind: 'weeds',
+  layer: 'decor',
+  tiles: [3],
+  size: [1, 1],
+  blocking: false,
+  group: 'decor',
+}
+
+test('places a decoration on free floor, a prop whole', () => {
+  expect(placeDecoration(hall, shelf, 2, 0, SIZES).props).toEqual([
+    ...hall.props,
+    { kind: 'bookshelf', x: 2, y: 0 },
+  ])
+  expect(placeDecoration(hall, weeds, 3, 1, SIZES).decor).toEqual([
+    ...hall.decor,
+    { kind: 'weeds', x: 3, y: 1 },
+  ])
+  // A prop can cover decor, as when it moves.
+  expect(placeDecoration(hall, shelf, 4, 1, SIZES)).not.toBe(hall)
+  // Its size comes with it, even where `sizes` doesn't list it.
+  expect(placing(hall, shelf, 2, 0).cells).toEqual([
+    { x: 2, y: 0, blocked: false },
+    { x: 2, y: 1, blocked: false },
+  ])
+})
+
+test("doesn't place a decoration where any cell it covers is taken or off the floor", () => {
+  // The shelf's lower cell would land on the table, the wall, or off the map; on the chest.
+  expect(placeDecoration(hall, shelf, 1, 2, SIZES)).toBe(hall)
+  expect(placeDecoration(hall, shelf, 5, 2, SIZES)).toBe(hall)
+  expect(placeDecoration(hall, shelf, 0, 3, SIZES)).toBe(hall)
+  expect(placeDecoration(hall, shelf, 5, 0, SIZES)).toBe(hall)
+  expect(placing(hall, shelf, 5, 2, SIZES).cells).toEqual([
+    { x: 5, y: 2, blocked: false },
+    { x: 5, y: 3, blocked: true },
+  ])
+  // Decor can't go on other decor, or under a prop.
+  expect(placeDecoration(hall, weeds, 4, 2, SIZES)).toBe(hall)
+  expect(placeDecoration(hall, weeds, 0, 1, SIZES)).toBe(hall)
 })

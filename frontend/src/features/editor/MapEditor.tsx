@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
   type ReactNode,
   type Ref,
@@ -12,6 +13,7 @@ import {
 import {
   drawMap,
   TILESHEET_URL,
+  type Decoration,
   type Drawing,
   type GameMap,
   type Ground,
@@ -50,9 +52,11 @@ import {
   moveObject,
   paintGround,
   paintTile,
+  placeDecoration,
   placeObject,
+  placing,
 } from './edit'
-import { EraserIcon, PointerIcon } from './icons'
+import { ArmchairIcon, EraserIcon, PointerIcon } from './icons'
 import { sprites, type Layers } from './sprites'
 import './MapEditor.css'
 
@@ -71,6 +75,8 @@ const AREA_PADDING = 24
 const SMALL_CELL = 16
 // On-screen size of a tile in the tool strip.
 const ICON = 24
+// On-screen size of a decoration in the picker, as a whole.
+const PICKER_ICON = 32
 
 // Tile tools, and how each tile value is named. The colors draw the map until the kit's
 // tiles arrive, or if they can't be loaded.
@@ -122,7 +128,17 @@ const MARKERS = {
 } satisfies Record<ObjectKind, { label: string; color: string }>
 const KINDS = Object.keys(MARKERS) as ObjectKind[]
 
-type Tool = 'select' | 'erase' | TileTool | GroundTool | ObjectKind
+// How the picker titles each catalog kind it groups decorations by.
+const GROUPS: Partial<Record<Decoration['group'], string>> = {
+  object: 'Scenery',
+  item: 'Items',
+  decor: 'Ground details',
+}
+const sameDecoration = (a: Decoration | null, b: Decoration | null) =>
+  a?.layer === b?.layer && a?.kind === b?.kind
+
+type Tool =
+  'select' | 'erase' | 'decoration' | TileTool | GroundTool | ObjectKind
 type Cell = { x: number; y: number }
 // A drawing and the map it was drawn for.
 type Drawn = { map: GameMap; drawing: Drawing }
@@ -178,6 +194,8 @@ export default function MapEditor({
   highlight = null,
 }: Props) {
   const [tool, setTool] = useState<Tool>('select')
+  // The decoration the decoration tool places, picked in its panel.
+  const [decoration, setDecoration] = useState<Decoration | null>(null)
   // The one thing selected, in the map it was picked in. An edit leaves it there, so it is back
   // if App undoes the edit.
   const [pick, setPick] = useState<{ map: GameMap; cell: Cell } | null>(null)
@@ -236,6 +254,8 @@ export default function MapEditor({
   }, [kit, saved])
   // How many cells each prop kind covers in the kit, from the newest drawing.
   const sizes = drawn?.drawing.prop_sizes ?? NO_SIZES
+  // The props and decor the kit can place. `?.` too, for a backend from before they were listed.
+  const decorations = drawn?.drawing.decorations ?? []
   const artIndex = useMemo(() => art && indexObjects(art.map), [art])
   const artBuildings = useMemo(() => art && indexBuildings(art.map), [art])
   const artProps = useMemo(
@@ -381,6 +401,8 @@ export default function MapEditor({
   }
   // The status line owns the hovered cell, so hovering redraws only that line, not the grid.
   const setHover = useRef<SetHover>(null)
+  // So does the preview of where the decoration tool would place.
+  const setAim = useRef<SetHover>(null)
 
   // Brings a pointed-out cell into view at the current zoom, since a big map scrolls past
   // the screen.
@@ -726,6 +748,7 @@ export default function MapEditor({
       if (adds(event)) toggle(x, y)
       else if (!moveGroup(x, y)) select(x, y)
     } else if (tool === 'erase') edit(eraseObject(map, x, y, sizes))
+    else if (tool === 'decoration') place(x, y)
     else if (isTileTool(tool)) edit(paintTile(map, x, y, TILE_TOOLS[tool]))
     else if (isGroundTool(tool))
       edit(paintGround(map, x, y, GROUND_TOOLS[tool]))
@@ -772,9 +795,12 @@ export default function MapEditor({
   }
 
   // Says why moving the pieces by (dx, dy) did nothing.
-  function blockedMove(p: Pieces, dx: number, dy: number) {
-    const at = blockedCell(map, p, dx, dy, sizes)
-    if (!at) return setNotice({ map, text: "Can't move there." })
+  const blockedMove = (p: Pieces, dx: number, dy: number) =>
+    blockedAt('move', blockedCell(map, p, dx, dy, sizes))
+
+  // Says why a move or placement did nothing: `at` is in the way, if known.
+  function blockedAt(verb: string, at: Cell | null) {
+    if (!at) return setNotice({ map, text: `Can't ${verb} there.` })
     const onMap =
       at.x >= 0 && at.y >= 0 && at.x < map.width && at.y < map.height
     const crop = map.crops?.find((c) => c.x === at.x && c.y === at.y)
@@ -782,8 +808,20 @@ export default function MapEditor({
     const what = onMap
       ? `${describe(at)}${crop ? ` · ${plain(crop.plant)}` : ''}${decor ? ` · ${plain(decor.kind)}` : ''} is in the way.`
       : 'it would go off the map.'
-    setNotice({ map, text: `Can't move there: ${what}` })
+    setNotice({ map, text: `Can't ${verb} there: ${what}` })
   }
+
+  // The decoration tool: places the chosen decoration with its top-left cell here.
+  function place(x: number, y: number) {
+    if (!decoration) return
+    const next = placeDecoration(map, decoration, x, y, sizes)
+    if (next !== map) return edit(next)
+    const { cells } = placing(map, decoration, x, y, sizes)
+    blockedAt('place', cells.find((c) => c.blocked) ?? null)
+  }
+  const placingWith = tool === 'decoration' && decoration ? decoration : null
+  const aimed = (at: Cell) =>
+    placingWith ? placing(map, placingWith, at.x, at.y, sizes).cells : []
 
   // What is selected, together or alone, and its cells, which a drag can carry.
   const chosen =
@@ -915,6 +953,18 @@ export default function MapEditor({
         {KINDS.map((kind) =>
           toolButton(kind, kitIcon(kind, <Marker kind={kind} size={22} />)),
         )}
+        {drawn && decorations.length > 0 && (
+          <DecorationPicker
+            decorations={decorations}
+            chosen={decoration}
+            pressed={tool === 'decoration'}
+            drawing={drawn.drawing}
+            onChoose={(next) => {
+              setDecoration(next)
+              chooseTool('decoration')
+            }}
+          />
+        )}
         <span className="tool-gap" aria-hidden />
         <fieldset className="layer-toggles">
           <legend>Show</legend>
@@ -958,6 +1008,7 @@ export default function MapEditor({
             role="grid"
             onMouseLeave={() => {
               setHover.current?.(null)
+              setAim.current?.(null)
               last.current = null
               if (carried) setCarry({ ...carried, to: null, moved: true })
             }}
@@ -995,6 +1046,7 @@ export default function MapEditor({
                     onMouseDown={(event) => press(event, x, y)}
                     onMouseEnter={(event) => {
                       setHover.current?.({ x, y })
+                      setAim.current?.({ x, y })
                       cross(event, x, y)
                     }}
                     style={{
@@ -1043,6 +1095,15 @@ export default function MapEditor({
                 }}
               />
             )}
+            {placingWith && drawn && (
+              <PlacePreview
+                setAimRef={setAim}
+                decoration={placingWith}
+                drawing={drawn.drawing}
+                cell={cell}
+                cells={aimed}
+              />
+            )}
             {ghost.map(({ x, y, blocked }, i) => (
               <div
                 // A crop and its tilled cell land on the same cell.
@@ -1063,6 +1124,7 @@ export default function MapEditor({
       <StatusLine
         setHoverRef={setHover}
         describe={describe}
+        action={placingWith && `place ${about(placingWith)}`}
         size={`${map.width} × ${map.height}`}
       >
         {shownNotice && (
@@ -1189,15 +1251,22 @@ function ToolIcon({
   tiles,
   drawing,
   fallback,
+  width = tiles.length,
+  tile = ICON,
 }: {
   tiles: number[]
   drawing: Drawing
   fallback: ReactNode
+  // Tiles per row, left to right and then top to bottom. One row unless given.
+  width?: number
+  // On-screen size of each tile.
+  tile?: number
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [painted, setPainted] = useState(false)
   const size = drawing.tile_size
   const { columns } = drawing
+  const height = Math.ceil(tiles.length / width)
   useEffect(() => {
     let current = true
     loadSheet().then(
@@ -1205,16 +1274,16 @@ function ToolIcon({
         const context = canvas.current?.getContext('2d')
         if (!current || !context) return
         context.imageSmoothingEnabled = false
-        context.clearRect(0, 0, tiles.length * size, size)
-        tiles.forEach((tile, i) =>
+        context.clearRect(0, 0, width * size, height * size)
+        tiles.forEach((id, i) =>
           context.drawImage(
             image,
-            (tile % columns) * size,
-            Math.floor(tile / columns) * size,
+            (id % columns) * size,
+            Math.floor(id / columns) * size,
             size,
             size,
-            i * size,
-            0,
+            (i % width) * size,
+            Math.floor(i / width) * size,
             size,
             size,
           ),
@@ -1226,18 +1295,18 @@ function ToolIcon({
     return () => {
       current = false
     }
-  }, [tiles, size, columns])
+  }, [tiles, size, columns, width, height])
   return (
     <>
       <canvas
         ref={canvas}
         aria-hidden
-        width={tiles.length * size}
-        height={size}
+        width={width * size}
+        height={height * size}
         style={{
           display: painted ? 'block' : 'none',
-          width: tiles.length * ICON,
-          height: ICON,
+          width: width * tile,
+          height: height * tile,
           imageRendering: 'pixelated',
         }}
       />
@@ -1246,15 +1315,250 @@ function ToolIcon({
   )
 }
 
+// A decoration's name, size if it covers more than one cell, and whether it blocks.
+function about(d: Decoration): string {
+  const [w, h] = d.size
+  const size = w * h > 1 ? ` · ${w}×${h}` : ''
+  return `${plain(d.kind)}${size}${d.blocking ? ' · blocks' : ''}`
+}
+
+// A decoration's tiles as it stands on the map, scaled to fit a `box` pixels square.
+function DecorationIcon({
+  decoration: d,
+  drawing,
+  box,
+}: {
+  decoration: Decoration
+  drawing: Drawing
+  box: number
+}) {
+  const [w, h] = d.size
+  const tile = Math.floor(box / Math.max(w, h))
+  return (
+    <ToolIcon
+      tiles={d.tiles}
+      drawing={drawing}
+      width={w}
+      tile={tile}
+      fallback={<ArmchairIcon />}
+    />
+  )
+}
+
+// The decoration tool's button, showing the chosen decoration, and its panel of the kit's
+// props and decor, grouped by catalog kind and searchable by name. Choosing one picks the tool.
+function DecorationPicker({
+  decorations,
+  chosen,
+  pressed,
+  drawing,
+  onChoose,
+}: {
+  decorations: Decoration[]
+  chosen: Decoration | null
+  pressed: boolean
+  drawing: Drawing
+  onChoose: (d: Decoration) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const root = useRef<HTMLSpanElement>(null)
+  // A press outside, or Esc, closes it. A press on the map only closes it: the map doesn't see
+  // that press or its click, so it doesn't place what was chosen before.
+  useEffect(() => {
+    if (!open) return
+    const swallow = (e: Event) => e.stopPropagation()
+    const release = () =>
+      setTimeout(() => window.removeEventListener('click', swallow, true))
+    const away = (e: globalThis.MouseEvent) => {
+      const target = e.target as Element
+      if (root.current?.contains(target)) return
+      setOpen(false)
+      if (!target.closest?.('[role="grid"]')) return
+      e.stopPropagation()
+      window.addEventListener('click', swallow, true)
+      window.addEventListener('mouseup', release, { capture: true, once: true })
+    }
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    window.addEventListener('mousedown', away, true)
+    window.addEventListener('keydown', key)
+    return () => {
+      window.removeEventListener('mousedown', away, true)
+      window.removeEventListener('keydown', key)
+    }
+  }, [open])
+  // The panel is fixed to the window, so the editor's columns can't clip it. It hangs below the
+  // button, right-aligned to it, and is kept on screen as the window resizes or scrolls.
+  const [place, setPlace] = useState<CSSProperties>({})
+  useLayoutEffect(() => {
+    if (!open) return
+    const follow = () => {
+      const at = root.current?.getBoundingClientRect()
+      if (!at) return
+      const top = at.bottom + 6
+      setPlace({
+        top,
+        right: Math.max(8, window.innerWidth - at.right),
+        maxHeight: Math.max(160, window.innerHeight - top - 8),
+      })
+    }
+    follow()
+    window.addEventListener('resize', follow)
+    window.addEventListener('scroll', follow, true)
+    return () => {
+      window.removeEventListener('resize', follow)
+      window.removeEventListener('scroll', follow, true)
+    }
+  }, [open])
+  const words = query.trim().toLowerCase()
+  const groups = new Map<Decoration['group'], Decoration[]>()
+  for (const d of decorations)
+    if (plain(d.kind).includes(words))
+      groups.set(d.group, [...(groups.get(d.group) ?? []), d])
+  return (
+    <span className="decoration-picker" ref={root}>
+      <button
+        type="button"
+        aria-label="decorations"
+        title={chosen ? `Decorations: ${about(chosen)}` : 'Decorations'}
+        aria-pressed={pressed}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="decoration-button">
+          {chosen ? (
+            <DecorationIcon decoration={chosen} drawing={drawing} box={ICON} />
+          ) : (
+            <ArmchairIcon />
+          )}
+          <span aria-hidden className="caret">
+            ▾
+          </span>
+        </span>
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Decorations"
+          className="decoration-panel"
+          style={place}
+        >
+          <h3>Decorations</h3>
+          <input
+            type="search"
+            aria-label="Search decorations"
+            placeholder="Search decorations…"
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {groups.size === 0 && <p className="decoration-none">No matches.</p>}
+          {[...groups].map(([group, list]) => {
+            const title = GROUPS[group] ?? plain(group)
+            return (
+              <section key={group} aria-label={title}>
+                <h4>
+                  {title} · {list.length}
+                </h4>
+                <div className="decoration-grid">
+                  {list.map((d) => (
+                    <button
+                      key={`${d.layer}:${d.kind}`}
+                      type="button"
+                      aria-label={plain(d.kind)}
+                      title={about(d)}
+                      aria-pressed={sameDecoration(d, chosen)}
+                      onClick={() => {
+                        onChoose(d)
+                        setOpen(false)
+                      }}
+                    >
+                      <span className="decoration-sprite">
+                        <DecorationIcon
+                          decoration={d}
+                          drawing={drawing}
+                          box={PICKER_ICON}
+                        />
+                      </span>
+                      <span>{plain(d.kind)}</span>
+                      {d.size[0] * d.size[1] > 1 && (
+                        <span className="decoration-size">
+                          {d.size[0]}×{d.size[1]}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )
+          })}
+        </div>
+      )}
+    </span>
+  )
+}
+
+// Where the decoration tool would place on the hovered cell: its tiles, see-through, over the
+// cells it would cover, outlined red if it can't go there. It owns the hovered cell, as the
+// status line does, so hovering doesn't redraw the grid.
+function PlacePreview({
+  setAimRef,
+  decoration,
+  drawing,
+  cell,
+  cells,
+}: {
+  setAimRef: Ref<SetHover>
+  decoration: Decoration
+  drawing: Drawing
+  cell: number
+  cells: (at: Cell) => (Cell & { blocked: boolean })[]
+}) {
+  const [aim, setAim] = useState<Cell | null>(null)
+  useImperativeHandle(setAimRef, () => setAim, [])
+  if (!aim) return null
+  const covered = cells(aim)
+  const blocked = covered.some((c) => c.blocked)
+  return (
+    <>
+      <div
+        aria-hidden
+        className="place-sprite"
+        style={{ left: aim.x * cell, top: aim.y * cell }}
+      >
+        <ToolIcon
+          tiles={decoration.tiles}
+          drawing={drawing}
+          width={decoration.size[0]}
+          tile={cell}
+          fallback={null}
+        />
+      </div>
+      {covered.map(({ x, y }) => (
+        <div
+          key={cellKey(x, y)}
+          aria-hidden
+          className={blocked ? 'drag-ghost blocked' : 'drag-ghost'}
+          style={{ left: x * cell, top: y * cell, width: cell, height: cell }}
+        />
+      ))}
+    </>
+  )
+}
+
 // The hovered cell's position and contents, the map size, and the zoom controls.
 function StatusLine({
   setHoverRef,
   describe,
+  action,
   size,
   children,
 }: {
   setHoverRef: Ref<SetHover>
   describe: (cell: Cell) => string
+  // What a click on the hovered cell would do, said after it.
+  action: string | null
   size: string
   children: ReactNode
 }) {
@@ -1263,7 +1567,11 @@ function StatusLine({
   return (
     <div className="status-strip">
       <p role="status">
-        <span>{hover ? describe(hover) : 'Hover a cell'}</span>
+        <span>
+          {hover
+            ? `${describe(hover)}${action ? ` · ${action}` : ''}`
+            : 'Hover a cell'}
+        </span>
         <span>{size}</span>
       </p>
       {children}
