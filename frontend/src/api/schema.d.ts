@@ -314,11 +314,6 @@ export interface components {
              */
             boundary: "wall" | "forest";
             /**
-             * Zones
-             * @default []
-             */
-            zones: components["schemas"]["Zone"][];
-            /**
              * Buildings
              * @default []
              */
@@ -612,23 +607,6 @@ export interface components {
              * @default false
              */
             blocking: boolean;
-        };
-        /**
-         * Zone
-         * @description An area with a purpose, like a house lot or a farm plot: a rectangle of floor, from its
-         *     top-left cell.
-         */
-        Zone: {
-            /** Kind */
-            kind: string;
-            /** X */
-            x: number;
-            /** Y */
-            y: number;
-            /** Width */
-            width: number;
-            /** Height */
-            height: number;
         };
         /**
          * ZoneKind

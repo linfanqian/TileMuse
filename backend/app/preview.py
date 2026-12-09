@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 from app.drawing import Drawing, draw
 from app.generator import generate
 from app.kits import ASSETS
-from app.models import Boundary, Zone
+from app.models import Boundary
 from app.spec import DecorDensity, Kit, MapSpec, Shape, ZoneRequirement
 from app.tileset import load_tileset
 from app.validator import validate
@@ -28,7 +28,6 @@ OBJECTS = [
     {"kind": "cover", "count": 8},
 ]
 BACKGROUND = (40, 40, 40, 255)
-ZONE_OUTLINE = (255, 255, 255, 255)
 GAP = 8
 LABEL = 16
 
@@ -52,16 +51,6 @@ def parse_zones(text: str) -> list[ZoneRequirement]:
         kind, _, count = part.partition(":")
         zones.append(ZoneRequirement.model_validate({"kind": kind, "count": int(count or 1)}))
     return zones
-
-
-def outline_zones(image: Image.Image, zones: list[Zone], shift: int, scale: int = 2) -> None:
-    """Outlines each zone, which otherwise draws as plain ground, as the editor's overlay does."""
-    pen = ImageDraw.Draw(image)
-    cell = load_tileset().catalog.tile_size * scale
-    for zone in zones:
-        left, top = zone.x * cell, (zone.y + shift) * cell
-        box = (left, top, left + zone.width * cell - 1, top + zone.height * cell - 1)
-        pen.rectangle(box, outline=ZONE_OUTLINE, width=scale)
 
 
 def render(drawing: Drawing, scale: int = 2) -> Image.Image:
@@ -139,7 +128,6 @@ def main(argv: list[str] | None = None) -> list[Path]:
         game_map = generate(spec, Random(seed))
         drawing = draw(game_map, args.kit)
         images[seed] = render(drawing, args.scale)
-        outline_zones(images[seed], game_map.zones, drawing.shift, args.scale)
         paths.append(args.out / f"{stem}-seed{seed}.png")
         images[seed].save(paths[-1])
         codes = sorted({v.code for v in validate(game_map, spec)})

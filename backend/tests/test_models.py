@@ -89,14 +89,26 @@ def test_decor_must_be_on_the_map():
         GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="tree", x=3, y=1)])
 
 
-def test_zones_and_buildings_cover_at_most_the_map():
-    from app.models import Building, Zone
+def test_decor_off_the_floor_is_dropped():
+    from app.models import Decor
+
+    tiles = [[Tile.FLOOR, Tile.WALL, Tile.DOOR, Tile.VOID]]
+    decor = [Decor(kind="tree", x=x, y=0) for x in range(4)]
+    game_map = GameMap(width=4, height=1, tiles=tiles, decor=decor)
+    assert game_map.decor == [Decor(kind="tree", x=0, y=0)]
+
+
+def test_a_map_saved_with_zones_loads_without_them():
+    tiles = [[Tile.FLOOR] * 4 for _ in range(4)]
+    zone = {"kind": "plaza", "x": 9, "y": 9, "width": 4, "height": 4}  # Off the map, too.
+    game_map = GameMap.model_validate({"width": 4, "height": 4, "tiles": tiles, "zones": [zone]})
+    assert "zones" not in game_map.model_dump()
+
+
+def test_buildings_cover_at_most_the_map():
+    from app.models import Building
 
     tiles = [[Tile.FLOOR] * 4 for _ in range(4)]
-    GameMap(width=4, height=4, tiles=tiles, zones=[Zone(kind="grove", x=0, y=0, width=4, height=4)])
-    zones = [Zone(kind="grove", x=0, y=0, width=4, height=4)] * 2
-    with pytest.raises(ValidationError, match="zones cover more cells than the map has"):
-        GameMap(width=4, height=4, tiles=tiles, zones=zones)
     houses = [Building(x=0, y=0, width=3, height=3, door=1)] * 2
     with pytest.raises(ValidationError, match="buildings cover more cells than the map has"):
         GameMap(width=4, height=4, tiles=tiles, buildings=houses)

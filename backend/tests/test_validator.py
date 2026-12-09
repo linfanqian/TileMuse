@@ -4,16 +4,18 @@ import pytest
 
 from app.explainer import FALLBACK_TEMPLATE, TEMPLATES, explain
 from app.generator import generate
-from app.models import Building, GameMap, MapObject, Tile, Zone
+from app.models import Building, Crop, Decor, GameMap, Ground, MapObject, Tile
 from app.validator import validate
 
 SPAWN = ("player_spawn", 1, 1)
 SPAWN_SPEC = {"kind": "player_spawn", "count": 1}
 
 
-def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=(), zones=(), buildings=()):
-    """A walled room with doors on the walls, objects as (kind, x, y), void cells, and
-    buildings as (x, y, width, height, door)."""
+def room(
+    width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=(), buildings=(), decor=(), tilled=()
+):
+    """A walled room with doors on the walls, objects and decor as (kind, x, y), void cells,
+    buildings as (x, y, width, height, door), and tilled cells."""
     tiles = [
         [
             Tile.WALL if x in (0, width - 1) or y in (0, height - 1) else Tile.FLOOR
@@ -30,7 +32,13 @@ def room(width=8, height=6, doors=((3, 0),), objects=(SPAWN,), void=(), zones=()
         height=height,
         tiles=tiles,
         objects=[MapObject(kind=kind, x=x, y=y) for kind, x, y in objects],
-        zones=[Zone(kind=kind, x=x, y=y, width=w, height=h) for kind, x, y, w, h in zones],
+        ground=[
+            [Ground.TILLED if (x, y) in tilled else Ground.GRASS for x in range(width)]
+            for y in range(height)
+        ]
+        if tilled
+        else None,
+        decor=[Decor(kind=kind, x=x, y=y) for kind, x, y in decor],
         buildings=[
             Building(kind=kind, x=x, y=y, width=w, height=h, door=d)
             for x, y, w, h, d, *rest in buildings
@@ -331,8 +339,8 @@ def test_an_object_on_a_pen_fence_is_inside_a_wall(make_spec):
     assert codes(game_map, spec) == ["object_on_wall"]
 
 
-# A one-cell zone at (5, 3) with void on every side.
-ISLAND_ZONE = ("plaza", 5, 3, 1, 1)
+# A plaza's landmark at (5, 3) with void on every side.
+ISLAND_MARK = ("signpost", 5, 3)
 ISLAND_MOAT = [(4, 3), (6, 3), (5, 2), (5, 4)]
 
 
@@ -356,7 +364,7 @@ def every_violation(make_spec):
         # Nowhere to start: the spawn is under a cover and the door is walled in.
         room(objects=[SPAWN, ("cover", 1, 1), ("cover", 3, 1)]),
         room(objects=[SPAWN, ("key", 2, 2)], void=[(2, 2)]),
-        room(zones=[ISLAND_ZONE], void=ISLAND_MOAT),
+        room(decor=[ISLAND_MARK], void=ISLAND_MOAT),
         room(objects=[SPAWN, ("cover", 5, 3)], buildings=[HOUSE]),
     ]
     violations = [v for game_map in broken for v in validate(game_map, spec)]
@@ -447,33 +455,85 @@ def test_generated_maps_keep_the_hard_rules_when_the_room_has_space(make_spec, f
         assert blocking == [], seed
 
 
-def test_missing_zone(make_spec):
+def test_missing_zone_counts_houses_and_pens_by_their_building(make_spec):
     spec = make_spec(zones=[{"kind": "house", "count": 2, "width": 2, "height": 2}])
-    one = room(zones=[("house", 2, 2, 2, 2)])
-    two = room(zones=[("house", 1, 1, 2, 2), ("house", 4, 2, 2, 2)])
+    one = room(buildings=[(1, 2, 2, 2, 0)])
+    two = room(buildings=[(1, 2, 2, 2, 0), (4, 2, 2, 2, 0)])
+    pen = room(buildings=[(1, 2, 2, 2, 0), (4, 1, 3, 3, 1, "pen")])
     assert [(v.code, v.details) for v in validate(one, spec)] == [
         ("missing_zone", {"kind": "house", "expected": 2, "found": 1})
     ]
+    assert codes(pen, spec) == ["missing_zone"]
     assert validate(two, spec) == []
+
+
+def test_missing_zone_counts_plazas_by_their_landmark(make_spec):
+    spec = make_spec(zones=[{"kind": "plaza", "count": 1, "width": 2, "height": 2}])
+    assert [(v.code, v.details) for v in validate(room(), spec)] == [
+        ("missing_zone", {"kind": "plaza", "expected": 1, "found": 0})
+    ]
+    assert codes(room(decor=[("sunflower", 4, 3)]), spec) == ["missing_zone"]
+    assert codes(room(decor=[("notice_board", 4, 3)]), spec) == []
+    # A landmark under an object doesn't show, so it stands for nothing.
+    covered = room(objects=[SPAWN, ("chest", 4, 3)], decor=[("signpost", 4, 3)])
+    assert codes(covered, spec) == ["missing_zone"]
+
+
+def test_missing_zone_counts_farm_plots_by_tilled_cells_close_together(make_spec):
+    spec = make_spec(zones=[{"kind": "farm_plot", "count": 2, "width": 2, "height": 2}])
+    # Rows two apart, with grass between, are one plot.
+    one = room(tilled=[(1, 2), (2, 2), (1, 4), (2, 4)])
+    assert [(v.code, v.details) for v in validate(one, spec)] == [
+        ("missing_zone", {"kind": "farm_plot", "expected": 2, "found": 1})
+    ]
+    # Three apart are two.
+    assert validate(room(tilled=[(1, 2), (1, 3), (4, 2), (4, 3)]), spec) == []
+    # A crop counts as farmland even on untilled ground.
+    game_map = room(tilled=[(1, 2)])
+    crops = game_map.model_copy(update={"crops": [Crop(plant="wheat", stage=1, x=5, y=3)]})
+    assert validate(crops, spec) == []
+
+
+def test_a_grove_is_never_missing(make_spec):
+    spec = make_spec(zones=[{"kind": "grove", "count": 2, "width": 2, "height": 2}])
+    assert validate(room(), spec) == []
 
 
 def test_zone_unreachable(make_spec):
     spec = make_spec(zones=[{"kind": "plaza", "count": 1, "width": 1, "height": 1}])
-    assert codes(room(zones=[ISLAND_ZONE]), spec) == []
-    violations = validate(room(zones=[ISLAND_ZONE], void=ISLAND_MOAT), spec)
-    assert [(v.code, v.x, v.y, v.blocking) for v in violations] == [
-        ("zone_unreachable", 5, 3, True)
+    assert codes(room(decor=[ISLAND_MARK]), spec) == []
+    violations = validate(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), spec)
+    assert [(v.code, v.x, v.y, v.details, v.blocking) for v in violations] == [
+        ("zone_unreachable", 5, 3, {"kind": "plaza"}, True)
     ]
+    # A landmark is only checked when the spec asks for a plaza.
+    assert codes(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), make_spec()) == []
+
+
+def test_farm_plot_unreachable(make_spec):
+    spec = make_spec(zones=[{"kind": "farm_plot", "count": 1, "width": 1, "height": 1}])
+    assert codes(room(tilled=[(5, 3)]), spec) == []
+    violations = validate(room(tilled=[(5, 3)], void=ISLAND_MOAT), spec)
+    assert [(v.code, v.x, v.y, v.details) for v in violations] == [
+        ("zone_unreachable", 5, 3, {"kind": "farm_plot"})
+    ]
+    # Tilled ground a spec doesn't ask for isn't checked.
+    assert codes(room(tilled=[(5, 3)], void=ISLAND_MOAT), make_spec()) == []
 
 
 def test_zone_next_to_the_player_counts_as_reachable(make_spec):
-    spec = make_spec(zones=[{"kind": "grove", "count": 1, "width": 1, "height": 1}])
-    # The zone cell itself is covered, but the player can stand beside it.
-    assert codes(room(objects=[SPAWN, ("cover", 5, 3)], zones=[("grove", 5, 3, 1, 1)]), spec) == []
+    spec = make_spec(zones=[{"kind": "plaza", "count": 1, "width": 1, "height": 1}])
+    # The landmark blocks its own cell, but the player can stand beside it.
+    assert codes(room(decor=[("signpost", 5, 3)], void=[(4, 3), (6, 3), (5, 2)]), spec) == []
 
 
 def test_generated_zones_pass(make_spec):
-    zones = [{"kind": "house", "count": 2}, {"kind": "farm_plot", "count": 1}]
+    zones = [
+        {"kind": "house", "count": 2},
+        {"kind": "farm_plot", "count": 2},
+        {"kind": "plaza", "count": 1},
+        {"kind": "grove", "count": 1},
+    ]
     objects = [{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}]
     for shape in ("rect", "organic"):
         spec = make_spec(

@@ -2,13 +2,13 @@ import { expect, test } from 'vitest'
 import type { GameMap } from '../../api/client'
 import {
   buildingAt,
+  decorAt,
   eraseObject,
-  eraseZone,
   inYard,
   line,
   moveBuilding,
+  moveDecor,
   moveObject,
-  moveZone,
   objectAt,
   paintGround,
   paintTile,
@@ -19,7 +19,6 @@ const map: GameMap = {
   width: 3,
   height: 3,
   boundary: 'wall',
-  zones: [],
   buildings: [],
   crops: [],
   decor: [],
@@ -91,7 +90,6 @@ const yard: GameMap = {
   width: 5,
   height: 4,
   boundary: 'wall',
-  zones: [],
   tiles: Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]),
   objects: [{ kind: 'key', x: 4, y: 0 }],
   buildings: [
@@ -169,7 +167,6 @@ const plot: GameMap = {
   ],
   objects: [{ kind: 'player_spawn', x: 0, y: 3 }],
   boundary: 'forest',
-  zones: [{ kind: 'farm_plot', x: 1, y: 1, width: 2, height: 2 }],
   buildings: [],
   crops: [{ plant: 'wheat', stage: 2, x: 1, y: 1 }],
   decor: [{ kind: 'rocks', x: 3, y: 2 }],
@@ -188,60 +185,46 @@ test('paintGround lays ground, turning walls and void to floor but keeping doors
   expect(paintGround(door, 0, 0, 1).tiles[0][0]).toBe(2)
 })
 
-test('moveZone takes its crops, decor, and ground along, leaving grass', () => {
-  const map = moveZone(plot, { x: 1, y: 1 }, 2, 1)
-  expect(map.zones[0]).toMatchObject({ x: 2, y: 1 })
-  expect(map.crops).toEqual([{ plant: 'wheat', stage: 2, x: 2, y: 1 }])
-  expect(map.ground).toEqual([
-    [0, 0, 0, 0, 0, 0],
-    [0, 0, 2, 2, 0, 0],
-    [0, 0, 1, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0],
-  ])
-  // The rocks it landed on are cleared.
-  expect(map.decor).toEqual([])
+test('decorAt finds decor that shows, not decor under an object or building', () => {
+  expect(decorAt(plot, 3, 2)).toBe(0)
+  expect(decorAt(plot, 2, 2)).toBe(-1)
+  const covered = { ...plot, objects: [{ kind: 'chest', x: 3, y: 2 }] }
+  expect(decorAt(covered, 3, 2)).toBe(-1)
+  const walled = paintTile(plot, 3, 2, 1)
+  expect(walled.decor).toEqual([])
+  expect(paintTile(walled, 3, 2, 0).decor).toEqual([])
+  const buried = { ...plot, tiles: walled.tiles }
+  expect(decorAt(buried, 3, 2)).toBe(-1)
+  expect(moveDecor(buried, { x: 3, y: 2 }, 4, 0)).toBe(buried)
+  const { decor: _d, ...old } = plot
+  expect(decorAt(old as GameMap, 3, 2)).toBe(-1)
 })
 
-test('moveZone does nothing off the map, onto a wall, an object, or another zone', () => {
-  const at = { x: 1, y: 1 }
-  expect(moveZone(plot, at, 0, 0)).not.toBe(plot)
-  expect(moveZone(plot, at, 1, 3)).toBe(plot)
-  expect(moveZone(plot, at, 4, 1)).toBe(plot)
-  expect(moveZone(plot, at, 0, 2)).toBe(plot)
-  const two = {
-    ...plot,
-    zones: [
-      ...plot.zones,
-      { kind: 'grove' as const, x: 3, y: 0, width: 2, height: 2 },
-    ],
-  }
-  expect(moveZone(two, at, 2, 1)).toBe(two)
-  expect(moveZone(plot, { x: 0, y: 0 }, 1, 0)).toBe(plot)
+test('moveDecor moves one piece of decor to open floor', () => {
+  const map = moveDecor(plot, { x: 3, y: 2 }, 4, 0)
+  expect(map.decor).toEqual([{ kind: 'rocks', x: 4, y: 0 }])
+  // Onto tilled ground or a path is fine; the ground stays.
+  expect(moveDecor(plot, { x: 3, y: 2 }, 1, 1).ground).toBe(plot.ground)
 })
 
-test('erase on a crop takes only the crop, and on a bare plot cell the whole plot', () => {
+test('moveDecor does nothing onto a wall, an object, a building, or other decor', () => {
+  const at = { x: 3, y: 2 }
+  expect(moveDecor(plot, at, 5, 0)).toBe(plot)
+  expect(moveDecor(plot, at, 0, 3)).toBe(plot)
+  expect(moveDecor(plot, at, 9, 9)).toBe(plot)
+  const house = { kind: 'house' as const, x: 3, y: 0, width: 2, height: 1 }
+  const built = { ...plot, buildings: [{ ...house, door: 0, animals: [] }] }
+  expect(moveDecor(built, at, 4, 0)).toBe(built)
+  const tree = { kind: 'tree' as const, x: 4, y: 0 }
+  const two = { ...plot, decor: [...plot.decor!, tree] }
+  expect(moveDecor(two, at, 4, 0)).toBe(two)
+  expect(moveDecor(plot, { x: 2, y: 2 }, 4, 0)).toBe(plot)
+})
+
+test('erase on a crop takes only the crop, and on a bare cell nothing', () => {
   const map = eraseObject(plot, 1, 1)
   expect(map.crops).toEqual([])
-  expect(map.zones).toEqual(plot.zones)
   expect(map.ground).toBe(plot.ground)
-  expect(eraseObject(map, 1, 1).zones).toEqual([])
-})
-
-test('eraseZone takes its crops and decor, and its farm rows back to grass', () => {
-  const grove = { ...plot, decor: [{ kind: 'tree' as const, x: 2, y: 2 }] }
-  const map = eraseZone(grove, 2, 2)
-  expect(map.zones).toEqual([])
-  expect(map.crops).toEqual([])
-  expect(map.decor).toEqual([])
-  expect(map.ground![1]).toEqual([0, 0, 0, 0, 0, 0])
-  // Its dirt path stays.
-  expect(map.ground![2][1]).toBe(1)
-  expect(eraseZone(plot, 4, 3)).toBe(plot)
-})
-
-test('zones move and erase on maps saved before buildings and crops existed', () => {
-  const { buildings: _b, crops: _c, ...old } = plot
-  const saved = old as GameMap
-  expect(moveZone(saved, { x: 1, y: 1 }, 2, 1).zones[0]).toMatchObject({ x: 2 })
-  expect(eraseZone(saved, 1, 1).zones).toEqual([])
+  expect(eraseObject(map, 1, 1)).toBe(map)
+  expect(eraseObject(plot, 4, 3)).toBe(plot)
 })

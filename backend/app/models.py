@@ -37,7 +37,8 @@ class MapObject(BaseModel):
 
 class Zone(BaseModel):
     """An area with a purpose, like a house lot or a farm plot: a rectangle of floor, from its
-    top-left cell."""
+    top-left cell. The generator lays a map out in zones and fills each in, but a map doesn't
+    keep them: what is in a zone stands for it."""
 
     kind: str
     x: int
@@ -110,6 +111,8 @@ DecorKind = Literal[
     "sprout", "weeds", "mushrooms", "rocks", "sunflower",
     "tree", "pine", "bush", "berry_bush", "log", "boulder", "signpost", "notice_board",
 ]  # fmt: skip
+# The decor a plaza is built around, and what stands for it in a map.
+LANDMARKS: tuple[DecorKind, ...] = ("signpost", "notice_board")
 # Decor a player can't walk through. The rest is drawn on the ground and walked over.
 BLOCKING_DECOR: frozenset[str] = frozenset(
     {"tree", "pine", "bush", "berry_bush", "log", "boulder", "signpost", "notice_board"}
@@ -140,7 +143,6 @@ class GameMap(BaseModel):
         default=None, max_length=MAX_SIZE
     )
     boundary: Boundary = "wall"
-    zones: list[Zone] = Field(default=[], max_length=MAX_OBJECTS)
     buildings: list[Building] = Field(default=[], max_length=MAX_OBJECTS)
     crops: list[Crop] = Field(default=[], max_length=MAX_OBJECTS)
     decor: list[Decor] = Field(default=[], max_length=MAX_OBJECTS)
@@ -162,14 +164,8 @@ class GameMap(BaseModel):
         for d in self.decor:
             if not (0 <= d.x < self.width and 0 <= d.y < self.height):
                 raise ValueError(f"decor {d.kind!r} at ({d.x}, {d.y}) is outside the map")
-        for zone in self.zones:
-            if not (
-                0 <= zone.x
-                and 0 <= zone.y
-                and zone.x + zone.width <= self.width
-                and zone.y + zone.height <= self.height
-            ):
-                raise ValueError(f"zone {zone.kind!r} at ({zone.x}, {zone.y}) is outside the map")
+        # Decor only stands on floor: painting a wall, door or void over it clears it.
+        self.decor = [d for d in self.decor if self.tiles[d.y][d.x] == Tile.FLOOR]
         for b in self.buildings:
             if not (
                 0 <= b.x
@@ -178,11 +174,10 @@ class GameMap(BaseModel):
                 and b.y + b.height <= self.height
             ):
                 raise ValueError(f"{b.kind!r} at ({b.x}, {b.y}) is outside the map")
-        # Zones and buildings never overlap, so together they cover at most the map. Capping
-        # their area keeps a request from making each stage walk the same cells over and over.
-        for name, rects in (("zones", self.zones), ("buildings", self.buildings)):
-            if sum(r.width * r.height for r in rects) > self.width * self.height:
-                raise ValueError(f"{name} cover more cells than the map has")
+        # Buildings never overlap, so together they cover at most the map. Capping their area
+        # keeps a request from making each stage walk the same cells over and over.
+        if sum(b.width * b.height for b in self.buildings) > self.width * self.height:
+            raise ValueError("buildings cover more cells than the map has")
         return self
 
 

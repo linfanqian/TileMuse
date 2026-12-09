@@ -22,6 +22,7 @@ from typing import get_args
 from app.models import (
     BLOCKING_DECOR,
     CROP_STAGES,
+    LANDMARKS,
     Animal,
     AnimalKind,
     Building,
@@ -49,6 +50,7 @@ from app.spec import (
 from app.tileset import load_tileset
 from app.walkable import (
     BLOCKING_KINDS,
+    FARM_GAP,
     Cell,
     building_walls,
     interior,
@@ -78,38 +80,45 @@ DECOR_WEIGHTS: dict[DecorKind, int] = {
     "sprout": 3, "weeds": 3, "mushrooms": 1, "rocks": 2, "sunflower": 1,
     "tree": 3, "pine": 2, "bush": 3, "berry_bush": 1, "log": 1, "boulder": 1,
 }  # fmt: skip
-LANDMARKS: tuple[DecorKind, ...] = ("signpost", "notice_board")
 
 
 def generate(spec: MapSpec, rng: Random) -> GameMap:
+    return _generate(spec, rng)[0]
+
+
+def _generate(spec: MapSpec, rng: Random) -> tuple[GameMap, list[Zone]]:
+    """The map, and the zones it was laid out in, which the map doesn't keep."""
     total = sum(o.count for o in spec.objects)
-    best, best_misses = _layout(spec, rng)
+    best, best_zones, best_misses = _layout(spec, rng)
     for attempt in range(2, ATTEMPTS + 1):
         if not any(best_misses):
             break
         if best_misses[:2] == (0, 0) and attempt * total**2 > RULE_RETRY_LIMIT:
             break
-        game_map, misses = _layout(spec, rng)
+        game_map, zones, misses = _layout(spec, rng)
         if misses < best_misses:
-            best, best_misses = game_map, misses
-    return best.model_copy(update={"decor": _decorate(spec, rng, best)})
+            best, best_zones, best_misses = game_map, zones, misses
+    return best.model_copy(update={"decor": _decorate(spec, rng, best, best_zones)}), best_zones
 
 
-def _layout(spec: MapSpec, rng: Random) -> tuple[GameMap, tuple[int, int, int, int]]:
-    """One map, and its misses: objects the player can't reach, then zones with no room, then
-    doors and zones with no dirt path, then distance rule breaks. An organic outline that misses
-    either of the first two is weighed against a rectangle, which has more room off the paths
-    between doors."""
+Layout = tuple[GameMap, list[Zone], tuple[int, int, int, int]]
+
+
+def _layout(spec: MapSpec, rng: Random) -> Layout:
+    """One map, the zones it was laid out in, and its misses: objects the player can't reach,
+    then zones with no room, then doors and zones with no dirt path, then distance rule breaks.
+    An organic outline that misses either of the first two is weighed against a rectangle, which
+    has more room off the paths between doors."""
     outline = _organic_outline(spec, rng) if spec.shape == "organic" else None
     if outline is None:
         return _furnish(spec, rng, *_rectangle(spec, rng))
     organic_layout = _furnish(spec, rng, *outline)
-    if organic_layout[1][:2] == (0, 0):
+    if organic_layout[2][:2] == (0, 0):
         return organic_layout
-    return min(organic_layout, _furnish(spec, rng, *_rectangle(spec, rng)), key=lambda r: r[1])
+    return min(organic_layout, _furnish(spec, rng, *_rectangle(spec, rng)), key=lambda r: r[2])
 
 
-def _decorate(spec: MapSpec, rng: Random, game_map: GameMap) -> list[Decor]:
+def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) -> list[Decor]:
     """Decor on the open grass: off paths, farm rows, objects, buildings, and zones but groves,
     which fill with trees and bushes, and plazas, which get a landmark, whatever the density. How
     often a cell gets any follows seeded clumps, rises toward the map's edge, and falls toward
@@ -127,8 +136,8 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap) -> list[Decor]:
     objects = {(o.x, o.y) for o in game_map.objects}
     taken = bare | objects | {c for b in game_map.buildings for c in _cells(b)}
     taken |= {(c.x, c.y) for c in game_map.crops}
-    grove = {c for z in game_map.zones if z.kind == ZoneKind.GROVE for c in _cells(z)}
-    zoned = {c for z in game_map.zones for c in _cells(z)}
+    grove = {c for z in zones if z.kind == ZoneKind.GROVE for c in _cells(z)}
+    zoned = {c for z in zones for c in _cells(z)}
     doors = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR}
     beside = {n for c in objects | doors for n in neighbors(c)} | {
         _front(b) for b in game_map.buildings
@@ -145,7 +154,7 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap) -> list[Decor]:
     blockers = [k for k in DECOR_WEIGHTS if k in BLOCKING_DECOR]
     flat = [k for k in DECOR_WEIGHTS if k not in BLOCKING_DECOR]
     decor: dict[Cell, DecorKind] = {}
-    for zone in game_map.zones:
+    for zone in zones:
         if zone.kind != ZoneKind.PLAZA:
             continue
         mid = zone.x + zone.width // 2
@@ -178,7 +187,9 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap) -> list[Decor]:
         }
         if not cut_off:
             break
-        for cell in {n for c in cut_off for n in neighbors(c)} & blocked:
+        # A landmark is all that shows of its plaza, so it goes last.
+        around = {n for c in cut_off for n in neighbors(c)} & blocked
+        for cell in {c for c in around if decor[c] not in LANDMARKS} or around:
             del decor[cell]
     return [
         Decor(kind=k, x=x, y=y) for (x, y), k in sorted(decor.items(), key=lambda d: d[0][::-1])
@@ -235,10 +246,8 @@ def _rectangle(spec: MapSpec, rng: Random) -> tuple[list[list[Tile]], list[Cell]
     return tiles, _place_doors(spec, rng)
 
 
-def _furnish(
-    spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Cell]
-) -> tuple[GameMap, tuple[int, int, int, int]]:
-    """Put the doors and objects on an outline, and count the misses."""
+def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Cell]) -> Layout:
+    """Put the doors, zones, and objects on an outline, and count the misses."""
     w, h = spec.width, spec.height
     for x, y in doors:
         tiles[y][x] = Tile.DOOR
@@ -368,11 +377,10 @@ def _furnish(
         objects=objects,
         ground=ground,
         boundary=spec.boundary,
-        zones=zones,
         buildings=houses,
         crops=crops,
     )
-    return game_map, (unreachable, missing_zones, missing_paths, too_close)
+    return game_map, zones, (unreachable, missing_zones, missing_paths, too_close)
 
 
 def _cells(zone: Zone | Building) -> list[Cell]:
@@ -388,9 +396,11 @@ def _place_zones(
 ) -> tuple[list[Zone], int]:
     """Zones at seeded spots, largest first, and how many found no spot. A zone and the ring of
     cells around it are all floor, so it stays off the boundary, and that ring keeps zones
-    apart and off the cells inside the doors. Zones cover at most `budget` cells, so every
-    object still has a cell."""
+    apart and off the cells inside the doors. Farm plots keep more than FARM_GAP cells apart, so
+    each still reads as its own plot. Zones cover at most `budget` cells, so every object still
+    has a cell."""
     taken = set(entrances)
+    farms: set[Cell] = set()
     zones: list[Zone] = []
     missing = 0
     wanted = [(z.kind, *z.size()) for z in spec.zones for _ in range(z.count)]
@@ -404,6 +414,14 @@ def _place_zones(
                 for cy in range(y - 1, y + zone_h + 1)
                 for cx in range(x - 1, x + zone_w + 1)
             )
+            and (
+                kind != ZoneKind.FARM_PLOT
+                or all(
+                    (cx, cy) not in farms
+                    for cy in range(y - FARM_GAP, y + zone_h + FARM_GAP)
+                    for cx in range(x - FARM_GAP, x + zone_w + FARM_GAP)
+                )
+            )
         ]
         if not spots or zone_w * zone_h > budget:
             missing += 1
@@ -413,6 +431,8 @@ def _place_zones(
         zone = Zone(kind=kind.value, x=x, y=y, width=zone_w, height=zone_h)
         zones.append(zone)
         taken.update(_cells(zone))
+        if kind == ZoneKind.FARM_PLOT:
+            farms.update(_cells(zone))
     return zones, missing
 
 
