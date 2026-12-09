@@ -61,12 +61,21 @@ class Animal(BaseModel):
     dy: int
 
 
+BuildingKind = Literal["house", "pen"]
+# Each building's smallest and largest width and height. The generator builds within them, and
+# the editor places within them.
+BUILDING_SIZES: dict[BuildingKind, tuple[tuple[int, int], tuple[int, int]]] = {
+    "house": ((3, 3), (5, 3)),  # Two rows of roof over a row of wall.
+    "pen": ((3, 3), (MAX_SIZE, MAX_SIZE)),  # A fence around at least one yard cell.
+}
+
+
 class Building(BaseModel):
     """A rectangle from its top-left cell, with a door on its bottom row `door` cells from the
     left. A house blocks movement all over but at its door. A pen is a fence around a yard: only
     its edge blocks, the door is its gate, and its animals are in the yard."""
 
-    kind: Literal["house", "pen"] = "house"
+    kind: BuildingKind = "house"
     x: int
     y: int
     width: int = Field(ge=1)

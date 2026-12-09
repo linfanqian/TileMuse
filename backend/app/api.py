@@ -13,7 +13,7 @@ from fastapi import APIRouter, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.drawing import Decoration, Drawing, decorations, draw, tool_tiles
+from app.drawing import Drawing, Placeable, draw, placeables, tool_tiles
 from app.explainer import explain
 from app.generator import generate
 from app.interview import ChatMessage, InterviewResult, interview
@@ -123,8 +123,8 @@ class DrawResult(Drawing):
     tools: dict[str, list[int]]
     # Each prop kind's width and height in cells, in this kit. A kind missing here covers one.
     prop_sizes: dict[str, tuple[int, int]]
-    # The props and decor the editor can place in this kit, and how each looks.
-    decorations: list[Decoration]
+    # What the editor can place in this kit, and how each looks.
+    placeables: list[Placeable]
 
 
 class ValidationResult(BaseModel):
@@ -193,7 +193,7 @@ def draw_map(req: DrawRequest) -> DrawResult:
         columns=catalog.columns,
         tools=tool_tiles(req.kit),
         prop_sizes=load_tileset().prop_sizes(req.kit),
-        decorations=decorations(req.kit),
+        placeables=placeables(req.kit),
     )
 
 

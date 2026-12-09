@@ -2,10 +2,20 @@ from random import Random
 
 import pytest
 
-from app.drawing import decorations, draw, tool_tiles
+from app.drawing import draw, placeables, tool_tiles
 from app.generator import generate
 from app.kits import ASSETS
-from app.models import Decor, GameMap, Ground, MapObject, Prop, Tile
+from app.models import (
+    BUILDING_SIZES,
+    Animal,
+    Building,
+    Decor,
+    GameMap,
+    Ground,
+    MapObject,
+    Prop,
+    Tile,
+)
 from app.spec import ObjectKind
 from app.tiled import FIRST_GID, to_tiled
 from app.tileset import load_tileset
@@ -258,30 +268,78 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
 
 
 @pytest.mark.parametrize("kit_name", list(TILESET.kits))
-def test_each_decoration_shows_the_tiles_it_draws(kit_name):
+def test_each_placeable_shows_the_tiles_it_draws(kit_name):
     kit = TILESET.kits[kit_name]
-    listed = decorations(kit_name)
-    assert [(d.layer, d.kind) for d in listed] == [
+    listed = placeables(kit_name)
+    fills = {z.fill for z in kit.zones.values()}
+    buildings = [k for k in BUILDING_SIZES if k in fills]
+    assert [(p.layer, p.kind) for p in listed] == [
+        *(("object", k.value) for k in kit.objects),
+        *(("building", k) for k in buildings),
+        *(("animal", k) for k in (kit.animals if "pen" in buildings else [])),
         *(("prop", k) for k in kit.props),
         *(("decor", k) for k in kit.decor),
     ]
     floor = [[Tile.FLOOR] * W for _ in range(H)]
-    for d in listed:
+    pen = Building(kind="pen", x=1, y=1, width=4, height=4, door=1)
+    for p in listed:
         x, y = 2, 2
-        if d.layer == "prop":
-            game_map = GameMap(width=W, height=H, tiles=floor, props=[Prop(kind=d.kind, x=x, y=y)])
-            assert d.size == TILESET.prop_sizes(kit_name)[d.kind]
-            assert d.blocking == (d.kind in TILESET.blocking_props(kit_name))
+        layer = "scenery"
+        if p.layer == "object":
+            game_map = GameMap(
+                width=W, height=H, tiles=floor, objects=[MapObject(kind=p.kind, x=x, y=y)]
+            )
+            assert p.blocking == (p.kind in BLOCKING_KINDS)
+            drawn = [o.tile for o in draw(game_map, kit_name).objects]
+            assert (p.size, drawn) == ((1, 1), p.tiles), p.kind
+            continue
+        if p.layer == "building":
+            smallest, largest = BUILDING_SIZES[p.kind]
+            assert (p.smallest, p.largest) == (smallest, largest)
+            assert all(lo <= n <= hi for n, lo, hi in zip(p.size, smallest, largest, strict=True))
+            w, h = p.size
+            x, y = 0, 0  # Where the list draws it, so its roof vent is in the same place.
+            house = Building(kind=p.kind, x=x, y=y, width=w, height=h, door=w // 2)
+            game_map = GameMap(width=W, height=H, tiles=floor, buildings=[house])
+            drawing = draw(game_map, kit_name)
+            drawn = [
+                drawing.walls[y + dy + drawing.shift][x + dx]
+                or drawing.floor[y + dy + drawing.shift][x + dx]
+                for dy in range(h)
+                for dx in range(w)
+            ]
+            assert drawn == p.tiles, p.kind
+            continue
+        if p.layer == "animal":
+            herd = pen.model_copy(update={"animals": [Animal(kind=p.kind, dx=1, dy=1)]})
+            game_map = GameMap(width=W, height=H, tiles=floor, buildings=[herd])
+            assert (p.size, p.blocking) == ((1, 1), False)
+            layer = "decor"
+        elif p.layer == "prop":
+            game_map = GameMap(width=W, height=H, tiles=floor, props=[Prop(kind=p.kind, x=x, y=y)])
+            assert p.size == TILESET.prop_sizes(kit_name)[p.kind]
+            assert p.blocking == (p.kind in TILESET.blocking_props(kit_name))
         else:
-            game_map = GameMap(width=W, height=H, tiles=floor, decor=[Decor(kind=d.kind, x=x, y=y)])
-            assert d.size == (1, 1)
-            assert d.blocking == (d.kind in TILESET.blocking_decor(kit_name))
+            game_map = GameMap(width=W, height=H, tiles=floor, decor=[Decor(kind=p.kind, x=x, y=y)])
+            assert p.size == (1, 1)
+            assert p.blocking == (p.kind in TILESET.blocking_decor(kit_name))
         drawing = draw(game_map, kit_name)
-        w, h = d.size
+        w, h = p.size
         drawn = [
-            drawing.scenery[y + dy + drawing.shift][x + dx] for dy in range(h) for dx in range(w)
+            getattr(drawing, layer)[y + dy + drawing.shift][x + dx]
+            for dy in range(h)
+            for dx in range(w)
         ]
-        assert drawn == d.tiles, d.kind
+        assert drawn == p.tiles, p.kind
+
+
+def test_only_outdoor_kits_place_buildings_and_animals():
+    layers = {name: {p.layer for p in placeables(name)} for name in TILESET.kits}
+    assert {"building", "animal"} <= layers["town"]
+    assert not {"building", "animal"} & layers["dungeon"]
+    house, pen = (p for p in placeables("town") if p.layer == "building")
+    assert (house.kind, house.size, len(house.tiles)) == ("house", (5, 3), 15)
+    assert (pen.kind, pen.smallest) == ("pen", (3, 3))
 
 
 @pytest.mark.parametrize("kit_name", [n for n, k in TILESET.kits.items() if k.grass])

@@ -14,6 +14,7 @@ import {
   drawMap,
   TILESHEET_URL,
   type Decoration,
+  type Placeable,
   type Drawing,
   type GameMap,
   type Ground,
@@ -134,6 +135,8 @@ const GROUPS: Partial<Record<Decoration['group'], string>> = {
   item: 'Items',
   decor: 'Ground details',
 }
+const isDecoration = (p: Placeable): p is Decoration =>
+  (p.layer === 'prop' || p.layer === 'decor') && p.group != null
 const sameDecoration = (a: Decoration | null, b: Decoration | null) =>
   a?.layer === b?.layer && a?.kind === b?.kind
 
@@ -255,7 +258,7 @@ export default function MapEditor({
   // How many cells each prop kind covers in the kit, from the newest drawing.
   const sizes = drawn?.drawing.prop_sizes ?? NO_SIZES
   // The props and decor the kit can place. `?.` too, for a backend from before they were listed.
-  const decorations = drawn?.drawing.decorations ?? []
+  const decorations = (drawn?.drawing.placeables ?? []).filter(isDecoration)
   const artIndex = useMemo(() => art && indexObjects(art.map), [art])
   const artBuildings = useMemo(() => art && indexBuildings(art.map), [art])
   const artProps = useMemo(

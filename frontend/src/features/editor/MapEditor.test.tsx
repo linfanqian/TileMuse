@@ -371,7 +371,7 @@ function drawingOf(map: GameMap): Drawing {
     // A three-tile door, like a fence opening, and one tile for each other tool.
     tools: { floor: [48], wall: [25], door: [5, 48, 4], player_spawn: [85] },
     prop_sizes: {},
-    decorations: [],
+    placeables: [],
   }
 }
 
@@ -1411,7 +1411,7 @@ test('a map with no props edits before any drawing', () => {
 const decorated: Drawing = {
   ...drawingOf(hall),
   prop_sizes: { grave: [1, 2], work_table: [3, 1], sword: [1, 1] },
-  decorations: [
+  placeables: [
     {
       kind: 'grave',
       layer: 'prop',

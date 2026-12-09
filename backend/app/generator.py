@@ -21,6 +21,7 @@ from random import Random
 from typing import get_args
 
 from app.models import (
+    BUILDING_SIZES,
     CROP_STAGES,
     Animal,
     AnimalKind,
@@ -65,8 +66,9 @@ CANDIDATES = 100  # Cells to compare for each object, once one fits. Bounds the 
 RULE_RETRY_LIMIT = 200_000
 PATH_PATCH = 5  # Cells between the seeded path costs, which blend in between.
 DIAGONAL = 1.5  # A diagonal step costs this much more than a straight one.
-HOUSE_WIDTHS = (3, 5)  # Seeded between these, and no wider than its zone.
-HOUSE_HEIGHT = 3  # Two rows of roof over a row of wall.
+# A house's width is seeded between its smallest and largest, and no wider than its zone.
+HOUSE_SMALLEST, HOUSE_LARGEST = BUILDING_SIZES["house"]
+PEN_SMALLEST = BUILDING_SIZES["pen"][0]
 CROP_CHANCE = 0.85  # How often a tilled cell has a crop on it.
 PEN_ANIMALS = 4  # The most animals in a pen, and no more than one a yard cell.
 OUTLINE_TRIES = 5  # Organic outlines to try per layout before falling back to a rectangle.
@@ -626,12 +628,13 @@ def _house(zone: Zone, rng: Random) -> Building | None:
     """A house at the top of its zone, at a seeded width and place, with the zone's last row
     left in front of it. Its door is on its bottom row, away from the corners. None if the
     zone is too small for a whole house and its front row."""
-    if zone.width < HOUSE_WIDTHS[0] or zone.height <= HOUSE_HEIGHT:
+    height = HOUSE_SMALLEST[1]
+    if zone.width < HOUSE_SMALLEST[0] or zone.height <= height:
         return None
-    width = rng.randint(HOUSE_WIDTHS[0], min(HOUSE_WIDTHS[1], zone.width))
+    width = rng.randint(HOUSE_SMALLEST[0], min(HOUSE_LARGEST[0], zone.width))
     x = zone.x + rng.randint(0, zone.width - width)
     door = rng.randint(1, width - 2)
-    return Building(x=x, y=zone.y, width=width, height=HOUSE_HEIGHT, door=door)
+    return Building(x=x, y=zone.y, width=width, height=height, door=door)
 
 
 def _till(zone: Zone, rng: Random, kit: str) -> tuple[list[Cell], list[Crop]]:
@@ -663,7 +666,7 @@ def _pen(zone: Zone, rng: Random, kit: str) -> Building | None:
     on the fence's bottom row, at a seeded place with a post on each side, and a seeded kind of
     the kit's animals, or of any kit's if it has none, stands about the yard. None if the zone
     is too small for a yard and its front row."""
-    if zone.width < 3 or zone.height < 4:
+    if zone.width < PEN_SMALLEST[0] or zone.height <= PEN_SMALLEST[1]:
         return None
     width, height = zone.width, zone.height - 1
     door = rng.randint(2, width - 3) if width >= 5 else 1

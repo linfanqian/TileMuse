@@ -18,7 +18,7 @@ const drawing: Drawing = {
   ],
   tools: {},
   prop_sizes: {},
-  decorations: [],
+  placeables: [],
 }
 
 test('finds each tile on the sheet and places it in floor, decor, scenery, walls, objects order', () => {
