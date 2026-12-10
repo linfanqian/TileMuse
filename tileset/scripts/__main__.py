@@ -295,7 +295,7 @@ def main(
     p_uninst.add_argument(
         "--force",
         action="store_true",
-        help="Allow uninstalling built-in packs (packs still referenced by other kits cannot be removed)",
+        help="Allow uninstalling built-in packs (still blocks packs referenced by other kits)",
     )
     p_uninst.add_argument("-y", "--yes", action="store_true", help="Skip confirmation prompt")
     p_uninst.add_argument(

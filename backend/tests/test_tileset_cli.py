@@ -195,6 +195,120 @@ def test_uninstall_protects_builtin_and_cross_pack_references(tmp_path: Path):
 
     with pytest.raises(ValueError, match="other kits still reference its tiles"):
         uninstall_pack(work, "tiny_dungeon")
+    with pytest.raises(ValueError, match="other kits still reference its tiles"):
+        uninstall_pack(work, "tiny_dungeon", force=True)
+
+
+def test_explicit_zero_spacing_not_overridden_by_width_heuristic(tmp_path: Path):
+    """18x2 tiles of 16px = 288x32; (288+1) % 17 == 0, so explicit 0px spacing must be honored."""
+    pack_dir = tmp_path / "zero_space"
+    (pack_dir / "Tilemap").mkdir(parents=True)
+    sheet = Image.new("RGBA", (18 * 16, 2 * 16), (40, 120, 200, 255))
+    sheet.save(pack_dir / "Tilemap" / "tilemap.png")
+    (pack_dir / "Tilesheet.txt").write_text(
+        "Tile size • 16px × 16px\nSpace between tiles • 0px × 0px\n", encoding="utf-8"
+    )
+
+    variants = discover_variants(pack_dir)
+    assert variants[0].spacing == 0
+    result = extract_tiles(pack_dir, variants[0], drop_empty=False)
+    assert len(result.tiles) == 36
+
+
+def test_props_and_decor_align_kind_with_blocking(tmp_path: Path):
+    from tileset.scripts.label import WALL_SLOTS, LabelProposal, interactive_configure_kit
+
+    proposal = LabelProposal(
+        entries=[
+            {
+                "id": 0,
+                "name": "p_floor",
+                "kind": "floor",
+                "themes": ["p"],
+                "blocking": False,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 1,
+                "name": "p_wall",
+                "kind": "wall",
+                "themes": ["p"],
+                "blocking": True,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 2,
+                "name": "p_door",
+                "kind": "door",
+                "themes": ["p"],
+                "blocking": False,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 3,
+                "name": "p_hero",
+                "kind": "character",
+                "themes": ["p"],
+                "blocking": False,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 4,
+                "name": "p_rug",
+                "kind": "object",
+                "themes": ["p"],
+                "blocking": False,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 5,
+                "name": "p_tree",
+                "kind": "decor",
+                "themes": ["p"],
+                "blocking": True,
+                "tags": [],
+                "confidence": "medium",
+            },
+        ],
+        description="test pack",
+        floor="p_floor",
+        walls={s: "p_wall" for s in WALL_SLOTS},
+        doors={"top": "p_door", "bottom": "p_door", "left": "p_door", "right": "p_door"},
+        objects={"player_spawn": ["p_hero"], "chest": ["chest_closed"], "key": ["key"]},
+        props={"rug": "p_rug"},
+        decor={"tree": "p_tree"},
+    )
+    work = _copy_tileset(tmp_path)
+    from tileset.scripts.sheet import existing_catalog_entries
+
+    kit_name, entries, kit_dict = interactive_configure_kit(
+        proposal,
+        pack_name="p",
+        kit_name="p",
+        tile_count=6,
+        existing_catalog=existing_catalog_entries(work),
+        interactive=False,
+    )
+    by_name = {e["name"]: e for e in entries}
+    assert by_name["p_rug"]["kind"] == "decor"
+    assert by_name["p_tree"]["kind"] == "object"
+
+    sheet = Image.new("RGBA", (12 * 16, 16), (10, 20, 30, 255))
+    install_pack(
+        work,
+        pack_name="p",
+        sheet_image=sheet,
+        rows=1,
+        entries=entries,
+        kit_name=kit_name,
+        kit_dict=kit_dict,
+        source="test",
+    )
 
 
 def test_install_pack_rolls_back_on_validation_failure(tmp_path: Path):
