@@ -439,7 +439,7 @@ farm:
         - {kinds: [watering_can], place: scatter, count: [1, 1]}
   objects:
     player_spawn: farmer
-    chest: wheat_crate
+    chest: chest_closed
     guard: knight_helmet
     cover: hay_bale
     key: key

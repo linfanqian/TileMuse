@@ -18,9 +18,9 @@ GOLDEN: dict[tuple[str, int, int], str] = {
     ("factory", 8, 6): "c2c0eed925ffed5bed3ad3498a2cc564160b2d3f882f15f0d1058fa6413e5c5e",
     ("factory", 16, 12): "d55690724120828060343431ba54e25e0c6796b6c019e74fb2aaa4174ca5fca5",
     ("factory", 5, 9): "28326dfe565167d75551b0bda76ded81cf6a2ad6fdc6d9e9a74363c917e28317",
-    ("farm", 8, 6): "069829bf732a1d6199f25907cc180f7fe65898a7cddb6335393aefefb653d25e",
-    ("farm", 16, 12): "72dd7f7dc08629ef25f5e8c1809f2c0cf30e34a3ce3abf23c2a03522a0778cff",
-    ("farm", 5, 9): "a7812529916f4d705b9cf335dbf2d4f67189990d3066a427fc7ead209f2032b2",
+    ("farm", 8, 6): "7c33fbb24c4bb3e2839e0ffbade8a4f0328e56b1ca9eb2fe4a264056b7d6ca9e",
+    ("farm", 16, 12): "dfb04f3374238d0e22626e4d6f5944d444a2ae88cf52855fa10b978fb29e5ad9",
+    ("farm", 5, 9): "e2aad823748befbcabd8efcce393eca4ddbc08a1917e6fdc8dd11abc477ff8b6",
     ("town", 8, 6): "2bcd1c36fa7442339f6d6b10c83a482277e15311c7c7aea19d8b5e035992d0cb",
     ("town", 16, 12): "22241e23c29b256df105021ca8f798359c1de640323c251e47938bebf8a7e079",
     ("town", 5, 9): "01e4d8880466399a929e78f6bef80a219701655ae8cae4c3045c79b5686535b6",
@@ -66,7 +66,7 @@ def test_drawing_matches_golden(kit, size, make_spec):
 EDITED_GOLDEN: dict[str, str] = {
     "dungeon": "dd86a87117adbf10e5f3dc48bf1c322057ca498ec1e7c55a1a1523e97aa32e4e",
     "factory": "e75152f9b55d3b053cc605099077c012dd36e18f7e0ca98964e3e6aa42761787",
-    "farm": "0025fc25d2af0ee8e219d2943f5f8e819a559f5e54464505bac31950ef9a7cea",
+    "farm": "46ca95fc9854696379d2e13d79686d5470483f0fd53c87cd5e4e41f798d4da33",
     "town": "5d01424329d40a7ae13075b8886114bd4642846f85a265fff580871abd1ca4ef",
 }
 

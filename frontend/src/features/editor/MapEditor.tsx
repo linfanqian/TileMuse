@@ -1114,8 +1114,7 @@ export default function MapEditor({
   const tools = drawn?.drawing.tools
   const paintTiles = (painting && tools?.[painting]) || NO_TILES
   // What painting the cell shows. A door takes the tiles of the side it's on, its opening
-  // centered on the cell, down a side wall. An edge with no door for a side, like a forest,
-  // shows the one `door` tile: the gap.
+  // centered on the cell, down a side wall.
   function paintSprite(at: Cell): Ghost {
     if (tool !== 'door') return { ...at, tiles: paintTiles }
     const side = doorSide(map, at.x, at.y)
