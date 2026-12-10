@@ -146,9 +146,22 @@
 }
 
 .zoom-level {
-  min-width: 3.5em;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  gap: 1px;
   font-variant-numeric: tabular-nums;
+}
+
+/* The zoom percent, which can be typed. */
+.zoom-level input {
+  width: 3.5ch;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font: inherit;
+  text-align: right;
 }
 
 .select-box {

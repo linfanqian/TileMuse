@@ -1013,7 +1013,8 @@ function areaSize(width: number, height: number) {
 }
 
 const cellSize = () => screen.getAllByRole('gridcell')[0].style.width
-const zoomLevel = () => screen.getByLabelText('Zoom level').textContent
+const zoomField = () => screen.getByLabelText<HTMLInputElement>('Zoom level')
+const zoomLevel = () => `${zoomField().value}%`
 
 test('the zoom buttons step the cell size up and down, to their limits', () => {
   setup()
@@ -1993,4 +1994,37 @@ test('a notice goes away on its own, and the same notice again shows it for long
   expect(notice()).not.toBeNull()
   act(() => vi.advanceTimersByTime(1))
   expect(notice()).toBeNull()
+})
+
+test('a typed zoom percent goes to the nearest whole-pixel cell size, within the limits', () => {
+  setup()
+  // Typed, and Enter or leaving the field zooms to it.
+  const type = (text: string, end: 'Enter' | 'blur' = 'Enter') => {
+    fireEvent.focus(zoomField())
+    fireEvent.change(zoomField(), { target: { value: text } })
+    if (end === 'Enter') fireEvent.keyDown(zoomField(), { key: 'Enter' })
+    else fireEvent.blur(zoomField())
+  }
+  type('75')
+  expect([cellSize(), zoomLevel()]).toEqual(['24px', '75%'])
+  // 51% is 16.32px, so it shows the 16px it can draw.
+  type('51.4%', 'blur')
+  expect([cellSize(), zoomLevel()]).toEqual(['16px', '50%'])
+  type('1000')
+  expect([cellSize(), zoomLevel()]).toEqual(['64px', '200%'])
+  type('0')
+  expect([cellSize(), zoomLevel()]).toEqual(['4px', '13%'])
+
+  // Anything but a number, and Esc, put back the zoom.
+  type('big')
+  expect([cellSize(), zoomLevel()]).toEqual(['4px', '13%'])
+  fireEvent.change(zoomField(), { target: { value: '90' } })
+  fireEvent.keyDown(zoomField(), { key: 'Escape' })
+  expect(zoomLevel()).toBe('13%')
+  fireEvent.blur(zoomField())
+  expect([cellSize(), zoomLevel()]).toEqual(['4px', '13%'])
+
+  // The buttons keep the field in step.
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+  expect(zoomLevel()).toBe('19%')
 })
