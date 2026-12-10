@@ -490,8 +490,9 @@ export default function App() {
                 name: 'Spec',
                 content: (
                   <SpecEditor
-                    // Starts over only when a spec changes, so a new seed keeps unapplied edits.
-                    key={JSON.stringify([spec, pending])}
+                    // Starts over only when a spec changes, so a new seed or suggested zones keep
+                    // unapplied edits.
+                    key={JSON.stringify([plainSpec(spec), pending])}
                     spec={spec}
                     pending={pending}
                     seed={seed ?? 0}
