@@ -154,8 +154,10 @@
 
 /* The zoom percent, which can be typed. */
 .zoom-level input {
-  width: 3.5ch;
-  height: 24px;
+  /* Three digits wide, apart from the padding and border. */
+  box-sizing: content-box;
+  width: 3ch;
+  height: 22px;
   padding: 0 4px;
   border: 1px solid var(--border);
   border-radius: 6px;
