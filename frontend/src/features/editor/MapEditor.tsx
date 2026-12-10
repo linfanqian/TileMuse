@@ -26,6 +26,7 @@ import {
 import {
   blockedCell,
   boxOf,
+  stretchBox,
   cellKey,
   cellsOfPieces,
   animalAt,
@@ -637,7 +638,7 @@ export default function MapEditor({
     // Grow and Shrink go over the box from where the drag began, so it can shrink back.
     const corner = reshapeFrom.current
     if (corner && isReshapeTool(tool)) {
-      const box = boxOf(corner, { x, y })
+      const box = stretchBox(saved, corner, { x, y }, tool, sizes)
       setNotice(null)
       refuse(saved, x, y, box)
       stroking.current = reshape(saved, box, tool, sizes).map
@@ -990,8 +991,10 @@ export default function MapEditor({
   function reshapeAt(at: Cell) {
     const corner = reshapeFrom.current
     const on = corner ? (base ?? map) : map
-    const box = boxOf(corner ?? at, at)
-    return { on, box, ...reshape(on, box, tool as Reshape, sizes) }
+    const box = corner
+      ? stretchBox(on, corner, at, tool as Reshape, sizes)
+      : boxOf(at, at)
+    return { on, ...reshape(on, box, tool as Reshape, sizes) }
   }
   // The cells Grow or Shrink would change, `out` where they'd go wall or outside; or, red, the
   // pointer's cell and what's in the way.
@@ -1018,12 +1021,11 @@ export default function MapEditor({
   // Why Grow or Shrink would do nothing with the pointer at `at`, said in the status line.
   function reshapeWhy(at: Cell): string | null {
     const corner = reshapeFrom.current
-    const why = refusal(
-      corner ? (base ?? map) : map,
-      at.x,
-      at.y,
-      boxOf(corner ?? at, at),
-    )
+    const on = corner ? (base ?? map) : map
+    const box = corner
+      ? stretchBox(on, corner, at, tool as Reshape, sizes)
+      : boxOf(at, at)
+    const why = refusal(on, at.x, at.y, box)
     if (why === null) return null
     if (typeof why !== 'string')
       return why.x === at.x && why.y === at.y

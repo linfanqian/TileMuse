@@ -6,6 +6,7 @@ import {
   doorSide,
   blockedCell,
   boxOf,
+  stretchBox,
   buildingAt,
   cellsOfPieces,
   decorAt,
@@ -205,6 +206,14 @@ test('Shrink cuts a box out of the room, 3 cells wide on a straight edge', () =>
   // around the box where it can.
   for (const box of [one(4, 2), boxOf({ x: 3, y: 2 }, { x: 4, y: 2 })])
     expect(reshape(wide, box, 'shrink').map.tiles).toEqual(shrunk.tiles)
+  // A drag grows from the 3 cells the press widened to, rather than sliding them over.
+  const from = { x: 4, y: 2 }
+  expect(stretchBox(wide, from, { x: 5, y: 2 }, 'shrink')).toEqual(
+    boxOf({ x: 3, y: 2 }, { x: 5, y: 2 }),
+  )
+  expect(stretchBox(wide, from, { x: 6, y: 2 }, 'shrink')).toEqual(
+    boxOf({ x: 3, y: 2 }, { x: 6, y: 2 }),
+  )
   // Inside the room, a narrow cut doesn't widen into a hole.
   const edged = (x: number, y: number) =>
     x < 1 || y < 1 || x > 7 || y > 7

@@ -341,7 +341,18 @@ export function reshape(
   how: Reshape,
   sizes: PropSizes = {},
 ): Reshaped {
-  const first = reshapeBox(given, box, how, sizes)
+  const { map, blocked } = widened(given, box, how, sizes)
+  return { map, blocked }
+}
+
+// What `reshape` does, and the box it did it over.
+function widened(
+  given: GameMap,
+  box: Box,
+  how: Reshape,
+  sizes: PropSizes,
+): Reshaped & { box: Box } {
+  const first = { ...reshapeBox(given, box, how, sizes), box }
   if (first.blocked?.why !== 'narrow') return first
   // Only along an edge the box touches, so a cut inside the room stays as narrow as it was.
   const edge = (dx: number, dy: number) => {
@@ -366,9 +377,9 @@ export function reshape(
     }
   }
   // Else what is in the way of a wider cut, if anything is.
-  let held: Reshaped | undefined
+  let held: (Reshaped & { box: Box }) | undefined
   for (const next of wider) {
-    const tried = reshapeBox(given, next, how, sizes)
+    const tried = { ...reshapeBox(given, next, how, sizes), box: next }
     if (!tried.blocked) return tried
     const why = tried.blocked.why
     if (!held && (why === 'piece' || why === 'door')) held = tried
@@ -565,6 +576,25 @@ const full = (map: GameMap): GameMap => ({
 export type Box = { x0: number; y0: number; x1: number; y1: number }
 
 // The box with two cells at opposite corners.
+// The box a Grow or Shrink drag from `from` to `to` goes over: the cells it spans, and those a
+// narrow Shrink at `from` widened to, so the drag grows from what the press showed.
+export function stretchBox(
+  given: GameMap,
+  from: Cell,
+  to: Cell,
+  how: Reshape,
+  sizes: PropSizes = {},
+): Box {
+  const start = widened(given, boxOf(from, from), how, sizes).box
+  const box = boxOf(from, to)
+  return {
+    x0: Math.min(start.x0, box.x0),
+    y0: Math.min(start.y0, box.y0),
+    x1: Math.max(start.x1, box.x1),
+    y1: Math.max(start.y1, box.y1),
+  }
+}
+
 export const boxOf = (a: Cell, b: Cell): Box => ({
   x0: Math.min(a.x, b.x),
   y0: Math.min(a.y, b.y),
