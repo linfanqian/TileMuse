@@ -1111,13 +1111,28 @@ export function zoneAt(map: GameMap, x: number, y: number): number {
   return best
 }
 
-// A zone and everything in it: the zones within its cells, what is in each of them, and its
-// tilled ground.
+// A zone and everything in it: the zones within its cells, what is in each of them, and the
+// ground on its cells, but for ground the zone around it also lies on, as a plaza's paving.
 export function zonePieces(given: GameMap, z: number): Pieces {
   const map = full(given)
   const own = zoneKeys(map.zones[z])
   const zones = map.zones.flatMap((other, i) =>
     other.cells.every(([x, y]) => own.has(cellKey(x, y))) ? [i] : [],
+  )
+  const groundAt = ([x, y]: [number, number]) => map.ground?.[y]?.[x] ?? 0
+  const around = map.zones
+    .filter(
+      (other, i) =>
+        !zones.includes(i) &&
+        map.zones[z].cells.every(([x, y]) =>
+          zoneKeys(other).has(cellKey(x, y)),
+        ),
+    )
+    .sort((a, b) => a.cells.length - b.cells.length)[0]
+  const aroundGround = new Set(
+    (around?.cells ?? [])
+      .filter(([x, y]) => !own.has(cellKey(x, y)))
+      .map(groundAt),
   )
   const inZone = (list: Zoned[]) =>
     list.flatMap((t, i) =>
@@ -1131,7 +1146,9 @@ export function zonePieces(given: GameMap, z: number): Pieces {
     decor: inZone(map.decor),
     crops: inZone(map.crops),
     tilled: map.zones[z].cells.flatMap(([x, y]) =>
-      map.tiles[y]?.[x] === 0 && (map.ground?.[y]?.[x] ?? 0) !== 0
+      map.tiles[y]?.[x] === 0 &&
+      groundAt([x, y]) !== 0 &&
+      !aroundGround.has(groundAt([x, y]))
         ? [cellKey(x, y)]
         : [],
     ),
@@ -1361,10 +1378,8 @@ export function placing(
           ground: layout.ground?.[cy]?.[cx] ?? 0,
         }))
         .filter((c) => c.ground !== 0 && map.tiles[c.y]?.[c.x] !== undefined)
-      // Tilled ground already there is no zone's to take.
-      const tilledAlready = painted.filter(
-        (c) => c.ground === 2 && isTilled(map, c.x, c.y),
-      )
+      // Tilled ground already there is no zone's to take or pave over.
+      const tilledAlready = painted.filter((c) => isTilled(map, c.x, c.y))
       const rows =
         map.ground ?? map.tiles.map((row) => row.map((): Ground => 0))
       const ground = painted.length

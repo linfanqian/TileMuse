@@ -1536,6 +1536,31 @@ test('a zone lays its paving on its cells, which moves and erases with it', () =
   expect(erasePieces(moved, pieceAt(moved, 2, 1)).ground![1]).toEqual(grass[1])
 })
 
+test("a paved zone can't be placed on tilled ground, and keeps its paving under a zone in it", () => {
+  const paved = (w: number) =>
+    zoned('plaza', {
+      ...layout(
+        'plaza',
+        [w, 1],
+        Array.from({ length: w }, (_, i): [number, number] => [i, 0]),
+      ),
+      ground: [Array<3>(w).fill(3)],
+    })
+  const grass = open.tiles.map((row) => row.map((): 0 | 2 | 3 => 0))
+  const tilled = { ...open, ground: grass.with(1, grass[1].with(2, 2)) }
+  expect(placePiece(tilled, paved(3), 1, 1)).toBe(tilled)
+  const plaza = placePiece({ ...open, ground: grass }, paved(3), 1, 1)
+  const inner = zoned('stall', layout('stall', [1, 1], [[0, 0]]))
+  const nested = placePiece(plaza, inner, 2, 1)
+  expect(nested.zones).toHaveLength(2)
+  const moved = movePieces(nested, pieceAt(nested, 2, 1), 1, 0)
+  expect(moved.zones![1].cells).toEqual([[3, 1]])
+  expect(moved.ground![1].slice(0, 5)).toEqual([0, 3, 3, 3, 0])
+  expect(
+    erasePieces(moved, pieceAt(moved, 3, 1)).ground![1].slice(0, 5),
+  ).toEqual([0, 3, 3, 3, 0])
+})
+
 test("a pen's zone carries a zone all in its yard; no zone crosses a fence or house", () => {
   const sizes = { grave: [1, 2] as [number, number] }
   const box = (w: number): [number, number][] =>
