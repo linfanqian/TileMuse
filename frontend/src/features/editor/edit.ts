@@ -201,6 +201,33 @@ export function eraseObject(
   if (map.tiles[y][x] === 2) return paintTile(map, x, y, 1)
   return map
 }
+// What a click with Erase on a cell removes, found by comparing the map `eraseObject` makes
+// with this one: its kind and the cells it covers. A door that closes to wall is `door`. Null
+// if the click removes nothing.
+export function erasing(
+  map: GameMap,
+  x: number,
+  y: number,
+  sizes: PropSizes = {},
+): { kind: string; cells: Cell[] } | null {
+  const next = eraseObject(map, x, y, sizes)
+  if (next === map) return null
+  const gone = <T>(was: T[] | undefined, now: T[] | undefined): T | undefined =>
+    (was ?? []).find((item) => !(now ?? []).includes(item))
+  const object = gone(map.objects, next.objects)
+  if (object) return { kind: object.kind, cells: [object] }
+  const animal = gone(map.animals, next.animals)
+  if (animal) return { kind: animal.kind, cells: [animal] }
+  const prop = gone(map.props, next.props)
+  if (prop) return { kind: prop.kind, cells: propCells(prop, sizes) }
+  const decor = gone(map.decor, next.decor)
+  if (decor) return { kind: decor.kind, cells: [decor] }
+  const crop = gone(map.crops, next.crops)
+  if (crop) return { kind: crop.plant, cells: [crop] }
+  const building = gone(map.buildings, next.buildings)
+  if (building) return { kind: building.kind, cells: cellsOf(building) }
+  return { kind: 'door', cells: [{ x, y }] }
+}
 
 // Index of the decor that shows on a cell, or -1: it shows only on open floor, so a wall, door,
 // or void under it (in a map saved before painting cleared it) or an object, building, or prop
