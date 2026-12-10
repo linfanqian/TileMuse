@@ -1487,13 +1487,14 @@ test('picking erase erases the whole selection as one edit', () => {
   expect(erased.ground[0]).toEqual([0, 0, 0, 0, 0, 0])
 })
 
-test('a group with an object cannot move onto decor', () => {
+test('clicking decor with a group selected selects the decor instead of moving onto it', () => {
   const { onChange, cell } = setup(field)
   drag(cell, [3, 0], [4, 1])
   expect(selectedCells()).toEqual(['(3, 0)'])
   fireEvent.click(cell(3, 0))
   fireEvent.click(cell(2, 0))
   expect(onChange).not.toHaveBeenCalled()
+  expect(selectedCells()).toEqual(['(2, 0)'])
 })
 
 test('a Shift box released outside the window still adds to the selection', () => {

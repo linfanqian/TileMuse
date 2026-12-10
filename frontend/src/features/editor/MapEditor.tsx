@@ -841,19 +841,12 @@ export default function MapEditor({
       setGroup({ ...held, grab: { x, y } })
       return true
     }
-    // Objects, buildings, and props can land on decor, so with them in the group a click on
-    // decor moves there, as with one selected; a click on anything else selects that.
     const piece = pieceAt(map, x, y, sizes)
-    const coversDecor =
-      held.pieces.objects.length > 0 ||
-      held.pieces.buildings.length > 0 ||
-      held.pieces.props.length > 0
     // A click on a pen's yard moves the group there, as a drag does, if it fits.
     const pen =
       piece.buildings.length === 1 ? map.buildings[piece.buildings[0]] : null
     const intoYard = !!pen && inYard(pen, x, y)
-    const target =
-      isEmpty(piece) || (coversDecor && piece.decor.length > 0) || intoYard
+    const target = isEmpty(piece) || intoYard
     if (held.grab && target) {
       if (held.grab.x === x && held.grab.y === y) return true
       const moved = movePieces(
