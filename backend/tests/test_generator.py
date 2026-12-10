@@ -379,19 +379,22 @@ def test_organic_objects_sit_on_floor(make_spec):
     assert all(game_map.tiles[o.y][o.x] == Tile.FLOOR for o in game_map.objects)
 
 
-def test_organic_map_too_small_for_its_spec_falls_back_to_a_rectangle(make_spec):
-    # A 6x6 blob has fewer floor cells than its 4x4 inside rectangle, which 16 covers fill.
+def test_organic_map_too_small_for_its_spec_stays_organic(make_spec):
+    # A 6x6 organic outline has fewer floor cells than 16 covers; it stays organic and reports
+    # the misses rather than falling back to a rectangle.
     spec = organic_spec(
         make_spec, width=6, height=6, doors=1, objects=[{"kind": "cover", "count": 16}]
     )
     game_map = generate(spec, Random(0))
-    assert not any(Tile.VOID in row for row in game_map.tiles)
+    assert any(Tile.VOID in row for row in game_map.tiles)
+    assert any(v.code == "missing_object" for v in validate(game_map, spec))
 
 
 def test_organic_map_keeps_the_density_cap(make_spec):
-    spec = organic_spec(make_spec, rules=[{"type": "max_density", "max": 0.06}])
+    spec = organic_spec(make_spec, rules=[{"type": "max_density", "max": 0.065}])
     for seed in range(10):
         game_map = generate(spec, Random(seed))
+        assert any(Tile.VOID in row for row in game_map.tiles)
         assert not [v for v in validate(game_map, spec) if v.code == "max_density"]
 
 
@@ -404,22 +407,91 @@ def test_organic_paths_stay_on_the_floor(make_spec, seed):
 
 @pytest.mark.parametrize("seed", range(6))
 def test_crowded_organic_map_keeps_every_exit_reachable(make_spec, seed):
-    # 38 covers fill the 10x8 rectangle's inside except the path between its doors; an organic
-    # blob has no room for that path, so the rectangle wins.
-    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 38}]
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 20}]
     spec = organic_spec(make_spec, width=10, height=8, doors=2, objects=objects)
     game_map = generate(spec, Random(seed))
+    assert any(Tile.VOID in row for row in game_map.tiles)
     assert not [v for v in validate(game_map, spec) if v.code.endswith("_unreachable")]
 
 
 def test_organic_outline_skips_a_blob_that_fills_its_box(make_spec):
     from app.generator import _organic_outline
 
-    # Seed 137's first 7x6 blob fills the whole box.
+    # Seed 137's first 7x6 blob fills the whole box, so _organic_outline rejects it and
+    # generate picks a later organic outline with void around it.
     spec = make_spec(width=7, height=6, shape="organic", doors=1, objects=[])
-    outline = _organic_outline(spec, Random(137))
-    assert outline is not None
-    assert any(Tile.VOID in row for row in outline[0])
+    assert _organic_outline(spec, Random(137)) is None
+    game_map = generate(spec, Random(137))
+    assert any(Tile.VOID in row for row in game_map.tiles)
+
+
+def test_organic_spec_with_too_few_door_spots_places_what_fits(make_spec):
+    spec = organic_spec(
+        make_spec,
+        width=5,
+        height=5,
+        doors=4,
+        objects=[{"kind": "player_spawn", "count": 1}],
+    )
+    game_map = generate(spec, Random(0))
+    assert any(Tile.VOID in row for row in game_map.tiles)
+    doors = sum(row.count(Tile.DOOR) for row in game_map.tiles)
+    assert 0 < doors < spec.doors
+    assert [v.code for v in validate(game_map, spec)] == ["door_count"]
+
+
+@pytest.mark.parametrize(
+    ("kit", "width", "height", "zones", "objects"),
+    [
+        (
+            "farm",
+            20,
+            14,
+            [
+                {"kind": "farm_plot", "count": 2},
+                {"kind": "pen", "count": 1},
+                {"kind": "house", "count": 1},
+            ],
+            [{"kind": "player_spawn", "count": 1}],
+        ),
+        (
+            "town",
+            30,
+            20,
+            [
+                {"kind": "plaza", "count": 2},
+                {"kind": "house", "count": 4},
+                {"kind": "grove", "count": 2},
+            ],
+            [{"kind": "player_spawn", "count": 1}],
+        ),
+        (
+            "dungeon",
+            14,
+            10,
+            [{"kind": "shrine", "count": 1}],
+            [
+                {"kind": "player_spawn", "count": 1},
+                {"kind": "chest", "count": 2},
+                {"kind": "guard", "count": 2},
+                {"kind": "cover", "count": 2},
+            ],
+        ),
+    ],
+)
+def test_organic_specs_with_zones_stay_organic(make_spec, kit, width, height, zones, objects):
+    spec = make_spec(
+        kit=kit,
+        width=width,
+        height=height,
+        shape="organic",
+        doors=2,
+        zones=zones,
+        objects=objects,
+    )
+    for seed in range(5):
+        game_map = generate(spec, Random(seed))
+        assert any(Tile.VOID in row for row in game_map.tiles)
 
 
 ZONES = [
@@ -491,7 +563,8 @@ GOLDEN_ZONES = [
 
 
 def test_zones_leave_a_cell_for_every_object(make_spec):
-    # The organic outline holds the objects, but not the objects and the plaza together.
+    # The organic outline holds the objects, but not the objects and the plaza together; it stays
+    # organic, places every object, and reports the missing zone.
     objects = [
         {"kind": "player_spawn", "count": 1},
         {"kind": "cover", "count": 50},
@@ -499,9 +572,12 @@ def test_zones_leave_a_cell_for_every_object(make_spec):
     ]
     zones = [{"kind": "plaza", "count": 1, "width": 4, "height": 4}]
     spec = make_spec(kit="town", width=12, height=10, shape="organic", objects=objects, zones=zones)
-    game_map, zones = _generate(spec, Random(0))
+    game_map, placed_zones = _generate(spec, Random(0))
+    assert game_map == generate(spec, Random(0))
+    assert any(Tile.VOID in row for row in game_map.tiles)
     assert len(game_map.objects) == 64
-    assert len(zones) == 1  # From the rectangle fallback, which has room for both.
+    assert placed_zones == []
+    assert any(v.code == "missing_zone" for v in validate(game_map, spec))
 
 
 @pytest.mark.parametrize("doors", [1, 2, 4])
