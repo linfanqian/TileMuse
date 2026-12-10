@@ -21,8 +21,6 @@ export type EditorState = {
   explanations: Explanation[]
   // The chat as it stood when the map was made.
   chat: Turn[]
-  // True once an edit is kept, so a new map asks before replacing it.
-  edited: boolean
 }
 
 export type Session = {
@@ -170,8 +168,7 @@ function readEditor(v: unknown): EditorState | null {
     !isMap(v.map) ||
     !isViolations(v.violations) ||
     !isExplanations(v.explanations) ||
-    !isTurns(v.chat) ||
-    typeof v.edited !== 'boolean'
+    !isTurns(v.chat)
   )
     return null
   return {
@@ -181,7 +178,6 @@ function readEditor(v: unknown): EditorState | null {
     violations: v.violations,
     explanations: v.explanations,
     chat: v.chat,
-    edited: v.edited,
   }
 }
 

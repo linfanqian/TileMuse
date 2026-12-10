@@ -29,7 +29,7 @@ import './App.css'
 
 type Screen = Session['screen']
 
-// What the confirm dialog asks about: Start over, or a new map over an edited one.
+// What the confirm dialog asks about: Start over, or a new map over the one made.
 type Confirming =
   | { action: 'start-over' }
   | { action: 'generate'; spec: MapSpec; turns: Turn[] }
@@ -46,7 +46,6 @@ type Step = {
   map: GameMap
   violations: Violation[]
   explanations: Explanation[]
-  edited: boolean
 }
 
 // True while the user types in a field, where Ctrl+Z and the redo keys are the field's own. A checkbox
@@ -84,8 +83,6 @@ export default function App() {
   const [seed, setSeed] = useState<number | null>(restored.editor?.seed ?? null)
   // The zone kinds the kit fills in, as the editor's drawing lists them.
   const [zoneKinds, setZoneKinds] = useState<ZoneKind[]>([])
-  // True once an edit to the map on screen is kept. A new map from the interview asks first.
-  const [edited, setEdited] = useState(restored.editor?.edited ?? false)
   // True while the seed dialog is open, to regenerate the map with a chosen seed.
   const [seedOpen, setSeedOpen] = useState(false)
   const [confirming, setConfirming] = useState<Confirming | null>(null)
@@ -138,7 +135,7 @@ export default function App() {
     if (!busy && !checking)
       committedEditor.current =
         map && spec && seed !== null
-          ? { spec, seed, map, violations, explanations, chat, edited }
+          ? { spec, seed, map, violations, explanations, chat }
           : null
     saveSession({
       screen,
@@ -156,7 +153,6 @@ export default function App() {
     violations,
     explanations,
     chat,
-    edited,
   ])
 
   // From the interview, with its chat and a random seed. The seed dialog passes its seed and
@@ -185,7 +181,6 @@ export default function App() {
       setSpec(nextSpec)
       setSeed(nextSeed)
       setMap(result.map)
-      setEdited(false)
       if (turns) setChat(turns)
       setShown(null)
       setGeneration((n) => n + 1)
@@ -216,12 +211,10 @@ export default function App() {
     [],
   )
 
-  // From the interview. A map with kept edits is replaced only once the user says so. An edit
-  // still being checked counts too: it may be kept before the new map arrives.
+  // From the interview. A map already made is replaced only once the user says so.
   function requestGenerate(nextSpec: MapSpec, turns: Turn[]) {
     if (busy) return
-    if (map && (edited || checking))
-      setConfirming({ action: 'generate', spec: nextSpec, turns })
+    if (map) setConfirming({ action: 'generate', spec: nextSpec, turns })
     else void handleGenerate(nextSpec, { turns })
   }
 
@@ -241,7 +234,6 @@ export default function App() {
     setSpec(null)
     setMap(null)
     setSeed(null)
-    setEdited(false)
     setSeedOpen(false)
     setConfirming(null)
     setInterviewState(EMPTY_SESSION.interview)
@@ -283,14 +275,13 @@ export default function App() {
         setUndone(result.explanations[broken].text)
       } else {
         setPast((steps) =>
-          [...steps, { map: before, violations, explanations, edited }].slice(
+          [...steps, { map: before, violations, explanations }].slice(
             -MAX_UNDO,
           ),
         )
         setFuture([])
         setViolations(result.violations)
         setExplanations(result.explanations)
-        setEdited(true)
         setShown(null) // The issue it pointed at may be gone.
       }
       setValidateError(null)
@@ -321,11 +312,10 @@ export default function App() {
     if (!map || !idle || from.length === 0) return
     const to = from[from.length - 1]
     setFrom(from.slice(0, -1))
-    setTo((steps) => [...steps, { map, violations, explanations, edited }])
+    setTo((steps) => [...steps, { map, violations, explanations }])
     setMap(to.map)
     setViolations(to.violations)
     setExplanations(to.explanations)
-    setEdited(to.edited)
     setShown(null)
     setUndone(null)
     setValidateError(null)
@@ -497,8 +487,8 @@ export default function App() {
       )}
       {confirming?.action === 'generate' && (
         <ConfirmDialog
-          title="Replace the edited map?"
-          message="A new map is made from the spec, and your edits to this map are lost."
+          title="Replace the map?"
+          message="A new map is made from the spec. Your edits to this map will be lost."
           confirm="Replace map"
           onCancel={() => setConfirming(null)}
           onConfirm={() => {

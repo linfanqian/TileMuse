@@ -20,7 +20,7 @@ flowchart LR
 
 1. **Idea.** The user types a rough idea into the chat.
 2. **Interview.** The agent asks about the most important missing or vague field. Each question has 2-4 suggested answers, a one-line reason in plain language, and a free-text option. The design spec panel fills in live.
-3. **Generate.** "Generate map" unlocks once every field is ready. The backend generates with a seed and validates.
+3. **Generate.** "Generate map" unlocks once every field is ready. The backend generates with a seed and validates. Once a map is made, Generate map asks first, since the map and its edits are replaced.
 4. **Edit.** The user paints tiles and places objects. Validation runs after every edit. Changing spec fields regenerates the map with the same seed.
 5. **Export.** "Export for Tiled" downloads a zip with a `.tmj` file and its tile sheet, for Tiled, Phaser, or Godot.
 
