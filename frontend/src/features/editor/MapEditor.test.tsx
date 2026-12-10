@@ -182,14 +182,14 @@ const island: GameMap = {
 test('Grow and Shrink move the room, its walls, and its door', () => {
   const { onChange, cell, tool } = setup(island)
   tool('shrink')
-  fireEvent.mouseEnter(cell(2, 2))
+  fireEvent.mouseEnter(cell(4, 3))
   expect(screen.getByRole('status').textContent).toContain(
-    '(2, 2) · floor · shrink',
+    '(4, 3) · floor · shrink',
   )
-  fireEvent.click(cell(2, 2))
-  expect(onChange.mock.lastCall?.[0].tiles.slice(1, 3)).toEqual([
-    [3, 3, 1, 2, 1, 1, 3],
-    [3, 1, 1, 0, 0, 1, 3],
+  fireEvent.click(cell(4, 3))
+  expect(onChange.mock.lastCall?.[0].tiles.slice(3, 5)).toEqual([
+    [3, 1, 0, 0, 1, 1, 3],
+    [3, 1, 1, 1, 1, 3, 3],
   ])
   // A drag grows the box it spans, so the edge moves out.
   tool('grow')
@@ -198,11 +198,34 @@ test('Grow and Shrink move the room, its walls, and its door', () => {
   fireEvent.mouseUp(window)
   expect(onChange).toHaveBeenCalledTimes(2)
   expect(onChange.mock.lastCall?.[0].tiles.slice(1, 5)).toEqual([
-    [3, 3, 1, 2, 1, 1, 1],
-    [3, 1, 1, 0, 0, 0, 1],
+    [3, 1, 1, 2, 1, 1, 1],
+    [3, 1, 0, 0, 0, 0, 1],
     [3, 1, 0, 0, 0, 0, 1],
     [3, 1, 1, 1, 1, 1, 1],
   ])
+})
+
+test('hovering Grow or Shrink outlines the cells it would change, or says why not', () => {
+  const { cell, tool, container } = setup(island)
+  const ghosts = (look = '') => container.querySelectorAll(`.drag-ghost${look}`)
+  const status = () => screen.getByRole('status').textContent
+  tool('shrink')
+  fireEvent.mouseEnter(cell(4, 3))
+  // The floor walled in, and the wall with no floor left by it.
+  expect([ghosts().length, ghosts('.out').length]).toEqual([2, 2])
+  fireEvent.mouseEnter(cell(3, 2))
+  expect([ghosts().length, ghosts('.blocked').length]).toEqual([1, 1])
+  expect(status()).toContain(
+    '(3, 2) · floor · shrink · Shrink cuts a straight edge 3 cells wide or more',
+  )
+  // What's in the way is outlined too.
+  fireEvent.mouseEnter(cell(4, 2))
+  expect(ghosts('.blocked')).toHaveLength(2)
+  expect(status()).toContain("the door at (3, 1) can't move with the edge")
+  tool('grow')
+  fireEvent.mouseEnter(cell(5, 2))
+  expect(ghosts(':not(.out)').length).toBeGreaterThan(0)
+  expect(ghosts('.blocked')).toHaveLength(0)
 })
 
 test('a Grow or Shrink drag goes over a box, and drags back', () => {

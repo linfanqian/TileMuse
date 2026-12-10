@@ -194,6 +194,16 @@
   background: rgb(214 69 69 / 25%);
 }
 
+/* A cell Grow or Shrink would turn to wall or outside. */
+.drag-ghost.out {
+  border-color: #2b2f3a;
+  background: repeating-linear-gradient(
+    45deg,
+    rgb(43 47 58 / 55%) 0 3px,
+    rgb(43 47 58 / 15%) 3px 7px
+  );
+}
+
 /* The decoration tool's button and its panel, which opens below it. */
 .decoration-picker {
   position: relative;

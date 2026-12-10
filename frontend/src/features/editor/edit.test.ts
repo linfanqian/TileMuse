@@ -294,9 +294,20 @@ test('a door follows its edge, or the map keeps its shape', () => {
     [1, 0, 0, 0, 0, 0, 1],
     [1, 1, 0, 0, 0, 1, 1],
   ])
-  expect(reshape(island, one(3, 1), 'grow').map.tiles.slice(0, 2)).toEqual([
-    [3, 3, 1, 2, 1, 3, 3],
-    [3, 1, 1, 0, 1, 1, 3],
+  // A door on a straight run of wall stays on one, so its ends never cover a corner.
+  expect(reshape(island, one(3, 1), 'grow').blocked).toEqual({
+    why: 'door',
+    at: { x: 3, y: 1 },
+  })
+  const doored = {
+    ...wide,
+    tiles: wide.tiles.with(1, [3, 1, 1, 1, 2, 1, 1, 1, 3]),
+  }
+  const under = boxOf({ x: 3, y: 2 }, { x: 5, y: 2 })
+  expect(reshape(doored, under, 'shrink').blocked?.why).toBe('door')
+  const topRow = boxOf({ x: 2, y: 2 }, { x: 6, y: 2 })
+  expect(reshape(doored, topRow, 'shrink').map.tiles[2]).toEqual([
+    3, 1, 1, 1, 2, 1, 1, 1, 3,
   ])
   // A growth beside it that walls in its way out does nothing.
   expect(reshape(island, one(2, 1), 'grow')).toEqual({

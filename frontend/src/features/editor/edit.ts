@@ -302,12 +302,38 @@ function opens(map: GameMap, d: Cell) {
   return map.tiles[d.y - oy]?.[d.x - ox] === 0
 }
 
+// Whether a door is on a straight run of wall, where the generator puts doors: wall on both
+// sides along the run, facing out the same way, so the door's ends never cover a corner, and
+// the wall past each end no inner corner, whose bend a two-row wall draws into the cell above.
+function straight(map: GameMap, { x, y }: Cell) {
+  const sides = (cx: number, cy: number) =>
+    [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+    ].map(([dx, dy]) => outside(map, cx + dx, cy + dy))
+  const own = sides(x, y)
+  if (own.filter(Boolean).length !== 1) return false
+  const [ax, ay] = own[0] || own[1] ? [1, 0] : [0, 1]
+  return [-1, 1].every((s) => {
+    const [a, b] = [x + s * ax, y + s * ay]
+    const along = sides(a, b)
+    return (
+      map.tiles[b]?.[a] === 1 &&
+      along.every((out, i) => out === own[i]) &&
+      sides(a + s * ax, b + s * ay).some(Boolean)
+    )
+  })
+}
+
 // Grows or shrinks the map's room over a box of cells. The map is its room and the ring of wall
 // around it, as the generator's outline draws it: a cell next to the outside, diagonals too, is
 // wall, and the cells inside the ring are the room. Grow takes into the room the box's cells
 // joined to it, with the map's rectangle around them; Shrink takes the box's cells out. The ring
 // then goes around the new room, one cell thick, so a wall no longer next to the outside joins
-// the room: Shrink cuts a straight edge only 3 cells wide or more. A door follows its edge.
+// the room: Shrink cuts a straight edge only 3 cells wide or more. A door follows its edge, and
+// one on a straight run stays on one.
 export function reshape(
   given: GameMap,
   box: Box,
@@ -399,7 +425,7 @@ export function reshape(
   // A door goes out to the new ring when the room takes it in, and in to it when its cell goes
   // outside or the room inside it goes.
   const nextMap: GameMap = { ...map, tiles }
-  const moved: [Cell, Cell][] = []
+  const moved: [Cell, Cell, boolean][] = []
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const d = { x, y }
@@ -423,10 +449,12 @@ export function reshape(
         }
       if (tiles[ty]?.[tx] !== 1) return blocked('door', d)
       tiles[ty][tx] = 2
-      moved.push([d, { x: tx, y: ty }])
+      moved.push([d, { x: tx, y: ty }, straight(map, d)])
     }
-  for (const [from, to] of moved)
-    if (!opens(nextMap, to)) return blocked('door', from)
+  // A door on a straight run stays on one.
+  for (const [from, to, was] of moved)
+    if (!opens(nextMap, to) || (was && !straight(nextMap, to)))
+      return blocked('door', from)
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
       if (tiles[y][x] !== map.tiles[y][x] && tiles[y][x] !== 0)

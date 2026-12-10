@@ -985,6 +985,49 @@ export default function MapEditor({
       : { x: at.x - half, y: at.y, tiles }
   }
   const placingWith = tool === 'place' && toPlace ? toPlace : null
+  // Grow or Shrink with the pointer at `at`, over the box from where a drag began: the map it
+  // starts from, the box, and what it would do.
+  function reshapeAt(at: Cell) {
+    const corner = reshapeFrom.current
+    const on = corner ? (base ?? map) : map
+    const box = boxOf(corner ?? at, at)
+    return { on, box, ...reshape(on, box, tool as Reshape, sizes) }
+  }
+  // The cells Grow or Shrink would change, `out` where they'd go wall or outside; or, red, the
+  // pointer's cell and what's in the way.
+  function reshaping(at: Cell): PreviewCell[] {
+    const { on, map: next, blocked } = reshapeAt(at)
+    if (blocked) {
+      const { x, y } = blocked.at
+      const also = blocked.why === 'piece' || blocked.why === 'door'
+      const cells = [{ ...at, blocked: true }]
+      if (also && (x !== at.x || y !== at.y))
+        cells.push({ x, y, blocked: true })
+      return cells
+    }
+    const cells: PreviewCell[] = []
+    next.tiles.forEach((row, y) =>
+      row.forEach((tile, x) => {
+        if (tile === on.tiles[y][x]) return
+        const out = tile === TILES.wall || tile === TILES.void
+        cells.push({ x, y, blocked: false, out })
+      }),
+    )
+    return cells
+  }
+  // Why Grow or Shrink would do nothing with the pointer at `at`, said in the status line.
+  function reshapeWhy(at: Cell): string | null {
+    const corner = reshapeFrom.current
+    const why = refusal(
+      corner ? (base ?? map) : map,
+      at.x,
+      at.y,
+      boxOf(corner ?? at, at),
+    )
+    if (why === null) return null
+    if (typeof why !== 'string') return `${describe(why)} is in the way`
+    return why.replace(/^Can't \w+ there: /, '').replace(/\.$/, '')
+  }
   // Where a drag that sizes a building began, and the cell the pointer is on.
   const sizeFrom = useRef<Cell | null>(null)
   const dropSize = useRef<(() => void) | null>(null)
@@ -993,16 +1036,8 @@ export default function MapEditor({
   // the drag, at a size it allows. Its sprite shows only at its default size, the one drawn.
   function aimed(at: Cell) {
     if (!placingWith) {
-      const corner = isReshapeTool(tool) ? reshapeFrom.current : null
-      const box = boxOf(corner ?? at, at)
-      const blocked =
-        refusal(corner ? (base ?? map) : map, at.x, at.y, box) !== null
-      if (isReshapeTool(tool)) {
-        const cells = []
-        for (let y = box.y0; y <= box.y1; y++)
-          for (let x = box.x0; x <= box.x1; x++) cells.push({ x, y, blocked })
-        return { cells, sprite: null }
-      }
+      if (isReshapeTool(tool)) return { cells: reshaping(at), sprite: null }
+      const blocked = refusal(map, at.x, at.y) !== null
       if (!painting) return { cells: [], sprite: null }
       return { cells: [{ ...at, blocked }], sprite: paintSprite(at) }
     }
@@ -1324,10 +1359,10 @@ export default function MapEditor({
                 }}
               />
             )}
-            {(placingWith || painting) && drawn && (
+            {(((placingWith || painting) && drawn) || isReshapeTool(tool)) && (
               <PlacePreview
                 setAimRef={setAim}
-                drawing={drawn.drawing}
+                drawing={drawn?.drawing}
                 cell={cell}
                 aimed={aimed}
               />
@@ -1352,13 +1387,12 @@ export default function MapEditor({
       <StatusLine
         setHoverRef={setHover}
         describe={describe}
-        action={
-          placingWith
-            ? `place ${about(placingWith)}`
-            : isReshapeTool(tool)
-              ? tool
-              : painting && `paint ${painting}`
-        }
+        action={(at) => {
+          if (placingWith) return `place ${about(placingWith)}`
+          if (!isReshapeTool(tool)) return painting && `paint ${painting}`
+          const why = reshapeWhy(at)
+          return why ? `${tool} · ${why}` : tool
+        }}
         size={`${map.width} × ${map.height}`}
       >
         {shownNotice && (
@@ -1754,10 +1788,10 @@ function PlacePreview({
   aimed,
 }: {
   setAimRef: Ref<SetHover>
-  drawing: Drawing
+  drawing: Drawing | undefined
   cell: number
   aimed: (at: Cell) => {
-    cells: (Cell & { blocked: boolean })[]
+    cells: PreviewCell[]
     sprite: Ghost | null
   }
 }) {
@@ -1768,7 +1802,7 @@ function PlacePreview({
   const blocked = covered.some((c) => c.blocked)
   return (
     <>
-      {sprite && (
+      {sprite && drawing && (
         <div
           aria-hidden
           className="place-sprite"
@@ -1783,11 +1817,17 @@ function PlacePreview({
           />
         </div>
       )}
-      {covered.map(({ x, y }) => (
+      {covered.map(({ x, y, out }) => (
         <div
           key={cellKey(x, y)}
           aria-hidden
-          className={blocked ? 'drag-ghost blocked' : 'drag-ghost'}
+          className={
+            blocked
+              ? 'drag-ghost blocked'
+              : out
+                ? 'drag-ghost out'
+                : 'drag-ghost'
+          }
           style={{ left: x * cell, top: y * cell, width: cell, height: cell }}
         />
       ))}
@@ -1796,6 +1836,8 @@ function PlacePreview({
 }
 
 const NO_TILES: number[] = []
+// A cell a preview covers: red if what it previews can't go there, dark if it goes outside.
+type PreviewCell = Cell & { blocked: boolean; out?: boolean }
 // Tiles a preview shows, from its top-left cell, `width` to a row, or one row.
 type Ghost = Cell & { tiles: number[]; width?: number }
 const DOOR_INSIDE =
@@ -1820,14 +1862,14 @@ function StatusLine({
   setHoverRef: Ref<SetHover>
   describe: (cell: Cell) => string
   // What a click on the hovered cell would do, said after it.
-  action: string | null
+  action: (cell: Cell) => string | null
   size: string
   children: ReactNode
 }) {
   const [hover, setHover] = useState<Cell | null>(null)
   useImperativeHandle(setHoverRef, () => setHover, [])
   const text = hover
-    ? `${describe(hover)}${action ? ` · ${action}` : ''}`
+    ? [describe(hover), action(hover)].filter(Boolean).join(' · ')
     : 'Hover a cell'
   return (
     <div className="status-strip">
