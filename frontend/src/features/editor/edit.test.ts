@@ -245,6 +245,25 @@ test("Shrink doesn't take a cell with anything on it", () => {
   }
 })
 
+test('a door with something on it, or leading nowhere, stays as it is', () => {
+  const guarded = {
+    ...island,
+    objects: [{ kind: 'guard', x: 3, y: 1 }],
+  }
+  const far = reshape(guarded, one(4, 3), 'shrink')
+  expect(far.blocked).toBe(null)
+  expect(far.map.tiles[1][3]).toBe(2)
+  const stacked = {
+    ...wide,
+    tiles: wide.tiles
+      .with(1, [3, 2, 1, 1, 1, 1, 1, 1, 3])
+      .with(2, [3, 2, 0, 0, 0, 0, 0, 1, 3]),
+  }
+  const kept = reshape(stacked, one(6, 3), 'shrink')
+  expect(kept.blocked).toBe(null)
+  expect([kept.map.tiles[1][1], kept.map.tiles[2][1]]).toEqual([2, 2])
+})
+
 test("Grow doesn't close a door's way out, however far", () => {
   const far: GameMap = {
     ...map,

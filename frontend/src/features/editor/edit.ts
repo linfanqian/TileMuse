@@ -396,11 +396,6 @@ export function reshape(
       return region.has(k) ? 1 : 3
     }),
   )
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      if (tiles[y][x] !== map.tiles[y][x] && tiles[y][x] !== 0)
-        if (occupied(map, x, y, sizes)) return blocked('piece', { x, y })
-
   // A door goes out to the new ring when the room takes it in, and in to it when its cell goes
   // outside or the room inside it goes.
   const nextMap: GameMap = { ...map, tiles }
@@ -408,7 +403,12 @@ export function reshape(
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const d = { x, y }
-      if (was(x, y) !== 2 || !opens(map, d)) continue
+      if (was(x, y) !== 2) continue
+      // A door that leads nowhere stays as it is.
+      if (!opens(map, d)) {
+        if (tiles[y][x] === 1) tiles[y][x] = 2
+        continue
+      }
       const [ox, oy] = OUT[doorSide(map, x, y)!]
       let [tx, ty] = [x, y]
       const edge = () =>
@@ -427,6 +427,10 @@ export function reshape(
     }
   for (const [from, to] of moved)
     if (!opens(nextMap, to)) return blocked('door', from)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (tiles[y][x] !== map.tiles[y][x] && tiles[y][x] !== 0)
+        if (occupied(map, x, y, sizes)) return blocked('piece', { x, y })
   return { map: { ...given, tiles }, blocked: null }
 }
 
