@@ -286,7 +286,11 @@ export function moveDecor(
     decor.some((d) => d.x === x && d.y === y)
   )
     return map
-  return { ...map, decor: decor.with(i, { ...decor[i], x, y }) }
+  return joined(
+    { ...map, decor: decor.with(i, { ...decor[i], x, y }) },
+    { ...NONE, decor: [i] },
+    sizes,
+  )
 }
 
 // Paints a cell's ground. A wall inside the outline turns to floor, so a brush clears it; a
@@ -576,7 +580,11 @@ export function moveObject(
   if (i === -1 || objectAt(map, x, y) !== -1 || animalAt(map, x, y) !== -1)
     return map
   if (propAt(map, x, y, sizes) !== -1) return map
-  return { ...map, objects: map.objects.with(i, { ...map.objects[i], x, y }) }
+  return joined(
+    { ...map, objects: map.objects.with(i, { ...map.objects[i], x, y }) },
+    { ...NONE, objects: [i] },
+    sizes,
+  )
 }
 
 // Moves the building covering `from` so that cell lands on (x, y), keeping its shape, as
@@ -656,7 +664,8 @@ export const boxOf = (a: Cell, b: Cell): Box => ({
 const inBox = (box: Box, x: number, y: number) =>
   x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1
 
-// Things that move together, by index into the map's lists, and tilled cells by cellKey.
+// Things that move together, by index into the map's lists, and ground cells by cellKey: tilled
+// ground, and any ground painted on a zone's cells.
 export type Pieces = {
   objects: number[]
   buildings: number[]
@@ -1055,8 +1064,9 @@ export function movePieces(
   }
   if (tilled.length === 0) return joined(next, p, sizes)
   const ground = map.ground!.map((row) => [...row])
+  const kept = tilled.map(({ x, y }) => ground[y][x])
   for (const { x, y } of tilled) ground[y][x] = 0
-  for (const { x, y } of tilled) ground[y + dy][x + dx] = 2
+  tilled.forEach(({ x, y }, i) => (ground[y + dy][x + dx] = kept[i]))
   return joined({ ...next, ground }, p, sizes)
 }
 
@@ -1117,7 +1127,9 @@ export function zonePieces(given: GameMap, z: number): Pieces {
     decor: inZone(map.decor),
     crops: inZone(map.crops),
     tilled: map.zones[z].cells.flatMap(([x, y]) =>
-      isTilled(map, x, y) ? [cellKey(x, y)] : [],
+      map.tiles[y]?.[x] === 0 && (map.ground?.[y]?.[x] ?? 0) !== 0
+        ? [cellKey(x, y)]
+        : [],
     ),
     zones,
   }
@@ -1333,6 +1345,8 @@ export function placing(
         .filter(([cx, cy]) => layout.ground?.[cy]?.[cx] === 2)
         .map(([cx, cy]) => ({ x: cx + x, y: cy + y }))
         .filter((c) => map.tiles[c.y]?.[c.x] !== undefined)
+      // Tilled ground already there is no zone's to take.
+      const tilledAlready = tilled.filter((c) => isTilled(map, c.x, c.y))
       const rows =
         map.ground ?? map.tiles.map((row) => row.map((): Ground => 0))
       const ground = tilled.length
@@ -1344,7 +1358,7 @@ export function placing(
         : map.ground
       const after = <T>(list: T[], added: unknown[]) =>
         added.map((_, i) => list.length + i)
-      return add(
+      const placed = add(
         {
           ...map,
           ground,
@@ -1374,6 +1388,13 @@ export function placing(
           zones: after(map.zones, layout.zones),
         },
       )
+      return {
+        ...placed,
+        cells: [
+          ...placed.cells,
+          ...tilledAlready.map((c) => ({ ...c, blocked: true })),
+        ],
+      }
     }
     case 'decor':
       return add(

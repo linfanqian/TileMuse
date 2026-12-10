@@ -1461,6 +1461,60 @@ test('a thing moved or placed wholly into a zone joins it, and not partly', () =
   expect(movePieces(half, { ...NONE, props: [0] }, 0, -1, SIZES)).toBe(half)
 })
 
+test('an object or decor moved alone into a zone joins it', () => {
+  const map = placePiece(
+    {
+      ...open,
+      objects: [{ kind: 'chest', x: 5, y: 0 }],
+      decor: [{ kind: 'rocks', x: 5, y: 1 }],
+    },
+    court,
+    0,
+    0,
+  )
+  const chest = moveObject(map, { x: 5, y: 0 }, 1, 1)
+  expect(chest.objects[0]).toEqual({ kind: 'chest', x: 1, y: 1, zone: 0 })
+  const rocks = moveDecor(chest, { x: 5, y: 1 }, 2, 2)
+  expect(rocks.decor[0]).toEqual({ kind: 'rocks', x: 2, y: 2, zone: 0 })
+  // So the court takes them along.
+  const moved = movePieces(rocks, pieceAt(rocks, 4, 2), 1, 0)
+  expect(moved.objects[0]).toMatchObject({ x: 2, y: 1 })
+  expect(moved.decor[0]).toMatchObject({ x: 3, y: 2 })
+})
+
+test("ground painted on a zone's cells moves and goes with it", () => {
+  const grass = open.tiles.map((row) => row.map((): 0 => 0))
+  const map = paintGround(
+    placePiece({ ...open, ground: grass }, court, 0, 0),
+    1,
+    1,
+    1,
+  )
+  const moved = movePieces(map, pieceAt(map, 4, 2), 1, 0)
+  expect(moved.ground![1][1]).toBe(0)
+  expect(moved.ground![1][2]).toBe(1)
+  expect(erasePieces(map, pieceAt(map, 4, 2)).ground![1][1]).toBe(0)
+})
+
+test("a zone with tilled ground can't be placed on tilled ground already there", () => {
+  const field = zoned('farm_plot', {
+    ...layout(
+      'farm_plot',
+      [2, 1],
+      [
+        [0, 0],
+        [1, 0],
+      ],
+    ),
+    ground: [[2, 2]],
+  })
+  const grass = open.tiles.map((row) => row.map((): 0 | 2 => 0))
+  const placed = placePiece({ ...open, ground: grass }, field, 0, 0)
+  expect(placed.ground![0].slice(0, 2)).toEqual([2, 2])
+  const tilled = { ...open, ground: grass.with(0, grass[0].with(1, 2)) }
+  expect(placePiece(tilled, field, 0, 0)).toBe(tilled)
+})
+
 test("a pen's zone carries a zone all in its yard; no zone crosses a fence or house", () => {
   const sizes = { grave: [1, 2] as [number, number] }
   const box = (w: number): [number, number][] =>
