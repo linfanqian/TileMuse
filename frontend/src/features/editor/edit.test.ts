@@ -1483,6 +1483,31 @@ test('an object or decor moved into a zone can be selected and moved right back 
   expect(backOut.zones).toEqual(rocks.zones)
 })
 
+test('a zone inside an ungrouped pen yard is picked and erased before the pen', () => {
+  const yard = {
+    ...farmyard,
+    animals: [],
+    buildings: [{ kind: 'pen', x: 0, y: 0, width: 4, height: 4 }],
+    zones: [
+      {
+        kind: 'shrine',
+        cells: [
+          [1, 1],
+          [2, 1],
+        ] as [number, number][],
+        reach: [[1, 1]] as [number, number][],
+      },
+    ],
+  }
+  expect(pieceAt(yard, 1, 1).zones).toEqual([0])
+  expect(pieceAt(yard, 1, 1).buildings).toEqual([])
+  const erased = eraseObject(yard, 1, 1)
+  expect(erased.zones).toEqual([])
+  expect(erased.buildings).toHaveLength(1)
+  // Empty yard cell outside the nested zone still picks the pen.
+  expect(pieceAt(yard, 2, 2)).toEqual({ ...NONE, buildings: [0] })
+})
+
 test("ground painted on a zone's cells moves and goes with it", () => {
   const grass = open.tiles.map((row) => row.map((): 0 => 0))
   const map = paintGround(

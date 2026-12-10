@@ -793,13 +793,13 @@ export function pieceAt(
       ? zonePieces(map, zone)
       : { ...NONE, decor: [decor] }
   const building = buildingAt(map, x, y)
-  const crop = map.crops.findIndex((c) => c.x === x && c.y === y)
-  const shows = building === -1 || inYard(map.buildings[building], x, y)
-  if (building !== -1 && (crop === -1 || !shows))
+  const inPenYard = building !== -1 && inYard(map.buildings[building], x, y)
+  if (building !== -1 && !inPenYard)
     return inZone(map.buildings[building])
       ? zonePieces(map, zone)
       : { ...NONE, buildings: [building] }
-  if (crop !== -1 && shows)
+  const crop = map.crops.findIndex((c) => c.x === x && c.y === y)
+  if (crop !== -1)
     return inZone(map.crops[crop])
       ? zonePieces(map, zone)
       : {
@@ -808,6 +808,7 @@ export function pieceAt(
           tilled: isTilled(map, x, y) ? [cellKey(x, y)] : [],
         }
   if (zone !== -1) return zonePieces(map, zone)
+  if (building !== -1) return { ...NONE, buildings: [building] }
   return {
     ...NONE,
     tilled: isTilled(map, x, y) ? [cellKey(x, y)] : [],
