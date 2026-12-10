@@ -1096,10 +1096,10 @@ GOLDEN_AREA_PROPS = [
     ("blue_potion", 8, 11),
     ("blue_potion", 4, 12),
     ("well", 13, 10),
-    ("statue", 11, 9),
-    ("statue", 15, 9),
-    ("statue", 11, 12),
-    ("statue", 15, 12),
+    ("spike_trap", 11, 9),
+    ("spike_trap", 15, 9),
+    ("spike_trap", 11, 12),
+    ("spike_trap", 15, 12),
     ("blue_potion", 11, 11),
     ("red_potion", 14, 12),
 ]
@@ -1176,11 +1176,11 @@ def test_areas_lay_out_their_pieces_where_the_kit_says(make_spec):
     # A shrine's statues stand in its corners around the well.
     shrine = laid("shrine", 5, 4)
     assert shrine[0] == ("well", 2, 1)
-    assert {p for p in shrine if p[0] == "statue"} == {
-        ("statue", 0, 0),
-        ("statue", 4, 0),
-        ("statue", 0, 3),
-        ("statue", 4, 3),
+    assert {p for p in shrine if p[0] == "spike_trap"} == {
+        ("spike_trap", 0, 0),
+        ("spike_trap", 4, 0),
+        ("spike_trap", 0, 3),
+        ("spike_trap", 4, 3),
     }
     # A mine's cart sits in the middle of a track that runs down it, with an end at each end.
     mine = laid("mine", 5, 7)

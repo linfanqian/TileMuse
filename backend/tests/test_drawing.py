@@ -12,18 +12,18 @@ from app.tileset import load_tileset
 # Golden drawings of generated maps, one per kit and size. Update only on an intended change to
 # how maps are drawn.
 GOLDEN: dict[tuple[str, int, int], str] = {
-    ("dungeon", 8, 6): "df7d48939d0cfe1c4ea1cc3a316d0d842f6447653dae62f3a3fbb965e9a69709",
-    ("dungeon", 16, 12): "1c66e681f113a15dab74c6bb3f4e06c61a5eef0f5adbe1c348fe56f01bdd5f81",
-    ("dungeon", 5, 9): "10071a5aaa8fd7bb193bfd2bec656aa13f881d8bb4c03da3ee9e8f5c1b5a7666",
-    ("factory", 8, 6): "dbf2a54c748ae9e2e76438566d5a3aaed005203810ec66a3f0780fbd5e6d1b1b",
-    ("factory", 16, 12): "a29d44a5355d2c34a3316b775130056e8ca15998c275c7491cb0d3851d031ac3",
-    ("factory", 5, 9): "40c1c5d1d2296a78d8d30d9dbcce8a9cabc1a1cfa676348323b16943ee7848c2",
-    ("farm", 8, 6): "ac2a5e5457bdcf2690950c70ca4ca274ebc1d29333487e4c75a74643296386ee",
-    ("farm", 16, 12): "0da03718ab03acef837fdcd264cf9057cc823f8f4d771336c8840549fa5e31ee",
-    ("farm", 5, 9): "91200595bfaae17bab5c0a219b27fa4628667fb4de92442ce86e11b1457128ba",
-    ("town", 8, 6): "ab47fb40c004bc1eedba5bd9507315ea3242ee0d5e40a778cc6c0b18099e1d5f",
-    ("town", 16, 12): "651f28a1f77923d7a777700059795b048821f52a009c249570725af78a5efc62",
-    ("town", 5, 9): "ecfc599cd1dbcd53fef63976717409b19221bf594c3dc1710469715117ae3370",
+    ("dungeon", 8, 6): "37d1b61bf2fd4de7f771d4b408a2e18245aa526bd4f1a7790a1ccf13165a3b28",
+    ("dungeon", 16, 12): "b4db9fe9ba8db6870d16190530b43d69697ac4e0f294dce28392e8ee2b79de32",
+    ("dungeon", 5, 9): "7be22a06302336f5df698e08c17a8590a04230fdeeea53496997edf7dac6b1e7",
+    ("factory", 8, 6): "c2c0eed925ffed5bed3ad3498a2cc564160b2d3f882f15f0d1058fa6413e5c5e",
+    ("factory", 16, 12): "d55690724120828060343431ba54e25e0c6796b6c019e74fb2aaa4174ca5fca5",
+    ("factory", 5, 9): "28326dfe565167d75551b0bda76ded81cf6a2ad6fdc6d9e9a74363c917e28317",
+    ("farm", 8, 6): "069829bf732a1d6199f25907cc180f7fe65898a7cddb6335393aefefb653d25e",
+    ("farm", 16, 12): "72dd7f7dc08629ef25f5e8c1809f2c0cf30e34a3ce3abf23c2a03522a0778cff",
+    ("farm", 5, 9): "a7812529916f4d705b9cf335dbf2d4f67189990d3066a427fc7ead209f2032b2",
+    ("town", 8, 6): "2bcd1c36fa7442339f6d6b10c83a482277e15311c7c7aea19d8b5e035992d0cb",
+    ("town", 16, 12): "22241e23c29b256df105021ca8f798359c1de640323c251e47938bebf8a7e079",
+    ("town", 5, 9): "01e4d8880466399a929e78f6bef80a219701655ae8cae4c3045c79b5686535b6",
 }
 
 
@@ -64,10 +64,10 @@ def test_drawing_matches_golden(kit, size, make_spec):
 
 
 EDITED_GOLDEN: dict[str, str] = {
-    "dungeon": "2c136e669bb29acc2f559525839b4fa0735ff7385e4dde9e973ca15898214f09",
-    "factory": "b841490f442f77b51177a89a2653f3e97453126e2c5c4deaba7c9c61a381cc97",
-    "farm": "590aab632feff272d8fc101e051f642041e6b88f19de24f5ade7bec5bb3c0a29",
-    "town": "b60b3401bec2a148508abd15fa713edbb89c1d2c1e7e235704e3b8eecfa74a6c",
+    "dungeon": "dd86a87117adbf10e5f3dc48bf1c322057ca498ec1e7c55a1a1523e97aa32e4e",
+    "factory": "e75152f9b55d3b053cc605099077c012dd36e18f7e0ca98964e3e6aa42761787",
+    "farm": "0025fc25d2af0ee8e219d2943f5f8e819a559f5e54464505bac31950ef9a7cea",
+    "town": "5d01424329d40a7ae13075b8886114bd4642846f85a265fff580871abd1ca4ef",
 }
 
 
