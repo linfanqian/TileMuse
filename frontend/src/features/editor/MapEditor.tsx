@@ -841,19 +841,12 @@ export default function MapEditor({
       setGroup({ ...held, grab: { x, y } })
       return true
     }
-    // Objects, buildings, and props can land on decor, so with them in the group a click on
-    // decor moves there, as with one selected; a click on anything else selects that.
     const piece = pieceAt(map, x, y, sizes)
-    const coversDecor =
-      held.pieces.objects.length > 0 ||
-      held.pieces.buildings.length > 0 ||
-      held.pieces.props.length > 0
     // A click on a pen's yard moves the group there, as a drag does, if it fits.
     const pen =
       piece.buildings.length === 1 ? map.buildings[piece.buildings[0]] : null
     const intoYard = !!pen && inYard(pen, x, y)
-    const target =
-      isEmpty(piece) || (coversDecor && piece.decor.length > 0) || intoYard
+    const target = isEmpty(piece) || intoYard
     if (held.grab && target) {
       if (held.grab.x === x && held.grab.y === y) return true
       const moved = movePieces(
@@ -883,8 +876,10 @@ export default function MapEditor({
   const selectedProps = here.props
   const selectedProp = selectedProps[0] ?? -1
 
-  // The decor the selection holds: one clicked on away from any object, building, or prop.
-  const selectedDecor = here.decor[0] ?? -1
+  // The decor the selection holds: one clicked on away from any object, building, or prop, or
+  // every decor inside a selected zone.
+  const selectedDecorIds = here.decor
+  const selectedDecor = selectedDecorIds[0] ?? -1
 
   // The selected animal moved by (dx, dy), or the same map if it can't go there.
   const moveAnimal = (dx: number, dy: number) =>
@@ -903,10 +898,10 @@ export default function MapEditor({
 
   // Select: click an object, a building, a prop, or a piece of decor, then an empty cell to
   // move it there. A building or prop moves as a whole, with the clicked cell landing on the
-  // target. An object, building, or prop can land on decor, which it hides; an animal or decor
-  // can't.
+  // target.
   function select(x: number, y: number) {
     const house = buildingOn(x, y)
+    const decor = decorAt(map, x, y, sizes)
     // Anything but a building can move into a pen's yard, where the player walks.
     const intoYard =
       selected !== null &&
@@ -918,8 +913,7 @@ export default function MapEditor({
       animalAt(map, x, y) !== -1 ||
       (house !== -1 && house !== selectedHouse && !intoYard) ||
       (propOn(x, y) !== -1 && !selectedProps.includes(propOn(x, y))) ||
-      ((selected === null || selectedDecor !== -1) &&
-        decorAt(map, x, y, sizes) !== -1) ||
+      (decor !== -1 && !selectedDecorIds.includes(decor)) ||
       (selected === null && zoneAt(map, x, y) !== -1)
     const same = selected?.x === x && selected.y === y
     if (selected && !here && !same) {
@@ -1236,9 +1230,6 @@ export default function MapEditor({
     if (selectedHouse !== -1) return moveBuilding(map, selected, x, y, sizes)
     if (selectedProp !== -1) return moveProp(dx, dy)
     if (selectedDecor !== -1) return moveDecor(map, selected, x, y, sizes)
-    // An object moves onto a building only into a pen's yard, as with a click.
-    const house = buildingOn(x, y)
-    if (house !== -1 && !inYard(map.buildings[house], x, y)) return map
     return moveObject(map, selected, x, y, sizes)
   }
 
