@@ -1737,14 +1737,13 @@ function StatusLine({
 }) {
   const [hover, setHover] = useState<Cell | null>(null)
   useImperativeHandle(setHoverRef, () => setHover, [])
+  const text = hover
+    ? `${describe(hover)}${action ? ` · ${action}` : ''}`
+    : 'Hover a cell'
   return (
     <div className="status-strip">
       <p role="status">
-        <span>
-          {hover
-            ? `${describe(hover)}${action ? ` · ${action}` : ''}`
-            : 'Hover a cell'}
-        </span>
+        <span title={text}>{text}</span>
         <span>{size}</span>
       </p>
       {children}
