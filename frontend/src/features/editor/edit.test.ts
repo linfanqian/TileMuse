@@ -1281,3 +1281,36 @@ test("Ungroup leaves a set's props each on its own", () => {
   expect(holdsSet(loose, { ...NONE, props: [0] })).toBe(false)
   expect(ungroup(loose, { ...NONE, props: [0] })).toBe(loose)
 })
+
+test('a pen carries a set only with all of it in its yard', () => {
+  const sizes = { grave: [1, 2] as [number, number] }
+  const graves = (gap: number): Placeable => ({
+    ...shrine,
+    size: [gap + 1, 2],
+    pieces: [
+      { kind: 'grave', x: 0, y: 0 },
+      { kind: 'grave', x: gap, y: 0 },
+    ],
+  })
+  const yard: GameMap = {
+    ...farmyard,
+    height: 6,
+    tiles: Array.from({ length: 6 }, () => Array<0>(9).fill(0)),
+    buildings: [farmyard.buildings[0]],
+    animals: [],
+    sets: [],
+  }
+  const inside = placePiece(yard, graves(1), 1, 1, sizes)
+  expect(
+    movePieces(inside, { ...NONE, buildings: [0] }, 0, 1, sizes).props,
+  ).toEqual([
+    { kind: 'grave', x: 1, y: 2, set: 0 },
+    { kind: 'grave', x: 2, y: 2, set: 0 },
+  ])
+  // One grave in the yard and one past the fence: the set stays, and the pen can't move over it.
+  const across = placePiece(yard, graves(2), 2, 1, sizes)
+  expect(across.props).toHaveLength(2)
+  expect(movePieces(across, { ...NONE, buildings: [0] }, 0, 1, sizes)).toBe(
+    across,
+  )
+})

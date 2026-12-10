@@ -694,7 +694,7 @@ export const isEmpty = (p: Pieces) =>
 export const animalAt = (map: GameMap, x: number, y: number) =>
   (map.animals ?? []).findIndex((a) => a.x === x && a.y === y)
 
-// The pieces, with everything in the yards of their pens, which a pen carries.
+// The pieces, with everything in the yards of their pens, which a pen carries: a set only whole.
 function carried(map: GameMap, p: Pieces, sizes: PropSizes = {}): Pieces {
   const pens = p.buildings.map((i) => map.buildings[i])
   if (!pens.some((b) => b.kind === 'pen')) return p
@@ -714,7 +714,12 @@ function carried(map: GameMap, p: Pieces, sizes: PropSizes = {}): Pieces {
     objects: add(map.objects, p.objects, one),
     buildings: p.buildings,
     animals: add(map.animals, p.animals, one),
-    props: add(map.props, p.props, (q) => propCells(q, sizes)),
+    // A set goes only whole, so one across the fence stays, with its layout.
+    props: add(map.props, p.props, (q) =>
+      (q.set == null ? [q] : map.props.filter((r) => r.set === q.set)).flatMap(
+        (r) => propCells(r, sizes),
+      ),
+    ),
     decor: add(map.decor, p.decor, one),
     crops: add(map.crops, p.crops, one),
     tilled: [...new Set([...p.tilled, ...tilled])],
