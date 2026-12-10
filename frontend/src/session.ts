@@ -93,6 +93,17 @@ const isSpec = (v: unknown): v is MapSpec =>
   Array.isArray(v.rules) &&
   v.rules.every(isObject)
 
+// A spec saved before a field existed gets the backend's default for it, as /api/generate
+// would, so the Spec tab can show and edit it.
+const withDefaults = (spec: Partial<MapSpec>): MapSpec =>
+  ({
+    shape: 'rect',
+    boundary: 'wall',
+    decor: 'none',
+    zones: [],
+    ...spec,
+  }) as MapSpec
+
 const isViolations = (v: unknown): v is Violation[] =>
   Array.isArray(v) &&
   v.every(
@@ -109,7 +120,11 @@ const isExplanations = (v: unknown): v is Explanation[] =>
 function readInterview(v: unknown): InterviewState | null {
   if (!isObject(v) || !isTurns(v.turns) || !isObject(v.draft)) return null
   if (v.spec !== null && !isSpec(v.spec)) return null
-  return { turns: v.turns, draft: v.draft, spec: v.spec }
+  return {
+    turns: v.turns,
+    draft: v.draft,
+    spec: v.spec && withDefaults(v.spec),
+  }
 }
 
 // A map saved when animals belonged to a pen, `dx` and `dy` from its top-left, has them on the
@@ -160,7 +175,7 @@ function readEditor(v: unknown): EditorState | null {
   )
     return null
   return {
-    spec: v.spec,
+    spec: withDefaults(v.spec),
     seed: v.seed as number,
     map: liftAnimals(v.map),
     violations: v.violations,
