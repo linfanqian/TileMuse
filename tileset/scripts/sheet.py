@@ -234,9 +234,225 @@ def rebuild(root: Path = TILESET_ROOT) -> list[PackInfo]:
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp)
         merged_sheet.save(stage / "tilesheet.png")
-        (stage / "catalog.yaml").write_text(catalog_text, encoding="utf-8")
-        (stage / "kits.yaml").write_text(kits_text, encoding="utf-8")
+        (stage / "catalog.yaml").write_text(catalog_text, encoding="utf-8", newline="\n")
+        (stage / "kits.yaml").write_text(kits_text, encoding="utf-8", newline="\n")
         _validate_staged(stage)
-        for name in ("tilesheet.png", "catalog.yaml", "kits.yaml"):
+        for name in ("catalog.yaml", "kits.yaml"):
             shutil.copy2(stage / name, root / name)
+        dest_sheet = root / "tilesheet.png"
+        if not _same_image_pixels(dest_sheet, merged_sheet):
+            shutil.copy2(stage / "tilesheet.png", dest_sheet)
     return packs
+
+
+def _same_image_pixels(path: Path, image: Image.Image) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        with Image.open(path) as existing:
+            rgba = existing.convert("RGBA")
+            return rgba.size == image.size and rgba.tobytes() == image.tobytes()
+    except OSError:
+        return False
+
+
+def existing_catalog_entries(root: Path = TILESET_ROOT) -> dict[str, dict[str, Any]]:
+    """Return `{name: entry_dict}` for all catalog entries currently installed across all packs."""
+    entries: dict[str, dict[str, Any]] = {}
+    for pack in load_packs(root):
+        for entry in _load_pack_entries(pack):
+            entries[str(entry["name"])] = entry
+    return entries
+
+
+def existing_kit_definitions(root: Path = TILESET_ROOT) -> dict[str, dict[str, Any]]:
+    """Return `{kit_name: kit_dict}` for all kits currently under `root/kits/`."""
+    kits: dict[str, dict[str, Any]] = {}
+    for kit_file in sorted((root / "kits").glob("*.yaml")):
+        data = yaml.safe_load(kit_file.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            kits[kit_file.stem] = data
+    return kits
+
+
+_KIT_SCALAR_TILE_FIELDS = (
+    "floor",
+    "floor_shadow_top",
+    "dirt",
+    "paving",
+    "face_end_left",
+    "face_end_right",
+    "inner_face_left",
+    "inner_face_right",
+)
+_KIT_LIST_TILE_FIELDS = ("grass",)
+_KIT_MAP_TILE_FIELDS = (
+    "dirt_edges",
+    "walls",
+    "forest",
+    "doors",
+    "house",
+    "tilled",
+    "gate_posts",
+    "animals",
+    "decor",
+    "props",
+)
+_KIT_MAP_LIST_TILE_FIELDS = ("crops", "objects")
+
+
+def _kit_tile_names(kit_data: dict[str, Any]) -> set[str]:
+    """Extract only catalog tile names referenced by a kit dict (never prop/decor/zone keys)."""
+    names: set[str] = set()
+    for field in _KIT_SCALAR_TILE_FIELDS:
+        val = kit_data.get(field)
+        if isinstance(val, str):
+            names.add(val)
+    for field in _KIT_LIST_TILE_FIELDS:
+        val = kit_data.get(field)
+        if isinstance(val, list):
+            names.update(v for v in val if isinstance(v, str))
+    for field in _KIT_MAP_TILE_FIELDS:
+        mapping = kit_data.get(field)
+        if isinstance(mapping, dict):
+            names.update(v for v in mapping.values() if isinstance(v, str))
+    for field in _KIT_MAP_LIST_TILE_FIELDS:
+        mapping = kit_data.get(field)
+        if isinstance(mapping, dict):
+            for v in mapping.values():
+                if isinstance(v, str):
+                    names.add(v)
+                elif isinstance(v, list):
+                    names.update(item for item in v if isinstance(item, str))
+    return names
+
+
+def find_pack_references(
+    root: Path,
+    pack_name: str,
+    *,
+    exclude_kits: set[str] | None = None,
+) -> dict[str, list[str]]:
+    """Find other kits under `root/kits/` that reference tiles defined in `pack_name`."""
+    packs = {p.name: p for p in load_packs(root)}
+    if pack_name not in packs:
+        raise KeyError(f"Pack {pack_name!r} is not installed")
+    pack = packs[pack_name]
+    pack_tiles = {str(e["name"]) for e in _load_pack_entries(pack)}
+    skip = exclude_kits or set()
+
+    refs: dict[str, list[str]] = {}
+    for kit_file in sorted((root / "kits").glob("*.yaml")):
+        kit_name = kit_file.stem
+        if kit_name in skip:
+            continue
+        data = yaml.safe_load(kit_file.read_text(encoding="utf-8")) or {}
+        if not isinstance(data, dict):
+            continue
+        used = sorted(_kit_tile_names(data) & pack_tiles)
+        if used:
+            refs[kit_name] = used
+    return refs
+
+
+def install_pack(
+    root: Path,
+    *,
+    pack_name: str,
+    sheet_image: Image.Image,
+    rows: int,
+    entries: list[dict[str, Any]],
+    kit_name: str | None,
+    kit_dict: dict[str, Any] | None,
+    source: str,
+    builtin: bool = False,
+) -> list[PackInfo]:
+    """Install a new pack (and optional kit) into `root` and rebuild, rolling back on failure."""
+    from tileset.scripts.verify import restore_tileset, snapshot_tileset
+
+    pack_dir = root / "packs" / pack_name
+    if pack_dir.exists():
+        raise FileExistsError(f"Pack {pack_name!r} already exists at {pack_dir}")
+    if kit_name and (root / "kits" / f"{kit_name}.yaml").exists():
+        raise FileExistsError(f"Kit {kit_name!r} already exists")
+
+    existing = load_packs(root)
+    next_order = max((p.order for p in existing), default=0) + 1
+
+    with tempfile.TemporaryDirectory() as backup_tmp:
+        backup = Path(backup_tmp)
+        snapshot_tileset(root, backup)
+        try:
+            pack_dir.mkdir(parents=True, exist_ok=True)
+            sheet_image.save(pack_dir / "sheet.png")
+            meta = {
+                "name": pack_name,
+                "order": next_order,
+                "builtin": builtin,
+                "tile_size": TILE_SIZE,
+                "columns": SHEET_COLUMNS,
+                "rows": rows,
+                "kits": [kit_name] if kit_name else [],
+                "source": source,
+            }
+            (pack_dir / "meta.yaml").write_text(dump_yaml(meta), encoding="utf-8", newline="\n")
+            (pack_dir / "catalog.yaml").write_text(
+                dump_yaml({"entries": entries}), encoding="utf-8", newline="\n"
+            )
+            if kit_name and kit_dict is not None:
+                (root / "kits" / f"{kit_name}.yaml").write_text(
+                    dump_yaml(kit_dict), encoding="utf-8", newline="\n"
+                )
+            return rebuild(root)
+        except Exception:
+            restore_tileset(root, backup)
+            raise
+
+
+def uninstall_pack(
+    root: Path,
+    pack_name: str,
+    *,
+    force: bool = False,
+) -> tuple[PackInfo, list[str]]:
+    """Uninstall `pack_name` and its owned kits, rebuild, and roll back on failure."""
+    from tileset.scripts.verify import restore_tileset, snapshot_tileset
+
+    packs = {p.name: p for p in load_packs(root)}
+    if pack_name not in packs:
+        raise KeyError(f"Pack {pack_name!r} is not installed")
+    pack = packs[pack_name]
+
+    if pack.builtin and not force:
+        raise PermissionError(
+            f"Pack {pack_name!r} is a built-in pack; pass --force to uninstall it."
+        )
+
+    owned_kits = set(pack.kits)
+    refs = find_pack_references(root, pack_name, exclude_kits=owned_kits)
+    if refs:
+        summary = "; ".join(f"{k} ({', '.join(tiles)})" for k, tiles in refs.items())
+        raise ValueError(
+            f"Cannot uninstall {pack_name!r}: other kits still reference its tiles: {summary}. "
+            "Uninstall or update those kits first."
+        )
+
+    if len(packs) <= 1:
+        raise ValueError("Cannot uninstall the last remaining tileset pack")
+
+    with tempfile.TemporaryDirectory() as backup_tmp:
+        backup = Path(backup_tmp)
+        snapshot_tileset(root, backup)
+        try:
+            shutil.rmtree(pack.directory)
+            removed_kits: list[str] = []
+            for kit_name in sorted(owned_kits):
+                kit_file = root / "kits" / f"{kit_name}.yaml"
+                if kit_file.is_file():
+                    kit_file.unlink()
+                    removed_kits.append(kit_name)
+            rebuild(root)
+            return pack, removed_kits
+        except Exception:
+            restore_tileset(root, backup)
+            raise
