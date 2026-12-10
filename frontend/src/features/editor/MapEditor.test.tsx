@@ -1737,12 +1737,18 @@ test('a zone places from the panel, and is selected, moved, erased, and ungroupe
     prop_sizes: { grave: [1, 2], work_table: [3, 1] },
     placeables: [shrine],
   }))
-  const { onChange, cell, tool } = setup(room)
+  const { onChange, cell, tool, container } = setup(room)
   await choose('shrine')
   expect(
     within(screen.getByRole('toolbar')).getByRole('button', { name: 'place' })
       .title,
   ).toBe('Place: shrine · 4×2 · blocks')
+  // Its preview shows each of its cells once, and only where the pointer is now.
+  fireEvent.mouseEnter(cell(0, 0))
+  fireEvent.mouseEnter(cell(1, 0))
+  expect(container.querySelectorAll('.drag-ghost')).toHaveLength(
+    SHRINE_CELLS.length,
+  )
   // Its table would land on the wall.
   fireEvent.click(cell(2, 2))
   expect(onChange).not.toHaveBeenCalled()

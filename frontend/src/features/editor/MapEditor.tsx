@@ -1985,8 +1985,12 @@ function PlacePreview({
   const [aim, setAim] = useState<Cell | null>(null)
   useImperativeHandle(setAimRef, () => setAim, [])
   if (!aim) return null
-  const { cells: covered, sprite } = aimed(aim)
-  const blocked = covered.some((c) => c.blocked)
+  const { cells: all, sprite } = aimed(aim)
+  const blocked = all.some((c) => c.blocked)
+  // A zone's cells and the things on them can cover the same cell: each shows once.
+  const covered = [
+    ...new Map(all.map((c) => [cellKey(c.x, c.y), c] as const)).values(),
+  ]
   return (
     <>
       {sprite && drawing && (
