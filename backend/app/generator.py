@@ -47,7 +47,7 @@ from app.spec import (
     density,
     doors_on_wall,
 )
-from app.tileset import ZoneEntry, ZonePiece, ZoneShape, load_tileset
+from app.tileset import ZoneEntry, ZonePiece, ZoneShape, cell_hash, load_tileset
 from app.walkable import (
     BLOCKING_KINDS,
     FARM_GAP,
@@ -454,7 +454,16 @@ def _furnish(
         if kind not in BLOCKING_KINDS and kind != ObjectKind.PLAYER_SPAWN:
             place(kind)
 
-    objects = [MapObject(kind=kind.value, x=x, y=y) for kind, (x, y) in placed]
+    kit_objects = load_tileset().kits[spec.kit].objects
+
+    def initial_variant(kind: ObjectKind, x: int, y: int) -> str | None:
+        names = kit_objects.get(kind) or []
+        return names[cell_hash(x, y) % len(names)] if len(names) > 1 else None
+
+    objects = [
+        MapObject(kind=kind.value, x=x, y=y, variant=initial_variant(kind, x, y))
+        for kind, (x, y) in placed
+    ]
     # Last, so a farm plot leaves the rest of the map as it would be without one.
     fields = [_till(zone, rng, spec.kit) for zone in zones if _fill(spec, zone.kind) == "tilled"]
     tilled = {cell for rows, _ in fields for cell in rows} - dirt

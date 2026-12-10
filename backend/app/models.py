@@ -39,6 +39,8 @@ class MapObject(BaseModel):
     y: int
     # The zone it is in, by index into the map's zones.
     zone: int | None = Field(default=None, ge=0)
+    # Concrete sprite variant (catalog name in the kit's objects[kind]), preserved across moves.
+    variant: str | None = None
 
 
 class Zone(BaseModel):

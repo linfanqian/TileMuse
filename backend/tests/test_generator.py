@@ -1453,3 +1453,29 @@ def test_fixed_seed_recipe_zone():
         ("barrel", 12, 9, 0),
         ("spear", 11, 6, 0),
     ]
+
+
+def test_generator_assigns_deterministic_object_variants(make_spec):
+    from app.spec import ObjectKind, ObjectRequirement
+
+    spec = make_spec(
+        kit="dungeon",
+        width=12,
+        height=10,
+        objects=[
+            ObjectRequirement(kind=ObjectKind.PLAYER_SPAWN, count=1),
+            ObjectRequirement(kind=ObjectKind.CHEST, count=1),
+            ObjectRequirement(kind=ObjectKind.ENEMY, count=3),
+            ObjectRequirement(kind=ObjectKind.NPC, count=2),
+        ],
+    )
+    first = generate(spec, Random(7))
+    second = generate(spec, Random(7))
+    assert first == second
+
+    kit_objects = load_tileset().kits["dungeon"].objects
+    for obj in first.objects:
+        if obj.kind in ("enemy", "npc"):
+            assert obj.variant in kit_objects[ObjectKind(obj.kind)]
+        else:
+            assert obj.variant is None

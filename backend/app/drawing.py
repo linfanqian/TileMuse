@@ -60,6 +60,7 @@ from app.tileset import (
     TilledPiece,
     WallPiece,
     ZoneShape,
+    cell_hash,
     load_tileset,
 )
 from app.walkable import (
@@ -167,7 +168,7 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
             kind=obj.kind,
             x=obj.x,
             y=obj.y + shift,
-            tile=_object_tile(kit, entries, obj.kind, obj.x, obj.y),
+            tile=_object_tile(kit, entries, obj.kind, obj.x, obj.y, obj.variant),
         )
         for obj in game_map.objects
     ]
@@ -301,13 +302,7 @@ def _tilled_piece(game_map: GameMap, x: int, y: int) -> TilledPiece:
     return "single"
 
 
-def _cell_hash(x: int, y: int) -> int:
-    """A well-mixed number for a cell, the same on every run: no RNG, so drawing stays a pure
-    function of the map."""
-    h = (x * 0x9E3779B1 ^ y * 0x85EBCA77) & 0xFFFFFFFF
-    h = ((h ^ (h >> 16)) * 0x85EBCA6B) & 0xFFFFFFFF
-    h = ((h ^ (h >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF
-    return h ^ (h >> 16)
+_cell_hash = cell_hash
 
 
 def tool_tiles(kit_name: str, boundary: Boundary = "wall") -> dict[str, list[int]]:
@@ -363,6 +358,7 @@ class Placeable(BaseModel):
     layout: GameMap | None = None  # a zone as a map of its own, its first zone, from its top-left
     zone: str | None = None  # the zone a building places as, the kit's zone it fills
     suggested: bool | None = None  # a zone the LLM suggested for the scene, not one of the kit's
+    variant: str | None = None  # an object's sprite variant when its kind has multiple tiles
 
 
 def placeables(
@@ -378,11 +374,13 @@ def placeables(
         Placeable(
             kind=kind.value,
             layer="object",
-            tiles=[entries[names[0]].id],
+            tiles=[entries[name].id],
             size=(1, 1),
             blocking=kind in BLOCKING_KINDS,
+            variant=name if len(names) > 1 else None,
         )
         for kind, names in kit.objects.items()
+        for name in names
     ]
     for kind, (smallest, largest) in BUILDING_SIZES.items():
         name, zone = next(
@@ -631,7 +629,12 @@ def _door_side(tiles: list[list[Tile]], x: int, y: int) -> Side | None:
 
 
 def _object_tile(
-    kit: ThemeKit, entries: dict[str, TileEntry], kind: str, x: int, y: int
+    kit: ThemeKit,
+    entries: dict[str, TileEntry],
+    kind: str,
+    x: int,
+    y: int,
+    variant: str | None = None,
 ) -> int | None:
     try:
         names = kit.objects.get(ObjectKind(kind))
@@ -639,4 +642,6 @@ def _object_tile(
         return None  # Not a kind the spec knows, so the kit has no tile for it.
     if not names:
         return None
+    if variant is not None and variant in names:
+        return entries[variant].id
     return entries[names[_cell_hash(x, y) % len(names)]].id

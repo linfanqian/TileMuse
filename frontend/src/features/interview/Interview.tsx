@@ -171,7 +171,7 @@ export default function Interview({
             maxLength={MAX_MESSAGE}
             placeholder={
               turns.length === 0
-                ? 'e.g. A creepy abandoned library where the player sneaks past guards'
+                ? 'e.g. A creepy abandoned library where the player sneaks past enemies'
                 : 'Pick an option or type your own answer…'
             }
             value={input}

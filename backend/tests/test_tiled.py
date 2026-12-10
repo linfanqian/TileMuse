@@ -299,7 +299,7 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
     fills = {z.fill for z in kit.zones.values()}
     buildings = [k for k in BUILDING_SIZES if k in fills]
     assert [(p.layer, p.kind) for p in listed] == [
-        *(("object", k.value) for k in kit.objects),
+        *(("object", k.value) for k, names in kit.objects.items() for _ in names),
         *(("building", k) for k in buildings),
         *(("animal", k) for k in kit.animals),
         *(("zone", k) for k, z in kit.zones.items() if z.fill not in BUILDING_SIZES),
@@ -313,12 +313,15 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
         layer = "scenery"
         if p.layer == "object":
             game_map = GameMap(
-                width=W, height=H, tiles=floor, objects=[MapObject(kind=p.kind, x=x, y=y)]
+                width=W,
+                height=H,
+                tiles=floor,
+                objects=[MapObject(kind=p.kind, x=x, y=y, variant=p.variant)],
             )
             assert p.blocking == (p.kind in BLOCKING_KINDS)
             drawn = [o.tile for o in draw(game_map, kit_name).objects]
             variants = {ids[name] for name in kit.objects[ObjectKind(p.kind)]}
-            assert p.size == (1, 1) and len(drawn) == 1 and drawn[0] in variants, p.kind
+            assert p.size == (1, 1) and drawn == p.tiles and drawn[0] in variants, p.kind
             continue
         if p.layer == "building":
             smallest, largest = BUILDING_SIZES[p.kind]

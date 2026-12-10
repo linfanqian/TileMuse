@@ -1288,7 +1288,12 @@ export function placing(
       return add(
         {
           ...map,
-          objects: [...map.objects, { kind: p.kind as ObjectKind, x, y }],
+          objects: [
+            ...map.objects,
+            p.variant
+              ? { kind: p.kind as ObjectKind, x, y, variant: p.variant }
+              : { kind: p.kind as ObjectKind, x, y },
+          ],
         },
         { ...NONE, objects: [map.objects.length] },
       )

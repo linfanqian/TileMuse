@@ -603,3 +603,43 @@ def test_decor_shows_in_a_pens_yard_and_hides_under_its_fence():
     assert drawing.scenery[2 + drawing.shift][3] == ids[kit.decor["rocks"]]
     assert drawing.scenery[1 + drawing.shift][1] is None
     assert drawing.scenery[2 + drawing.shift][2] is None
+
+
+def test_object_variant_stays_stable_when_moved_and_falls_back_across_kits():
+    from app.drawing import placeables
+    from app.models import MapObject
+
+    ids = {e.name: e.id for e in load_tileset().catalog.entries}
+    tiles = [[Tile.FLOOR] * 6 for _ in range(6)]
+    at_start = GameMap(
+        width=6,
+        height=6,
+        tiles=tiles,
+        objects=[MapObject(kind="enemy", x=1, y=1, variant="cyclops")],
+    )
+    moved = GameMap(
+        width=6,
+        height=6,
+        tiles=tiles,
+        objects=[MapObject(kind="enemy", x=4, y=3, variant="cyclops")],
+    )
+    assert draw(at_start, "dungeon").objects[0].tile == ids["cyclops"]
+    assert draw(moved, "dungeon").objects[0].tile == ids["cyclops"]
+
+    # Unknown variant in another kit falls back cleanly to one of that kit's tiles for the kind.
+    farm_enemies = {ids[name] for name in load_tileset().kits["farm"].objects[ObjectKind.ENEMY]}
+    assert draw(moved, "farm").objects[0].tile in farm_enemies
+
+    # Multi-variant object kinds split into one placeable per variant; single-variant kinds do not.
+    dungeon_objects = [p for p in placeables("dungeon") if p.layer == "object"]
+    enemy_variants = [p.variant for p in dungeon_objects if p.kind == "enemy"]
+    assert enemy_variants == load_tileset().kits["dungeon"].objects[ObjectKind.ENEMY]
+    npc_variants = [p.variant for p in dungeon_objects if p.kind == "npc"]
+    assert npc_variants == load_tileset().kits["dungeon"].objects[ObjectKind.NPC]
+    assert [p.variant for p in dungeon_objects if p.kind == "chest"] == [None]
+
+    town_objects = [p for p in placeables("town") if p.layer == "object"]
+    assert [p.variant for p in town_objects if p.kind == "enemy"] == [None]
+    assert [p.variant for p in town_objects if p.kind == "npc"] == (
+        load_tileset().kits["town"].objects[ObjectKind.NPC]
+    )
