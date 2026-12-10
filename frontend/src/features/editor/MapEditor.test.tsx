@@ -1007,13 +1007,21 @@ test('the toggles hide layers from the colors drawn while the sheet is missing',
 })
 
 // jsdom lays nothing out, so the map area has no size unless a test gives it one.
-function areaSize(width: number, height: number) {
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height)
+// The area's size; `scrollbars` is how much of it they take, while the map overflows.
+function areaSize(width: number, height: number, scrollbars = 0) {
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(width)
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(height)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(
+    width - scrollbars,
+  )
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(
+    height - scrollbars,
+  )
 }
 
 const cellSize = () => screen.getAllByRole('gridcell')[0].style.width
-const zoomLevel = () => screen.getByLabelText('Zoom level').textContent
+const zoomField = () => screen.getByLabelText<HTMLInputElement>('Zoom level')
+const zoomLevel = () => `${zoomField().value}%`
 
 test('the zoom buttons step the cell size up and down, to their limits', () => {
   setup()
@@ -1062,6 +1070,12 @@ test('a map opens fitted to the area', () => {
   setup()
   expect(cellSize()).toBe('8px')
   expect(zoomLevel()).toBe('25%')
+})
+
+test('fit leaves out the scrollbars, which the fitted map no longer needs', () => {
+  areaSize(48 + 32, 48 + 32, 15)
+  setup()
+  expect(cellSize()).toBe('8px')
 })
 
 test('a small map opens at 100%, not bigger', () => {
@@ -1993,4 +2007,58 @@ test('a notice goes away on its own, and the same notice again shows it for long
   expect(notice()).not.toBeNull()
   act(() => vi.advanceTimersByTime(1))
   expect(notice()).toBeNull()
+})
+
+test('a typed zoom percent goes to the nearest whole-pixel cell size, within the limits', () => {
+  const { onChange } = setup()
+  // Typed, and Enter or leaving the field zooms to it.
+  const type = (text: string, end: 'Enter' | 'blur' = 'Enter') => {
+    fireEvent.focus(zoomField())
+    fireEvent.change(zoomField(), { target: { value: text } })
+    if (end === 'Enter') fireEvent.keyDown(zoomField(), { key: 'Enter' })
+    else fireEvent.blur(zoomField())
+  }
+  type('75')
+  expect([cellSize(), zoomLevel()]).toEqual(['24px', '75%'])
+  // 51% is 16.32px, so it shows the 16px it can draw.
+  type('51.4%', 'blur')
+  expect([cellSize(), zoomLevel()]).toEqual(['16px', '50%'])
+  type('1000')
+  expect([cellSize(), zoomLevel()]).toEqual(['64px', '200%'])
+  type('0')
+  expect([cellSize(), zoomLevel()]).toEqual(['4px', '13%'])
+
+  // Anything but a number, and Esc, put back the zoom.
+  type('big')
+  expect([cellSize(), zoomLevel()]).toEqual(['4px', '13%'])
+  fireEvent.change(zoomField(), { target: { value: '90' } })
+  fireEvent.keyDown(zoomField(), { key: 'Escape' })
+  expect(zoomLevel()).toBe('13%')
+  fireEvent.blur(zoomField())
+  expect([cellSize(), zoomLevel()]).toEqual(['4px', '13%'])
+
+  // A press on the map, which keeps focus where it is, applies what is typed, and only that.
+  fireEvent.click(screen.getByRole('button', { name: 'door' }))
+  zoomField().focus()
+  fireEvent.change(zoomField(), { target: { value: '50' } })
+  // A wall on the edge, where a door can go.
+  const door = () => screen.getAllByRole('gridcell')[7]
+  fireEvent.mouseDown(door())
+  fireEvent.mouseUp(window)
+  fireEvent.click(door())
+  expect([cellSize(), zoomLevel()]).toEqual(['16px', '50%'])
+  expect(onChange).not.toHaveBeenCalled()
+  // One that leaves the zoom as it is doesn't hold the press back.
+  zoomField().focus()
+  fireEvent.change(zoomField(), { target: { value: '50' } })
+  fireEvent.mouseUp(window)
+  fireEvent.click(door())
+  expect(onChange).toHaveBeenCalled()
+  for (let i = 0; i < 4; i++)
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }))
+  expect(zoomLevel()).toBe('13%')
+
+  // The buttons keep the field in step.
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+  expect(zoomLevel()).toBe('19%')
 })

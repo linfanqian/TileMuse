@@ -205,8 +205,9 @@ function fitCell(
   width: number,
   rows: number,
 ): number | null {
-  const w = area.clientWidth - 2 * AREA_PADDING
-  const h = area.clientHeight - 2 * AREA_PADDING
+  // The size with no scrollbars, which a fitted map doesn't need, so one fit is enough.
+  const w = area.offsetWidth - 2 * AREA_PADDING
+  const h = area.offsetHeight - 2 * AREA_PADDING
   if (w <= 0 || h <= 0) return null
   return clampCell(Math.min(CELL, Math.floor(Math.min(w / width, h / rows))))
 }
@@ -430,6 +431,23 @@ export default function MapEditor({
     return () => el.removeEventListener('wheel', listener)
   }, [])
   const zoomIn = () => zoomTo(ZOOM_STEPS.find((c) => c > cell) ?? MAX_CELL)
+  // What is typed in the zoom field, until Enter or leaving the field zooms to it. Null shows
+  // the zoom.
+  const [zoomDraft, setZoomDraft] = useState<string | null>(null)
+  const zoomField = useRef<HTMLInputElement>(null)
+  const percent = Math.round((cell / CELL) * 100)
+  // Zooms to a typed percent: the nearest whole percent, then the nearest whole-pixel cell,
+  // which the field then shows. Anything but a number leaves the zoom as it is.
+  function typedCell(text: string): number | null {
+    const typed = Number(text.trim().replace(/%$/, ''))
+    if (text.trim() === '' || !Number.isFinite(typed)) return null
+    return clampCell(Math.round((Math.round(typed) / 100) * CELL))
+  }
+  function zoomToPercent(text: string) {
+    setZoomDraft(null)
+    const next = typedCell(text)
+    if (next !== null) zoomTo(next)
+  }
   const zoomOut = () => zoomTo(ZOOM_STEPS.findLast((c) => c < cell) ?? MIN_CELL)
 
   // True when the canvas doesn't show this cell as the map has it: an edit not drawn yet, or
@@ -558,6 +576,15 @@ export default function MapEditor({
 
   function press(event: MouseEvent, x: number, y: number) {
     stroked.current = false
+    // A press may keep focus where it is, so the zoom field is left by hand, which applies it.
+    // A typed zoom resizes the grid, so that press does nothing else.
+    const next = zoomDraft === null ? null : typedCell(zoomDraft)
+    zoomField.current?.blur()
+    if (next !== null && next !== cell) {
+      event.preventDefault()
+      stroked.current = true
+      return
+    }
     if (event.button === 0 && tool === 'select') {
       event.preventDefault()
       setNotice(null)
@@ -1437,9 +1464,24 @@ export default function MapEditor({
           >
             −
           </button>
-          <span className="zoom-level" aria-label="Zoom level">
-            {Math.round((cell / CELL) * 100)}%
-          </span>
+          <label className="zoom-level">
+            <input
+              ref={zoomField}
+              aria-label="Zoom level"
+              inputMode="numeric"
+              value={zoomDraft ?? String(percent)}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => setZoomDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') zoomToPercent(e.currentTarget.value)
+                if (e.key === 'Escape') setZoomDraft(null)
+              }}
+              onBlur={(e) => {
+                if (zoomDraft !== null) zoomToPercent(e.currentTarget.value)
+              }}
+            />
+            %
+          </label>
           <button
             type="button"
             aria-label="Zoom in"
