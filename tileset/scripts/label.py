@@ -434,22 +434,31 @@ def interactive_configure_kit(
                 return []
             tokens = [t.strip() for t in raw.split(",") if t.strip()]
             try:
+                trial_by_id = {k: dict(v) for k, v in entries_by_id.items()}
+                trial_by_name = {str(e["name"]): e for e in trial_by_id.values()}
+                trial_assigned = dict(assigned_kinds)
                 resolved: list[str] = []
                 for tok in tokens:
                     if tok.isdigit() and not (0 <= int(tok) < tile_count):
                         raise ValueError(f"Tile ID {tok} out of range 0..{tile_count - 1}")
                     resolved.append(
                         _ensure_entry(
-                            entries_by_id,
-                            entries_by_name,
+                            trial_by_id,
+                            trial_by_name,
                             existing_catalog,
                             tok,
                             pack_name=pack_name,
                             required_kind=required_kind,
                             blocking=False,
-                            assigned_kinds=assigned_kinds,
+                            assigned_kinds=trial_assigned,
                         )
                     )
+                entries_by_id.clear()
+                entries_by_id.update(trial_by_id)
+                entries_by_name.clear()
+                entries_by_name.update(trial_by_name)
+                assigned_kinds.clear()
+                assigned_kinds.update(trial_assigned)
                 return list(dict.fromkeys(resolved))
             except ValueError as exc:
                 if not interactive:
