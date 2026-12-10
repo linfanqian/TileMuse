@@ -1516,6 +1516,73 @@ test("a zone with tilled ground can't be placed on tilled ground already there",
   expect(placePiece(tilled, field, 0, 0)).toBe(tilled)
 })
 
+test('a zone lays its paving on its cells, which moves and erases with it', () => {
+  const plaza = zoned('plaza', {
+    ...layout(
+      'plaza',
+      [2, 1],
+      [
+        [0, 0],
+        [1, 0],
+      ],
+    ),
+    ground: [[3, 3]],
+  })
+  const grass = open.tiles.map((row) => row.map((): 0 | 3 => 0))
+  const placed = placePiece({ ...open, ground: grass }, plaza, 1, 1)
+  expect(placed.ground![1].slice(0, 4)).toEqual([0, 3, 3, 0])
+  const moved = movePieces(placed, pieceAt(placed, 1, 1), 1, 0)
+  expect(moved.ground![1].slice(0, 4)).toEqual([0, 0, 3, 3])
+  expect(erasePieces(moved, pieceAt(moved, 2, 1)).ground![1]).toEqual(grass[1])
+})
+
+test("a paved zone can't be placed on tilled ground, and keeps its paving under a zone in it", () => {
+  const paved = (w: number) =>
+    zoned('plaza', {
+      ...layout(
+        'plaza',
+        [w, 1],
+        Array.from({ length: w }, (_, i): [number, number] => [i, 0]),
+      ),
+      ground: [Array<3>(w).fill(3)],
+    })
+  const grass = open.tiles.map((row) => row.map((): 0 | 2 | 3 => 0))
+  const tilled = { ...open, ground: grass.with(1, grass[1].with(2, 2)) }
+  expect(placePiece(tilled, paved(3), 1, 1)).toBe(tilled)
+  const plaza = placePiece({ ...open, ground: grass }, paved(3), 1, 1)
+  const inner = zoned('stall', layout('stall', [1, 1], [[0, 0]]))
+  const nested = placePiece(plaza, inner, 2, 1)
+  expect(nested.zones).toHaveLength(2)
+  const moved = movePieces(nested, pieceAt(nested, 2, 1), 1, 0)
+  expect(moved.zones![1].cells).toEqual([[3, 1]])
+  expect(moved.ground![1].slice(0, 5)).toEqual([0, 3, 3, 3, 0])
+  expect(
+    erasePieces(moved, pieceAt(moved, 3, 1)).ground![1].slice(0, 5),
+  ).toEqual([0, 3, 3, 3, 0])
+})
+
+test('a paved zone takes its paving with it from a zone holding another paved zone', () => {
+  const row = (kind: string, w: number, ground: 0 | 3) =>
+    zoned(kind, {
+      ...layout(
+        kind,
+        [w, 1],
+        Array.from({ length: w }, (_, i): [number, number] => [i, 0]),
+      ),
+      ground: [Array<0 | 3>(w).fill(ground)],
+    })
+  const grass = open.tiles.map((r) => r.map((): 0 | 3 => 0))
+  const yard = placePiece({ ...open, ground: grass }, row('yard', 5, 0), 0, 1)
+  const one = placePiece(yard, row('plaza', 1, 3), 0, 1)
+  const both = placePiece(one, row('plaza', 1, 3), 4, 1)
+  expect(both.zones).toHaveLength(3)
+  const moved = movePieces(both, pieceAt(both, 0, 1), 2, 0)
+  expect(moved.ground![1].slice(0, 5)).toEqual([0, 0, 3, 0, 3])
+  expect(
+    erasePieces(moved, pieceAt(moved, 2, 1)).ground![1].slice(0, 5),
+  ).toEqual([0, 0, 0, 0, 3])
+})
+
 test("a pen's zone carries a zone all in its yard; no zone crosses a fence or house", () => {
   const sizes = { grave: [1, 2] as [number, number] }
   const box = (w: number): [number, number][] =>

@@ -108,10 +108,10 @@ TilledPiece = Literal["t", "v", "b", "l", "h", "r", "single"]
 # The fence posts on the left and the right of a pen's gate.
 GatePost = Literal["left", "right"]
 
-# How a zone fills in: a house, a pen of animals, tilled rows of crops, a grove of trees, a
-# plaza around a landmark, or props arranged around a mark. The generator and validator know
+# How a zone fills in: a house, a pen of animals, tilled rows of crops, a grove of trees, or
+# props arranged around a mark. The generator and validator know
 # only these; zones are named in data.
-ZoneFill = Literal["house", "pen", "tilled", "grove", "landmark", "arrange"]
+ZoneFill = Literal["house", "pen", "tilled", "grove", "arrange"]
 # The cells of its box a zone covers: all of them, or all but the four corners.
 ZoneShape = Literal["box", "rounded"]
 # The kit field each fill draws its pieces from.
@@ -120,7 +120,6 @@ FILL_PIECES: dict[ZoneFill, str] = {
     "pen": "animals",
     "tilled": "tilled",
     "grove": "decor",
-    "landmark": "landmarks",
     "arrange": "props",
 }
 
@@ -140,6 +139,7 @@ class ZoneEntry(BaseModel):
     mark: PropKind | None = None
     mark_at: Literal["center", "bottom"] = "center"
     pieces: list[ZonePiece] = []
+    paved: bool = False  # the cells it covers are paved, in the kit's paving
 
     @model_validator(mode="after")
     def check_mark(self) -> Self:
@@ -149,6 +149,8 @@ class ZoneEntry(BaseModel):
             raise ValueError(f"a {self.fill} zone has no pieces")
         if self.shape != "box" and self.fill in ("house", "pen"):
             raise ValueError(f"a {self.fill} zone is shaped as its building is")
+        if self.paved and self.fill in ("house", "pen", "tilled"):
+            raise ValueError(f"a {self.fill} zone has ground of its own")
         if (self.smallest is None) != (self.largest is None):
             raise ValueError("a sized zone has both a smallest and a largest size")
         if self.smallest and self.largest:
@@ -181,6 +183,7 @@ class ThemeKit(BaseModel):
     # list (repeat a name to weight it), and dirt.
     grass: list[str] = []
     dirt: str | None = None
+    paving: str | None = None  # the ground of a paved zone's cells
     # Dirt pieces with grass along their edges, picked from which neighbors are grass.
     dirt_edges: dict[DirtPiece, str] = {}
     # Wall pieces for a map whose boundary is forest: trees, drawn by the same rules as walls.
@@ -196,11 +199,9 @@ class ThemeKit(BaseModel):
     gate_posts: dict[GatePost, str] = {}
     animals: dict[AnimalKind, str] = {}
     # Scattered decor; the generator places only the kinds a kit has tiles for. Decor blocks
-    # where its entry does, and is picked as often as its weight, 1 if it has none. Landmarks
-    # are what a plaza is built around, and aren't scattered.
+    # where its entry does, and is picked as often as its weight, 1 if it has none.
     decor: dict[DecorKind, str] = {}
     decor_weights: dict[DecorKind, Annotated[int, Field(ge=1)]] = {}
-    landmarks: list[DecorKind] = []
     # Furniture and scenery that may cover several cells: its tile's footprint is how many, from
     # the prop's top-left cell, and it blocks where its entry does.
     props: dict[PropKind, str] = {}
@@ -267,6 +268,8 @@ class ThemeKit(BaseModel):
                     f"zone {kind} fills in as {zone.fill}, but the kit has no "
                     f"{FILL_PIECES[zone.fill]}"
                 )
+            if zone.paved and not self.paving:
+                raise ValueError(f"zone {kind} is paved, but the kit has no paving")
             for name in zone.kinds():
                 if name not in self.props:
                     raise ValueError(f"zone {kind} lays out {name}, but the kit has no such prop")
@@ -281,9 +284,9 @@ class ThemeKit(BaseModel):
 
     @model_validator(mode="after")
     def check_decor_roles(self) -> Self:
-        for kind in (*self.decor_weights, *self.landmarks):
+        for kind in self.decor_weights:
             if kind not in self.decor:
-                raise ValueError(f"{kind} has a weight or is a landmark, but no decor tile")
+                raise ValueError(f"{kind} has a weight, but no decor tile")
         return self
 
     @field_validator("doors")
@@ -498,7 +501,8 @@ def _check_blocking(theme: str, kit: ThemeKit, entries: dict[str, TileEntry]) ->
 
 def _ground_names(kit: ThemeKit) -> tuple[str | None, ...]:
     """The floor and ground pieces a kit draws, all walked on."""
-    names = (kit.floor, kit.floor_shadow_top, *kit.grass, kit.dirt, *kit.dirt_edges.values())
+    names = (kit.floor, kit.floor_shadow_top, *kit.grass, kit.dirt, kit.paving)
+    names = (*names, *kit.dirt_edges.values())
     return (*names, *kit.tilled.values())
 
 

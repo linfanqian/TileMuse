@@ -353,8 +353,8 @@ def test_an_object_on_a_pen_fence_is_inside_a_wall(make_spec):
     assert codes(game_map, spec) == ["object_on_wall"]
 
 
-# A plaza's landmark at (5, 3) with void on every side.
-ISLAND_MARK = ("signpost", 5, 3)
+# A plaza's boulder at (5, 3) with void on every side.
+ISLAND_MARK = ("boulder", 5, 3)
 ISLAND_MOAT = [(4, 3), (6, 3), (5, 2), (5, 4)]
 ISLAND_REACH = [(5, 3), *ISLAND_MOAT]
 
@@ -501,11 +501,12 @@ def test_missing_zone_counts_the_zones_the_map_keeps(make_spec):
     assert validate(zoned(houses, ("house", lot, []), ("house", other, [])), spec) == []
 
 
-def test_a_loose_mark_or_landmark_is_no_zone(make_spec):
+def test_a_loose_mark_is_no_zone(make_spec):
     from app.models import Prop
 
     spec = make_spec(kit="town", zones=[{"kind": "plaza", "count": 1, "width": 2, "height": 2}])
-    assert codes(room(decor=[("notice_board", 4, 3)]), spec) == ["missing_zone"]
+    sign = room().model_copy(update={"props": [Prop(kind="signpost", x=4, y=3)]})
+    assert codes(sign, spec) == ["missing_zone"]
     spec = make_spec(kit="dungeon", zones=[{"kind": "crypt", "count": 1, "width": 2, "height": 2}])
     marked = room().model_copy(update={"props": [Prop(kind="headstone", x=4, y=2)]})
     assert codes(marked, spec) == ["missing_zone"]
@@ -519,13 +520,13 @@ def test_zones_sharing_a_mark_count_once_each(make_spec):
         kit="dungeon",
         zones=[
             {"kind": "shrine", "count": 1, "width": 2, "height": 2},
-            {"kind": "well_yard", "count": 1, "width": 2, "height": 2},
+            {"kind": "plaza", "count": 1, "width": 2, "height": 2},
         ],
     )
     well = room().model_copy(update={"props": [Prop(kind="well", x=4, y=2, zone=0)]})
     shrine = zoned(well, ("shrine", [(4, 2)], [(4, 2), (4, 1)]))
     assert [(v.code, v.details) for v in validate(shrine, spec)] == [
-        ("missing_zone", {"kind": "well_yard", "expected": 1, "found": 0})
+        ("missing_zone", {"kind": "plaza", "expected": 1, "found": 0})
     ]
 
 
@@ -570,8 +571,8 @@ def test_zone_unreachable(make_spec):
 
 def test_a_zone_is_reachable_if_any_of_its_reach_cells_is(make_spec):
     spec = make_spec(kit="town", zones=[{"kind": "plaza", "count": 1, "width": 1, "height": 1}])
-    # The landmark blocks its own cell, but the player can stand beside it.
-    beside = room(decor=[("signpost", 5, 3)], void=[(4, 3), (6, 3), (5, 2)])
+    # The boulder blocks its own cell, but the player can stand beside it.
+    beside = room(decor=[("boulder", 5, 3)], void=[(4, 3), (6, 3), (5, 2)])
     reach = [(5, 3), (4, 3), (6, 3), (5, 2), (5, 4)]
     assert codes(zoned(beside, ("plaza", [(5, 3)], reach)), spec) == []
 

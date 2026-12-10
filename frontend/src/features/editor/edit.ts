@@ -1111,13 +1111,39 @@ export function zoneAt(map: GameMap, x: number, y: number): number {
   return best
 }
 
-// A zone and everything in it: the zones within its cells, what is in each of them, and its
-// tilled ground.
+// A zone and everything in it: the zones within its cells, what is in each of them, and the
+// ground on its cells, but for ground the zone around it also lies on, as a plaza's paving.
 export function zonePieces(given: GameMap, z: number): Pieces {
   const map = full(given)
   const own = zoneKeys(map.zones[z])
   const zones = map.zones.flatMap((other, i) =>
     other.cells.every(([x, y]) => own.has(cellKey(x, y))) ? [i] : [],
+  )
+  const groundAt = ([x, y]: [number, number]) => map.ground?.[y]?.[x] ?? 0
+  const around = map.zones
+    .filter(
+      (other, i) =>
+        !zones.includes(i) &&
+        map.zones[z].cells.every(([x, y]) =>
+          zoneKeys(other).has(cellKey(x, y)),
+        ),
+    )
+    .sort((a, b) => a.cells.length - b.cells.length)[0]
+  // The ground on its own cells, not those of the zones in it, this one among them.
+  const aroundKeys = around ? zoneKeys(around) : new Set<string>()
+  const nested = new Set(
+    map.zones
+      .filter(
+        (other) =>
+          other !== around &&
+          other.cells.every(([x, y]) => aroundKeys.has(cellKey(x, y))),
+      )
+      .flatMap((other) => other.cells.map(([x, y]) => cellKey(x, y))),
+  )
+  const aroundGround = new Set(
+    (around?.cells ?? [])
+      .filter(([x, y]) => !nested.has(cellKey(x, y)))
+      .map(groundAt),
   )
   const inZone = (list: Zoned[]) =>
     list.flatMap((t, i) =>
@@ -1131,7 +1157,9 @@ export function zonePieces(given: GameMap, z: number): Pieces {
     decor: inZone(map.decor),
     crops: inZone(map.crops),
     tilled: map.zones[z].cells.flatMap(([x, y]) =>
-      map.tiles[y]?.[x] === 0 && (map.ground?.[y]?.[x] ?? 0) !== 0
+      map.tiles[y]?.[x] === 0 &&
+      groundAt([x, y]) !== 0 &&
+      !aroundGround.has(groundAt([x, y]))
         ? [cellKey(x, y)]
         : [],
     ),
@@ -1353,18 +1381,23 @@ export function placing(
         }))
       const by = (cells: [number, number][]): [number, number][] =>
         cells.map(([cx, cy]) => [cx + x, cy + y])
-      const tilled = layout.zones[0].cells
-        .filter(([cx, cy]) => layout.ground?.[cy]?.[cx] === 2)
-        .map(([cx, cy]) => ({ x: cx + x, y: cy + y }))
-        .filter((c) => map.tiles[c.y]?.[c.x] !== undefined)
-      // Tilled ground already there is no zone's to take.
-      const tilledAlready = tilled.filter((c) => isTilled(map, c.x, c.y))
+      // The ground the zone lays on its cells, such as tilled rows or paving.
+      const painted = layout.zones[0].cells
+        .map(([cx, cy]) => ({
+          x: cx + x,
+          y: cy + y,
+          ground: layout.ground?.[cy]?.[cx] ?? 0,
+        }))
+        .filter((c) => c.ground !== 0 && map.tiles[c.y]?.[c.x] !== undefined)
+      // Tilled ground already there is no zone's to take or pave over.
+      const tilledAlready = painted.filter((c) => isTilled(map, c.x, c.y))
       const rows =
         map.ground ?? map.tiles.map((row) => row.map((): Ground => 0))
-      const ground = tilled.length
+      const ground = painted.length
         ? rows.map((row, cy) =>
-            row.map((g, cx): Ground =>
-              tilled.some((c) => c.x === cx && c.y === cy) ? 2 : g,
+            row.map(
+              (g, cx): Ground =>
+                painted.find((c) => c.x === cx && c.y === cy)?.ground ?? g,
             ),
           )
         : map.ground
@@ -1396,7 +1429,7 @@ export function placing(
           props: after(map.props, layout.props),
           decor: after(map.decor, layout.decor),
           crops: after(map.crops, layout.crops),
-          tilled: tilled.map((c) => cellKey(c.x, c.y)),
+          tilled: painted.map((c) => cellKey(c.x, c.y)),
           zones: after(map.zones, layout.zones),
         },
       )
@@ -1404,7 +1437,7 @@ export function placing(
         ...placed,
         cells: [
           ...placed.cells,
-          ...tilledAlready.map((c) => ({ ...c, blocked: true })),
+          ...tilledAlready.map(({ x, y }) => ({ x, y, blocked: true })),
         ],
       }
     }

@@ -252,6 +252,8 @@ def _ground(kit: ThemeKit, entries: dict[str, TileEntry], game_map: GameMap, x: 
             return entries[kit.tilled[_tilled_piece(game_map, x, y)]].id
         if kit.dirt:
             return entries[kit.dirt].id
+    if ground and ground[y][x] == Ground.PAVED and kit.paving:
+        return entries[kit.paving].id
     if ground and ground[y][x] == Ground.DIRT and kit.dirt:
         return entries[kit.dirt_edges.get(_dirt_piece(game_map, x, y), kit.dirt)].id
     return entries[kit.grass[_cell_hash(x, y) % len(kit.grass)]].id
@@ -314,7 +316,7 @@ def tool_tiles(kit_name: str, boundary: Boundary = "wall") -> dict[str, list[int
     on each other side (`door_bottom`, `door_left`, `door_right`, top to bottom on the sides),
     and one tile per object kind. An edge without door pieces, like a forest, gives only `door`:
     the gap it leaves, which shows the ground.
-    Kits with ground add its brushes, grass, a lone dirt cell, and a lone tilled patch. The
+    Kits with ground add its brushes, grass, a lone dirt cell, a lone tilled patch, and paving. The
     editor offers those only where they're listed."""
     tileset = load_tileset()
     kit = tileset.kits[kit_name]
@@ -330,6 +332,7 @@ def tool_tiles(kit_name: str, boundary: Boundary = "wall") -> dict[str, list[int
         **({"grass": [entries[kit.grass[0]].id]} if kit.grass else {}),
         **({"dirt": [entries[kit.dirt].id]} if kit.grass and kit.dirt else {}),
         **({"tilled": [entries[kit.tilled["single"]].id]} if kit.grass and kit.tilled else {}),
+        **({"paved": [entries[kit.paving].id]} if kit.grass and kit.paving else {}),
     }
 
 

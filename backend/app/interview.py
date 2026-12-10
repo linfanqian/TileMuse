@@ -49,9 +49,7 @@ _ZONE_KINDS = {
 }
 _ZONE_ABOUT = _either([zone.about for zone in _ZONE_KINDS.values()], "or")
 # Zones that fill in with decor, whatever the spec's decor density.
-_DECOR_ZONES = _either(
-    [kind for kind, zone in _ZONE_KINDS.items() if zone.fill in ("grove", "landmark")], "and"
-)
+_DECOR_ZONES = _either([kind for kind, zone in _ZONE_KINDS.items() if zone.fill == "grove"], "and")
 
 
 def _kits_with(feature: str) -> str:
