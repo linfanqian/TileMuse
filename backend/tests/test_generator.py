@@ -5,7 +5,7 @@ import pytest
 
 from app.generator import _generate, _grow, _shaped, generate
 from app.models import BUILDING_SIZES, GameMap, Ground, Tile
-from app.spec import MaxDensityRule, density
+from app.spec import LayoutSpec, MaxDensityRule, Recipe, RecipeZone, density
 from app.tileset import load_tileset
 from app.validator import validate
 from app.walkable import (
@@ -1352,3 +1352,38 @@ def test_a_prop_dropped_for_density_doesn_t_bare_walled_in_floor(make_spec, monk
     blocked = {(p.x, p.y) for p in props}
     floor = {(x, y) for y, row in enumerate(tiles) for x, t in enumerate(row) if t == Tile.FLOOR}
     assert floor - blocked <= reachable(tiles, blocked, (3, 0))
+
+
+def test_fixed_seed_recipe_zone():
+    """A suggested zone lays out as the kit's arranged zones do, from its recipe alone."""
+    recipe = Recipe(
+        name="forge",
+        about="a smithy",
+        size=(5, 4),
+        mark="anvil",
+        pieces=[
+            {"kinds": ["barrel"], "place": "corners"},
+            {"kinds": ["sword", "spear"], "place": "scatter", "count": (1, 2)},
+        ],
+    )
+    spec = LayoutSpec(
+        theme="forge",
+        mood="hot",
+        kit="dungeon",
+        width=16,
+        height=12,
+        recipes=[recipe],
+        zones=[RecipeZone(kind="forge", count=1)],
+    )
+    game_map = generate(spec, Random(3))
+    assert game_map == generate(spec, Random(3))
+    (zone,) = game_map.zones
+    assert (zone.kind, zone.cells[0], len(zone.cells)) == ("forge", (8, 6), 20)
+    assert [(p.kind, p.x, p.y, p.zone) for p in game_map.props] == [
+        ("anvil", 10, 7, 0),
+        ("barrel", 8, 6, 0),
+        ("barrel", 12, 6, 0),
+        ("barrel", 8, 9, 0),
+        ("barrel", 12, 9, 0),
+        ("spear", 11, 6, 0),
+    ]

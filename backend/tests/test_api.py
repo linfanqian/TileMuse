@@ -16,7 +16,7 @@ from app.kits import ASSETS
 from app.llm import TextDelta
 from app.main import app
 from app.models import MAX_OBJECTS, MAX_SIZE, GameMap
-from app.spec import MapSpec, SpecDraft
+from app.spec import MapSpec, Recipe, SpecDraft
 from app.tiled import FIRST_GID, to_tiled
 from app.tileset import load_tileset
 
@@ -361,3 +361,51 @@ def test_interview_rejects_an_invalid_draft_field(fake_llm, draft):
     res = client.post("/api/interview", json={"messages": [IDEA], "draft": draft})
     assert res.status_code == 422
     assert fake_llm.requests == []
+
+
+FORGE = {
+    "name": "forge",
+    "about": "a smithy",
+    "size": [5, 4],
+    "mark": "anvil",
+    "pieces": [{"kinds": ["barrel"], "place": "corners"}],
+}
+
+
+def test_recipes_suggests_zones_for_the_scene(fake_llm, make_spec):
+    fake_llm.reply(json.dumps({"recipes": [FORGE]}))
+    spec = make_spec(kit="dungeon").model_dump(mode="json")
+    res = client.post("/api/recipes", json={"spec": spec})
+    assert res.status_code == 200
+    assert [Recipe.model_validate(r) for r in res.json()] == [Recipe.model_validate(FORGE)]
+
+
+def test_recipes_are_none_when_the_llm_fails(fake_llm, make_spec):
+    spec = make_spec(kit="dungeon").model_dump(mode="json")
+    for _ in range(2):
+        fake_llm.reply(json.dumps({"recipes": [{**FORGE, "mark": "archery_target"}]}))
+    assert client.post("/api/recipes", json={"spec": spec}).json() == []
+
+
+def test_recipes_are_none_without_a_key(monkeypatch, make_spec):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    spec = make_spec(kit="dungeon").model_dump(mode="json")
+    assert client.post("/api/recipes", json={"spec": spec}).json() == []
+
+
+def test_draw_lists_the_spec_s_suggested_zones_above_the_kit_s(make_spec):
+    game_map = client.post(
+        "/api/generate",
+        json={"spec": make_spec(kit="dungeon").model_dump(mode="json"), "seed": 1},
+    ).json()["map"]
+    res = client.post("/api/draw", json={"kit": "dungeon", "map": game_map, "recipes": [FORGE]})
+    assert res.status_code == 200
+    zones = [p for p in res.json()["placeables"] if p["layer"] == "zone"]
+    assert [z["kind"] for z in zones if z["suggested"]] == ["forge"] == [zones[0]["kind"]]
+    forge = GameMap.model_validate(zones[0]["layout"])
+    assert (forge.width, forge.height, forge.zones[0].kind) == (5, 4, "forge")
+    assert {p.kind for p in forge.props} == {"anvil", "barrel"}
+    # Another kit's prop is no recipe of this one.
+    foreign = {**FORGE, "mark": "archery_target"}
+    res = client.post("/api/draw", json={"kit": "dungeon", "map": game_map, "recipes": [foreign]})
+    assert res.status_code == 422

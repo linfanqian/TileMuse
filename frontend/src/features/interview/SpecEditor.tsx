@@ -47,6 +47,8 @@ type Props = {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+// The zones suggested for the scene aren't edited here, so they don't make a change.
+const editable = (s: MapSpec) => ({ ...s, recipes: undefined })
 
 // Shows the whole spec and edits its size, shape, decor, doors, objects, zones, and layout
 // rules. The backend checks a change on Apply, when the map is made again from it with the
@@ -64,7 +66,7 @@ export default function SpecEditor({
   const errors = fieldErrors(error)
   // The fields the tab doesn't edit show as in the interview's spec table.
   const rows = specRows(draft, null)
-  const changed = !same(draft, spec)
+  const changed = !same(editable(draft), editable(spec))
   const set = (change: Partial<MapSpec>) =>
     setDraft((d) => ({ ...d, ...change }))
 

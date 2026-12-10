@@ -4,6 +4,8 @@ import type { components, paths } from './schema'
 type Schemas = components['schemas']
 export type MapSpec = Schemas['MapSpec']
 export type Kit = MapSpec['kit']
+// A zone the LLM suggests for the scene, from the kit's props.
+export type Recipe = Schemas['Recipe']
 export type Drawing = Schemas['DrawResult']
 export type GameMap = Schemas['GameMap']
 export type Building = Schemas['Building']
@@ -82,8 +84,12 @@ export const generate = (spec: MapSpec, seed: number) =>
   post('/api/generate', { spec, seed })
 
 // The map's tiles for a kit, drawn by the backend the same way the export draws them.
-export const drawMap = (kit: Kit, map: GameMap) =>
-  post('/api/draw', { kit, map })
+// The map as the kit draws it, and what the editor can place: the spec's suggested zones too.
+export const drawMap = (kit: Kit, map: GameMap, recipes: Recipe[] = []) =>
+  post('/api/draw', { kit, map, recipes })
+
+// Zones the LLM suggests for the spec's scene. None without an LLM, or when it fails.
+export const suggestRecipes = (spec: MapSpec) => post('/api/recipes', { spec })
 
 // A zone the editor can place, laid out at a size, or null if nothing fits in it.
 export const layoutZone = (

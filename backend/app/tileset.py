@@ -4,6 +4,7 @@ The catalog says what each tile is. A kit says which tiles a theme uses, and may
 any pack. Loading runs every check, so bad data fails here and not in a later stage.
 """
 
+from collections.abc import Sequence
 from functools import lru_cache
 from typing import Annotated, Any, Literal, Self, get_args
 
@@ -12,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.kits import ASSETS, read_kits
 from app.models import CROP_STAGES, AnimalKind, Boundary, CropPlant, DecorKind, PropKind
-from app.spec import ObjectKind, ZoneKind
+from app.spec import ObjectKind, Recipe, ZoneKind, ZonePiece, ZoneSize
 from app.walkable import BLOCKING_KINDS
 
 Kind = Literal["floor", "wall", "door", "object", "decor", "character", "item"]
@@ -122,40 +123,6 @@ FILL_PIECES: dict[ZoneFill, str] = {
     "landmark": "landmarks",
     "arrange": "props",
 }
-# Where an arranged zone's pieces go: along its top row, down the column through its mark or at
-# that column's top or bottom end, in rows and columns over it, in its four corners, either side
-# of its mark, or anywhere in it.
-Placement = Literal[
-    "top_row",
-    "column",
-    "column_top",
-    "column_bottom",
-    "rows",
-    "corners",
-    "beside_mark",
-    "scatter",
-]
-
-
-class ZonePiece(BaseModel):
-    """Props an arranged zone lays out, each of a kind picked from `kinds`: a seeded number of
-    them between the two `count`s, or as many as fit, with `gap` cells between them."""
-
-    kinds: list[PropKind] = Field(min_length=1)
-    place: Placement
-    count: tuple[Annotated[int, Field(ge=1)], Annotated[int, Field(ge=1)]] | None = None
-    gap: int = Field(default=0, ge=0)
-
-    @model_validator(mode="after")
-    def check_count(self) -> Self:
-        if self.place == "scatter" and self.count is None:
-            raise ValueError("scattered pieces need a count")
-        if self.count and self.count[0] > self.count[1]:
-            raise ValueError(f"count {list(self.count)} runs backward")
-        return self
-
-
-ZoneSize = tuple[Annotated[int, Field(ge=1, le=32)], Annotated[int, Field(ge=1, le=32)]]
 
 
 class ZoneEntry(BaseModel):
@@ -426,9 +393,18 @@ class Tileset(BaseModel):
             _check_blocking(theme, kit, entries)
         return self
 
-    def zone(self, kit_name: str, kind: str) -> ZoneEntry:
-        """How a zone kind fills in, and its size: as this kit lists it, or else as the first kit
-        that lists it does."""
+    def zone(self, kit_name: str, kind: str, recipes: Sequence[Recipe] = ()) -> ZoneEntry:
+        """How a zone kind fills in, and its size: as one of the spec's `recipes` has it, as this
+        kit lists it, or else as the first kit that lists it does."""
+        for recipe in recipes:
+            if recipe.name == kind:
+                return ZoneEntry(
+                    fill="arrange",
+                    size=recipe.size,
+                    about=recipe.about,
+                    mark=recipe.mark,
+                    pieces=recipe.pieces,
+                )
         for kit in (self.kits[kit_name], *self.kits.values()):
             if kind in kit.zones:
                 return kit.zones[kind]

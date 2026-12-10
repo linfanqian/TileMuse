@@ -4,7 +4,7 @@ import io
 import json
 import logging
 import zipfile
-from collections.abc import AsyncIterable
+from collections.abc import AsyncIterable, Sequence
 from contextlib import aclosing
 from functools import lru_cache
 from random import Random
@@ -21,7 +21,18 @@ from app.interview import ChatMessage, InterviewResult, interview
 from app.kits import ASSETS
 from app.llm import LLMError, LLMUnavailable, TextDelta
 from app.models import Explanation, GameMap, Violation, cut_zone
-from app.spec import Kit, MapSpec, SpecDraft, ZoneKind, ZoneRequirement
+from app.recipes import suggest
+from app.spec import (
+    Kit,
+    LayoutSpec,
+    MapSpec,
+    Recipe,
+    Recipes,
+    RecipeZone,
+    SpecDraft,
+    ZoneKind,
+    check_recipes,
+)
 from app.tiled import to_tiled
 from app.tileset import load_tileset
 from app.validator import validate
@@ -112,6 +123,17 @@ class ExportRequest(BaseModel):
 class DrawRequest(BaseModel):
     kit: Kit
     map: GameMap
+    # The spec's suggested zones, which the editor places with the kit's.
+    recipes: Recipes = []
+
+    @model_validator(mode="after")
+    def check_recipes(self) -> Self:
+        check_recipes(self.kit, self.recipes)
+        return self
+
+
+class RecipesRequest(BaseModel):
+    spec: MapSpec
 
 
 class DrawResult(Drawing):
@@ -212,9 +234,25 @@ def draw_map(req: DrawRequest) -> DrawResult:
         columns=catalog.columns,
         tools=tool_tiles(req.kit, req.map.boundary),
         prop_sizes=load_tileset().prop_sizes(req.kit),
-        placeables=placeables(req.kit, _zone_layouts(req.kit)),
+        placeables=placeables(
+            req.kit, [*_recipe_layouts(req.kit, req.recipes), *_zone_layouts(req.kit)], req.recipes
+        ),
         zones=load_tileset().kits[req.kit].zone_kinds,
     )
+
+
+@router.post("/recipes")
+async def suggest_recipes(req: RecipesRequest) -> list[Recipe]:
+    """Zones the LLM suggests for the spec's scene, each of which lays out in its kit. None
+    without an API key, or when the LLM fails: the editor then offers only the kit's zones."""
+    try:
+        recipes = await suggest(req.spec)
+    except LLMUnavailable:
+        return []
+    except LLMError:
+        logger.warning("Suggesting zones failed", exc_info=True)
+        return []
+    return [r for r in recipes if _zone_layout(req.spec.kit, r.name, *r.size, r.model_dump_json())]
 
 
 @router.post("/zone")
@@ -229,22 +267,31 @@ ZONE_SEEDS = range(4)
 
 
 @lru_cache(maxsize=256)
-def _zone_layout(kit: str, kind: str, width: int, height: int) -> GameMap | None:
+def _zone_layout(
+    kit: str, kind: str, width: int, height: int, recipe: str | None = None
+) -> GameMap | None:
     """A zone as the generator fills it in, on a map with room for nothing else, as a map of its
-    own. None if no seed fills it."""
-    spec = MapSpec(
+    own: one of the kit's, or the `recipe`, as JSON, named `kind`. None if no seed fills it."""
+    spec = LayoutSpec(
         theme=kind,
         mood="plain",
         kit=kit,
         width=width + 6,
         height=height + 6,
-        zones=[ZoneRequirement(kind=kind, count=1, width=width, height=height)],
+        zones=[RecipeZone(kind=kind, count=1, width=width, height=height)],
+        recipes=[Recipe.model_validate_json(recipe)] if recipe else [],
     )
     for seed in ZONE_SEEDS:
         game_map = generate(spec, Random(seed))
         if game_map.zones:
             return cut_zone(game_map, 0)
     return None
+
+
+def _recipe_layouts(kit: str, recipes: Sequence[Recipe]) -> list[GameMap]:
+    """The recipes' zones, each at its size, but for any that lays out nothing."""
+    layouts = (_zone_layout(kit, r.name, *r.size, r.model_dump_json()) for r in recipes)
+    return [layout for layout in layouts if layout]
 
 
 def _zone_layouts(kit: str) -> list[GameMap]:

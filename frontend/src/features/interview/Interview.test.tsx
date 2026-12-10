@@ -19,6 +19,7 @@ const SPEC: MapSpec = {
   doors: 1,
   objects: [{ kind: 'guard', count: 2 }],
   rules: [],
+  recipes: [],
 }
 
 const asking: InterviewDone = {

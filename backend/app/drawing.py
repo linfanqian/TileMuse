@@ -51,7 +51,7 @@ from app.models import (
     Ground,
     Tile,
 )
-from app.spec import ObjectKind
+from app.spec import ObjectKind, Recipe
 from app.tileset import (
     Kind,
     Side,
@@ -352,12 +352,15 @@ class Placeable(BaseModel):
     shape: ZoneShape | None = None  # a zone's: the cells of its box it covers at any size
     layout: GameMap | None = None  # a zone as a map of its own, its first zone, from its top-left
     zone: str | None = None  # the zone a building places as, the kit's zone it fills
+    suggested: bool | None = None  # a zone the LLM suggested for the scene, not one of the kit's
 
 
-def placeables(kit_name: str, zones: Sequence[GameMap] = ()) -> list[Placeable]:
+def placeables(
+    kit_name: str, zones: Sequence[GameMap] = (), recipes: Sequence[Recipe] = ()
+) -> list[Placeable]:
     """What this kit can place: its objects, its buildings, its animals, its zones, laid out as
     `zones` lay them out, then its props and decor, in kits.yaml order. A kit has a building if
-    one of its zones is filled with one."""
+    one of its zones is filled with one. Zones of the `recipes` are suggested."""
     tileset = load_tileset()
     kit = tileset.kits[kit_name]
     entries = {e.name: e for e in tileset.catalog.entries}
@@ -398,7 +401,7 @@ def placeables(kit_name: str, zones: Sequence[GameMap] = ()) -> list[Placeable]:
         Placeable(kind=kind, layer="animal", tiles=[entries[name].id], size=(1, 1), blocking=False)
         for kind, name in kit.animals.items()
     ]
-    listed += [zone_placeable(kit_name, layout) for layout in zones]
+    listed += [zone_placeable(kit_name, layout, recipes) for layout in zones]
     pieces = [("prop", k, n) for k, n in kit.props.items()]
     pieces += [("decor", k, n) for k, n in kit.decor.items()]
     listed += [
@@ -415,11 +418,12 @@ def placeables(kit_name: str, zones: Sequence[GameMap] = ()) -> list[Placeable]:
     return listed
 
 
-def zone_placeable(kit_name: str, layout: GameMap) -> Placeable:
-    """A zone the editor can place, from its own map (see `cut_zone`), whose first zone it is."""
+def zone_placeable(kit_name: str, layout: GameMap, recipes: Sequence[Recipe] = ()) -> Placeable:
+    """A zone the editor can place, from its own map (see `cut_zone`), whose first zone it is:
+    one of the kit's, or of the `recipes`, which is suggested."""
     tileset = load_tileset()
     kind = layout.zones[0].kind
-    entry = tileset.zone(kit_name, kind)
+    entry = tileset.zone(kit_name, kind, recipes)
     blocking_props = tileset.blocking_props(kit_name)
     blocking_decor = tileset.blocking_decor(kit_name)
     return Placeable(
@@ -434,6 +438,7 @@ def zone_placeable(kit_name: str, layout: GameMap) -> Placeable:
         largest=entry.largest,
         shape=entry.shape,
         layout=layout,
+        suggested=any(r.name == kind for r in recipes) or None,
     )
 
 

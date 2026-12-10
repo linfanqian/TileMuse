@@ -17,6 +17,7 @@ import {
   TILESHEET_URL,
   type Placeable,
   type Drawing,
+  type Recipe,
   type GameMap,
   type Ground,
   type Kit,
@@ -170,17 +171,19 @@ const GROUPS: Partial<Record<NonNullable<Placeable['group']>, string>> = {
   item: 'Items',
   decor: 'Ground details',
 }
-// The panel section a placeable is listed in: gameplay objects, then buildings, animals, and
-// zones, then props and decor by catalog kind.
+// The panel section a placeable is listed in: gameplay objects, then buildings, animals, the
+// zones suggested for the scene and the kit's, then props and decor by catalog kind.
 function section(p: Placeable): string {
   if (p.layer === 'object') return 'Gameplay'
   if (p.layer === 'building') return 'Buildings'
   if (p.layer === 'animal') return 'Animals'
-  if (p.layer === 'zone') return 'Zones'
+  if (p.layer === 'zone') return p.suggested ? 'Suggested zones' : 'Zones'
   return (p.group && GROUPS[p.group]) ?? plain(p.group ?? p.layer)
 }
 const samePiece = (a: Placeable | null, b: Placeable | null) =>
   a?.layer === b?.layer && a?.kind === b?.kind
+
+const NO_RECIPES: Recipe[] = []
 
 type Tool = 'select' | 'erase' | 'place' | TileTool | Reshape | GroundTool
 type Cell = { x: number; y: number }
@@ -237,6 +240,8 @@ type Props = {
   canRedo?: boolean
   // Told the zone kinds the kit fills in, once a drawing says.
   onZoneKinds?: (kinds: ZoneKind[]) => void
+  // Zones suggested for the scene, which place as the kit's do.
+  recipes?: Recipe[]
   // A cell to point out, such as an issue's place. Drawn with a red outline.
   highlight?: Cell | null
 }
@@ -250,6 +255,7 @@ export default function MapEditor({
   onRedo,
   canRedo = false,
   onZoneKinds,
+  recipes = NO_RECIPES,
   highlight = null,
 }: Props) {
   const [tool, setTool] = useState<Tool>('select')
@@ -326,14 +332,14 @@ export default function MapEditor({
   )
   useEffect(() => {
     let current = true
-    drawMap(kit, saved).then(
+    drawMap(kit, saved, recipes).then(
       (drawing) => current && setDrawn({ map: saved, drawing }),
       () => current && setReady(true),
     )
     return () => {
       current = false
     }
-  }, [kit, saved])
+  }, [kit, saved, recipes])
   // The kit's zone kinds, as one string, so App is told only when they change. `?.` too, for
   // a backend from before they were listed.
   const zoneKinds = drawn && (drawn.drawing.zones?.join(' ') ?? '')
