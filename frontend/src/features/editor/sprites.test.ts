@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import type { Drawing } from '../../api/client'
-import { sprites } from './sprites'
+import type { Drawing, GameMap } from '../../api/client'
+import { projectDrawing, sprites } from './sprites'
 
 const drawing: Drawing = {
   width: 2,
@@ -38,4 +38,119 @@ test('leaves out hidden layers, but never objects', () => {
     sprites(drawing, { floor: true, decor: true, scenery: true, walls: true }),
   ).toEqual([{ sx: 144, sy: 320, dx: 0, dy: 0 }])
   expect(sprites(drawing, { walls: true })).toHaveLength(5)
+})
+
+const emptyMap: GameMap = {
+  width: 4,
+  height: 3,
+  tiles: [
+    [1, 1, 1, 1],
+    [1, 0, 0, 1],
+    [1, 1, 1, 1],
+  ],
+  boundary: 'wall',
+  objects: [],
+  buildings: [],
+  animals: [],
+  crops: [],
+  props: [],
+  decor: [],
+  zones: [],
+}
+
+test('projectDrawing projects moved and placed object variants using placeables and shift', () => {
+  const baseMap: GameMap = {
+    ...emptyMap,
+    objects: [{ kind: 'enemy', x: 1, y: 1, variant: 'cyclops' }],
+  }
+  const baseDrawing: Drawing = {
+    ...drawing,
+    width: 4,
+    height: 4,
+    shift: 1,
+    floor: Array.from({ length: 4 }, () => Array(4).fill(48)),
+    decor: Array.from({ length: 4 }, () => Array(4).fill(null)),
+    scenery: Array.from({ length: 4 }, () => Array(4).fill(null)),
+    walls: Array.from({ length: 4 }, () => Array(4).fill(null)),
+    objects: [{ kind: 'enemy', x: 1, y: 2, tile: 109 }],
+    placeables: [
+      {
+        kind: 'enemy',
+        layer: 'object',
+        tiles: [109],
+        size: [1, 1],
+        blocking: false,
+        variant: 'cyclops',
+      },
+      {
+        kind: 'npc',
+        layer: 'object',
+        tiles: [84],
+        size: [1, 1],
+        blocking: false,
+        variant: 'wizard',
+      },
+    ],
+  }
+  const nextMap: GameMap = {
+    ...baseMap,
+    objects: [
+      { kind: 'enemy', x: 2, y: 1, variant: 'cyclops' },
+      { kind: 'npc', x: 1, y: 1, variant: 'wizard' },
+    ],
+  }
+
+  const projected = projectDrawing(
+    { map: baseMap, drawing: baseDrawing },
+    nextMap,
+  )
+  expect(projected.map.objects).toBe(nextMap.objects)
+  expect(projected.drawing.objects).toEqual([
+    { kind: 'enemy', x: 2, y: 2, tile: 109 },
+    { kind: 'npc', x: 1, y: 2, tile: 84 },
+  ])
+})
+
+test('projectDrawing clears old prop scenery cells and stamps moved props', () => {
+  const baseMap: GameMap = {
+    ...emptyMap,
+    props: [{ kind: 'barrel', x: 1, y: 1 }],
+  }
+  const scenery = Array.from({ length: 4 }, () =>
+    Array<number | null>(4).fill(null),
+  )
+  scenery[2][1] = 82
+  const baseDrawing: Drawing = {
+    ...drawing,
+    width: 4,
+    height: 4,
+    shift: 1,
+    floor: Array.from({ length: 4 }, () => Array(4).fill(48)),
+    decor: Array.from({ length: 4 }, () => Array(4).fill(null)),
+    scenery,
+    walls: Array.from({ length: 4 }, () => Array(4).fill(null)),
+    objects: [],
+    prop_sizes: { barrel: [1, 1] },
+    placeables: [
+      {
+        kind: 'barrel',
+        layer: 'prop',
+        tiles: [82],
+        size: [1, 1],
+        blocking: true,
+      },
+    ],
+  }
+  const nextMap: GameMap = {
+    ...baseMap,
+    props: [{ kind: 'barrel', x: 2, y: 1 }],
+  }
+
+  const projected = projectDrawing(
+    { map: baseMap, drawing: baseDrawing },
+    nextMap,
+  )
+  expect(projected.map.props).toBe(nextMap.props)
+  expect(projected.drawing.scenery[2][1]).toBeNull()
+  expect(projected.drawing.scenery[2][2]).toBe(82)
 })

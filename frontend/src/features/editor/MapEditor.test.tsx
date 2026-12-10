@@ -749,8 +749,8 @@ test('the map stays hidden until its first drawing paints, so its colors never f
   expect(frameShown()).toBe(true)
 })
 
-test('an edit shows at once, in color, until its drawing arrives', async () => {
-  stubCanvas()
+test('an edit shows at once, in color for tiles and optimistically for objects, until its drawing arrives', async () => {
+  const context = stubCanvas() as { drawImage: ReturnType<typeof vi.fn> }
   let release = () => {}
   vi.mocked(client.drawMap).mockImplementation(async (_, map) => {
     if (map !== start) await new Promise<void>((r) => (release = r))
@@ -764,14 +764,28 @@ test('an edit shows at once, in color, until its drawing arrives', async () => {
   expect(cell(1, 0).style.background).not.toBe('') // The door closed to wall, in color.
   expect(cell(1, 1).style.background).toBe('') // Unchanged cells stay tiles.
 
+  context.drawImage.mockClear()
   tool('select')
   fireEvent.click(cell(1, 1))
   fireEvent.click(cell(2, 1))
-  expect(cell(2, 1).textContent).toBe('P') // The moved spawn, as a marker.
-  expect(cell(1, 1).style.background).not.toBe('') // Covers the old spawn tile.
+  // Moving an object projects its sprite onto the canvas immediately without flashing a marker.
+  expect(cell(2, 1).textContent).toBe('')
+  expect(cell(2, 1).style.background).toBe('')
+  expect(cell(1, 1).style.background).toBe('')
+  expect(context.drawImage).toHaveBeenCalledWith(
+    expect.anything(),
+    (85 % 12) * 16,
+    Math.floor(85 / 12) * 16,
+    16,
+    16,
+    2 * 16,
+    (1 + 1) * 16,
+    16,
+    16,
+  )
 
   release()
-  await painted(cell(2, 1))
+  await painted(cell(1, 0))
   expect(cell(2, 1).textContent).toBe('')
 })
 
