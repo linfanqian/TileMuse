@@ -79,6 +79,15 @@ export default function App() {
   const [spec, setSpec] = useState<MapSpec | null>(
     restored.editor?.spec ?? null,
   )
+  // The spec last applied in the Spec tab, for the interview to continue from.
+  const [applied, setApplied] = useState<MapSpec | null>(null)
+  // The interview's finished spec, while it differs from the map's: the Spec tab offers it.
+  const pending =
+    spec &&
+    interviewState.spec &&
+    JSON.stringify(interviewState.spec) !== JSON.stringify(spec)
+      ? interviewState.spec
+      : null
   const [map, setMap] = useState<GameMap | null>(restored.editor?.map ?? null)
   const [seed, setSeed] = useState<number | null>(restored.editor?.seed ?? null)
   // The zone kinds the kit fills in, as the editor's drawing lists them.
@@ -179,6 +188,12 @@ export default function App() {
       latest.current += 1
       setChecking(false) // The old map's check no longer holds up edits.
       setSpec(nextSpec)
+      if (fromSpec) {
+        // Ahead of the interview's own report, so the Spec tab doesn't take the old spec as
+        // changed in the interview.
+        setApplied(nextSpec)
+        setInterviewState((s) => ({ ...s, draft: nextSpec, spec: nextSpec }))
+      }
       setSeed(nextSeed)
       setMap(result.map)
       if (turns) setChat(turns)
@@ -238,6 +253,7 @@ export default function App() {
     setConfirming(null)
     setInterviewState(EMPTY_SESSION.interview)
     setInterviewPending(false)
+    setApplied(null)
     setChat([])
     setShown(null)
     setViolations([])
@@ -421,6 +437,7 @@ export default function App() {
           onChange={handleInterviewChange}
           onGenerate={requestGenerate}
           generating={busy}
+          applied={applied}
         />
       </div>
       {map && spec && (
@@ -433,9 +450,10 @@ export default function App() {
                 name: 'Spec',
                 content: (
                   <SpecEditor
-                    // Starts over only when the spec changes, so a new seed keeps unapplied edits.
-                    key={JSON.stringify(spec)}
+                    // Starts over only when a spec changes, so a new seed keeps unapplied edits.
+                    key={JSON.stringify([spec, pending])}
                     spec={spec}
+                    pending={pending}
                     seed={seed ?? 0}
                     zoneKinds={zoneKinds}
                     busy={busy}

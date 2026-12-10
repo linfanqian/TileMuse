@@ -32,7 +32,10 @@ const DECORS = Object.keys({
 } satisfies Record<Decor, 0>) as Decor[]
 
 type Props = {
+  // The spec the map was made from.
   spec: MapSpec
+  // The interview's spec, when it has changed since: the tab starts with it, to apply.
+  pending?: MapSpec | null
   // The seed the map is made again with.
   seed: number
   // The zone kinds the spec's kit fills in, which Add zone offers.
@@ -46,17 +49,18 @@ type Props = {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 // Shows the whole spec and edits its size, shape, decor, doors, objects, zones, and layout
-// rules. The backend checks a change on
-// Apply, when the map is made again from it with the same seed.
+// rules. The backend checks a change on Apply, when the map is made again from it with the
+// same seed. A spec changed in the interview shows as changes to apply.
 export default function SpecEditor({
   spec,
+  pending = null,
   seed,
   zoneKinds,
   busy,
   error,
   onApply,
 }: Props) {
-  const [draft, setDraft] = useState(spec)
+  const [draft, setDraft] = useState(pending ?? spec)
   const errors = fieldErrors(error)
   // The fields the tab doesn't edit show as in the interview's spec table.
   const rows = specRows(draft, null)
@@ -101,10 +105,23 @@ export default function SpecEditor({
     // The backend checks every value, so the browser's checks don't block Apply.
     <form className="spec-editor" onSubmit={submit} noValidate>
       <p className="spec-summary">{summary(draft)}</p>
+      {pending && (
+        <p className="spec-pending">
+          The interview changed the spec. Apply to make the map again with it.
+        </p>
+      )}
       <div className="spec-edit-fields">
-        <ReadOnly label="Theme" rows={rows} />
-        <ReadOnly label="Mood" rows={rows} />
-        <ReadOnly label="Tile kit" rows={rows} />
+        <ReadOnly
+          label="Theme"
+          rows={rows}
+          changed={draft.theme !== spec.theme}
+        />
+        <ReadOnly label="Mood" rows={rows} changed={draft.mood !== spec.mood} />
+        <ReadOnly
+          label="Tile kit"
+          rows={rows}
+          changed={draft.kit !== spec.kit}
+        />
         <Field
           label="Size"
           changed={draft.width !== spec.width || draft.height !== spec.height}
@@ -137,7 +154,11 @@ export default function SpecEditor({
             onChange={(shape) => set({ shape })}
           />
         </Field>
-        <ReadOnly label="Boundary" rows={rows} />
+        <ReadOnly
+          label="Boundary"
+          rows={rows}
+          changed={draft.boundary !== spec.boundary}
+        />
         <Field
           label="Decor"
           changed={draft.decor !== spec.decor}
@@ -332,10 +353,21 @@ export default function SpecEditor({
   )
 }
 
-function ReadOnly({ label, rows }: { label: string; rows: Row[] }) {
+function ReadOnly({
+  label,
+  rows,
+  changed,
+}: {
+  label: string
+  rows: Row[]
+  changed: boolean
+}) {
   return (
     <div role="group" aria-label={label} className="spec-field">
-      <span className="spec-label">{label}</span>
+      <span className="spec-label">
+        {label}
+        {changed && <Changed />}
+      </span>
       <span className="spec-readonly">
         {rows.find((r) => r.label === label)?.value}
       </span>
@@ -367,9 +399,7 @@ function Field({
     >
       <span className="spec-label">
         {label}
-        {changed && (
-          <span className="spec-changed" role="img" aria-label="changed" />
-        )}
+        {changed && <Changed />}
       </span>
       <div className="spec-value">
         {children}
@@ -513,3 +543,7 @@ function Errors({ list }: { list?: string[] }) {
     </p>
   ))
 }
+
+const Changed = () => (
+  <span className="spec-changed" role="img" aria-label="changed" />
+)

@@ -27,6 +27,8 @@ type Props = {
   onGenerate: (spec: MapSpec, turns: Turn[]) => void
   // True while App is making a map from the spec.
   generating: boolean
+  // A spec applied in the editor, which becomes the draft the next turn continues from.
+  applied?: MapSpec | null
 }
 
 // The interview screen: the chat on the left, the design spec it fills in on the right.
@@ -35,10 +37,19 @@ export default function Interview({
   onChange,
   onGenerate,
   generating,
+  applied = null,
 }: Props) {
   const [turns, setTurns] = useState<Turn[]>(initial?.turns ?? [])
   const [draft, setDraft] = useState<SpecDraft>(initial?.draft ?? {})
   const [spec, setSpec] = useState<MapSpec | null>(initial?.spec ?? null)
+  const [seenApplied, setSeenApplied] = useState(applied)
+  if (applied !== seenApplied) {
+    setSeenApplied(applied)
+    if (applied) {
+      setDraft(applied)
+      setSpec(applied)
+    }
+  }
   // Claude's message so far while a turn is running, and null otherwise.
   const [streaming, setStreaming] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
