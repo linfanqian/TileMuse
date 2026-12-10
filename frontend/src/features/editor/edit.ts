@@ -694,7 +694,7 @@ export const isEmpty = (p: Pieces) =>
 export const animalAt = (map: GameMap, x: number, y: number) =>
   (map.animals ?? []).findIndex((a) => a.x === x && a.y === y)
 
-// The pieces, with everything in the yards of their pens, which a pen carries: a set only whole.
+// The pieces, with everything in the yards of their pens, which a pen carries.
 function carried(map: GameMap, p: Pieces, sizes: PropSizes = {}): Pieces {
   const pens = p.buildings.map((i) => map.buildings[i])
   if (!pens.some((b) => b.kind === 'pen')) return p
@@ -714,12 +714,7 @@ function carried(map: GameMap, p: Pieces, sizes: PropSizes = {}): Pieces {
     objects: add(map.objects, p.objects, one),
     buildings: p.buildings,
     animals: add(map.animals, p.animals, one),
-    // A set goes only whole, so one across the fence stays, with its layout.
-    props: add(map.props, p.props, (q) =>
-      (q.set == null ? [q] : map.props.filter((r) => r.set === q.set)).flatMap(
-        (r) => propCells(r, sizes),
-      ),
-    ),
+    props: add(map.props, p.props, (q) => propCells(q, sizes)),
     decor: add(map.decor, p.decor, one),
     crops: add(map.crops, p.crops, one),
     tilled: [...new Set([...p.tilled, ...tilled])],
@@ -904,7 +899,33 @@ export function landing(
     ...keys(built.filter((c) => !staying.some((b) => inYard(b, c.x, c.y)))),
   ])
   const covered = keys(others(map.decor, p.decor))
-  const land = (cells: Cell[], onDecor: boolean, inYards = false) =>
+  // A set's box, with the cells between its props, which no house or fence crosses: a set goes
+  // only all in a yard or all out of it.
+  const box = (set: number) => {
+    const cells = map.props
+      .filter((q) => q.set === set)
+      .flatMap((q) => propCells(q, sizes))
+    const xs = cells.map((c) => c.x)
+    const ys = cells.map((c) => c.y)
+    const out: Cell[] = []
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y++)
+      for (let x = Math.min(...xs); x <= Math.max(...xs); x++)
+        out.push({ x, y })
+    return out
+  }
+  const moving = [...new Set(p.props.flatMap((i) => map.props[i].set ?? []))]
+  const boxed = keys(
+    (map.sets ?? []).flatMap((_, s) => (moving.includes(s) ? [] : box(s))),
+  )
+  const walls = keys(
+    built.filter((c) => !staying.some((b) => inYard(b, c.x, c.y))),
+  )
+  const land = (
+    cells: Cell[],
+    onDecor: boolean,
+    inYards = false,
+    also: Set<string> = new Set(),
+  ) =>
     cells.map(({ x: fromX, y: fromY }) => {
       const x = fromX + dx
       const y = fromY + dy
@@ -915,6 +936,7 @@ export function landing(
         blocked:
           map.tiles[y]?.[x] !== 0 ||
           (inYards ? fenced : blocked).has(key) ||
+          also.has(key) ||
           (!onDecor && covered.has(key)),
       }
     })
@@ -930,7 +952,16 @@ export function landing(
     ...land(
       p.buildings.flatMap((i) => cellsOf(map.buildings[i])),
       true,
+      false,
+      boxed,
     ),
+    ...moving
+      .flatMap(box)
+      .flatMap(({ x, y }) =>
+        walls.has(cellKey(x + dx, y + dy))
+          ? [{ x: x + dx, y: y + dy, blocked: true }]
+          : [],
+      ),
     ...land(
       [
         ...p.animals.map((i) => map.animals[i]),

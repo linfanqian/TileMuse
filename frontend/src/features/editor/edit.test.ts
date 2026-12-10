@@ -1282,16 +1282,16 @@ test("Ungroup leaves a set's props each on its own", () => {
   expect(ungroup(loose, { ...NONE, props: [0] })).toBe(loose)
 })
 
-test('a pen carries a set only with all of it in its yard', () => {
+test("no house or fence crosses a set's box, and a pen carries a set in its yard", () => {
   const sizes = { grave: [1, 2] as [number, number] }
-  const graves = (gap: number): Placeable => ({
+  const graves: Placeable = {
     ...shrine,
-    size: [gap + 1, 2],
+    size: [3, 2],
     pieces: [
       { kind: 'grave', x: 0, y: 0 },
-      { kind: 'grave', x: gap, y: 0 },
+      { kind: 'grave', x: 2, y: 0 },
     ],
-  })
+  }
   const yard: GameMap = {
     ...farmyard,
     height: 6,
@@ -1300,17 +1300,37 @@ test('a pen carries a set only with all of it in its yard', () => {
     animals: [],
     sets: [],
   }
-  const inside = placePiece(yard, graves(1), 1, 1, sizes)
+  // All in the yard, it goes with the pen.
+  const pair = {
+    ...graves,
+    size: [2, 2] as [number, number],
+    pieces: [graves.pieces![0], { kind: 'grave' as const, x: 1, y: 0 }],
+  }
+  const penned = placePiece(yard, pair, 1, 1, sizes)
   expect(
-    movePieces(inside, { ...NONE, buildings: [0] }, 0, 1, sizes).props,
+    movePieces(penned, { ...NONE, buildings: [0] }, 0, 1, sizes).props,
   ).toEqual([
     { kind: 'grave', x: 1, y: 2, set: 0 },
     { kind: 'grave', x: 2, y: 2, set: 0 },
   ])
-  // One grave in the yard and one past the fence: the set stays, and the pen can't move over it.
-  const across = placePiece(yard, graves(2), 2, 1, sizes)
-  expect(across.props).toHaveLength(2)
-  expect(movePieces(across, { ...NONE, buildings: [0] }, 0, 1, sizes)).toBe(
-    across,
+  // Its graves would stand in the yard and past the fence at x = 3.
+  expect(placePiece(yard, graves, 2, 1, sizes)).toBe(yard)
+  expect(placing(yard, graves, 2, 1, sizes).cells).toContainEqual({
+    x: 3,
+    y: 1,
+    blocked: true,
+  })
+  const outside = placePiece(yard, graves, 4, 1, sizes)
+  expect(outside.props).toHaveLength(2)
+  const set = pieceAt(outside, 4, 1, sizes)
+  // Moved left, its box would cross the fence, and the pen moved right would cross its box.
+  expect(movePieces(outside, set, -1, 0, sizes)).toBe(outside)
+  expect(movePieces(outside, { ...NONE, buildings: [0] }, 1, 0, sizes)).toBe(
+    outside,
   )
+  // Clear of the pen, it moves.
+  expect(movePieces(outside, set, 1, 3, sizes).props).toEqual([
+    { kind: 'grave', x: 5, y: 4, set: 0 },
+    { kind: 'grave', x: 7, y: 4, set: 0 },
+  ])
 })
