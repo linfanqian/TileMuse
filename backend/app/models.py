@@ -137,6 +137,16 @@ class Prop(BaseModel):
     kind: PropKind
     x: int
     y: int
+    # The set it belongs to, by index into the map's sets, if it is laid out with others.
+    set: int | None = Field(default=None, ge=0)
+
+
+class PropSet(BaseModel):
+    """Props laid out together, as an arranged zone lays them out, like a library's table,
+    shelves, and stools. Its props are those whose `set` is its index in the map's sets; they
+    select, move, and erase together. A map keeps a set only while it has props."""
+
+    kind: str = Field(min_length=1, max_length=40)
 
 
 # What surrounds the map: the kit's walls, or its forest pieces drawn as walls.
@@ -159,6 +169,7 @@ class GameMap(BaseModel):
     crops: list[Crop] = Field(default=[], max_length=MAX_OBJECTS)
     decor: list[Decor] = Field(default=[], max_length=MAX_OBJECTS)
     props: list[Prop] = Field(default=[], max_length=MAX_OBJECTS)
+    sets: list[PropSet] = Field(default=[], max_length=MAX_OBJECTS)
 
     @model_validator(mode="before")
     @classmethod
@@ -211,6 +222,10 @@ class GameMap(BaseModel):
         for prop in self.props:
             if not (0 <= prop.x < self.width and 0 <= prop.y < self.height):
                 raise ValueError(f"prop {prop.kind!r} at ({prop.x}, {prop.y}) is outside the map")
+            if prop.set is not None and prop.set >= len(self.sets):
+                raise ValueError(f"prop {prop.kind!r} is in set {prop.set}, which the map lacks")
+        if len({prop.set for prop in self.props} - {None}) != len(self.sets):
+            raise ValueError("every set must have a prop")
         # Decor only stands on floor: painting a wall, door or void over it clears it.
         self.decor = [d for d in self.decor if self.tiles[d.y][d.x] == Tile.FLOOR]
         for b in self.buildings:

@@ -284,6 +284,7 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
         *(("object", k.value) for k in kit.objects),
         *(("building", k) for k in buildings),
         *(("animal", k) for k in kit.animals),
+        *(("set", k) for k, z in kit.zones.items() if z.fill == "arrange"),
         *(("prop", k) for k in kit.props),
         *(("decor", k) for k in kit.decor),
     ]
@@ -316,6 +317,18 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
             ]
             assert drawn == p.tiles, p.kind
             continue
+        if p.layer == "set":
+            game_map = GameMap(width=W, height=H, tiles=floor, props=p.pieces)
+            assert p.blocking == any(q.kind in TILESET.blocking_props(kit_name) for q in p.pieces)
+            drawing = draw(game_map, kit_name)
+            w, h = p.size
+            drawn = [
+                drawing.scenery[dy + drawing.shift][dx] or drawing.floor[dy + drawing.shift][dx]
+                for dy in range(h)
+                for dx in range(w)
+            ]
+            assert drawn == p.tiles, p.kind
+            continue
         if p.layer == "animal":
             animal = Animal(kind=p.kind, x=x, y=y)
             game_map = GameMap(width=W, height=H, tiles=floor, animals=[animal])
@@ -337,6 +350,36 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
             for dx in range(w)
         ]
         assert drawn == p.tiles, p.kind
+
+
+def test_a_set_is_its_zone_laid_out_the_same_each_time():
+    from app.arrange import arrange
+    from app.drawing import SET_SEED
+    from app.models import Zone
+
+    sizes = TILESET.prop_sizes("dungeon")
+    shrine = next(p for p in placeables("dungeon") if p.kind == "shrine")
+    w, h = TILESET.zone("dungeon", "shrine").size
+    laid = arrange(
+        Zone(kind="shrine", x=0, y=0, width=w, height=h),
+        TILESET.zone("dungeon", "shrine"),
+        sizes,
+        Random(SET_SEED),
+    )
+    assert shrine.pieces == laid
+    assert shrine == next(p for p in placeables("dungeon") if p.kind == "shrine")
+    # Its box is what its props cover, from its top-left cell.
+    assert min(q.x for q in shrine.pieces) == 0 and min(q.y for q in shrine.pieces) == 0
+    for q in shrine.pieces:
+        qw, qh = sizes[q.kind]
+        assert q.x + qw <= shrine.size[0] and q.y + qh <= shrine.size[1]
+
+
+@pytest.mark.parametrize("kit_name", list(TILESET.kits))
+def test_every_kit_has_sets_to_place(kit_name):
+    sets = [p for p in placeables(kit_name) if p.layer == "set"]
+    assert len(sets) >= 2
+    assert all(len(p.pieces) >= 2 for p in sets), [p.kind for p in sets]
 
 
 def test_only_outdoor_kits_place_buildings_and_animals():

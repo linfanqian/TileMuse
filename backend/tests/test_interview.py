@@ -32,7 +32,9 @@ def test_prompt_lists_the_zones_each_kit_fills_in():
         "storage",
     ]
     assert kits["dungeon"].zone_kinds == ["library", "shrine", "armory", "crypt", "mine", "vault"]
-    assert kits["farm"].zone_kinds == ["house", "farm_plot", "pen", "grove", "plaza"]
+    scene = ["house", "farm_plot", "pen", "grove", "plaza"]
+    assert kits["farm"].zone_kinds == [*scene, "harvest_store", "feeding_yard"]
+    assert kits["town"].zone_kinds == [*scene, "well_yard", "archery_range"]
     assert set(get_args(ZoneKind)) == {k for kit in kits.values() for k in kit.zone_kinds}
     assert "a library of bookshelves, " in INTERVIEW_SYSTEM
     for name, kit in kits.items():

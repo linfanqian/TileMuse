@@ -1025,6 +1025,8 @@ DUNGEON_AREAS = ["library", "shrine", "armory", "crypt", "mine", "vault"]
 AREAS = {
     "dungeon": DUNGEON_AREAS,
     "factory": ["assembly_line", "server_room", "locker_room", "loading_dock", "storage"],
+    "town": ["well_yard", "archery_range"],
+    "farm": ["harvest_store", "feeding_yard"],
 }
 
 
@@ -1156,8 +1158,22 @@ def test_generated_areas_pass(make_spec, kit, shape):
         assert validate(generate(spec, Random(seed)), spec) == [], seed
 
 
+@pytest.mark.parametrize("kit", list(AREAS))
+def test_each_arranged_zone_is_a_set_of_its_props(make_spec, kit):
+    spec = _area_spec(make_spec, kit=kit)
+    game_map = generate(spec, Random(3))
+    assert game_map == generate(spec, Random(3))
+    assert sorted(s.kind for s in game_map.sets) == sorted(AREAS[kit])
+    tileset = load_tileset()
+    for i, s in enumerate(game_map.sets):
+        kinds = {p.kind for p in game_map.props if p.set == i}
+        assert tileset.zone(kit, s.kind).mark in kinds, s.kind
+        assert kinds <= set(tileset.zone(kit, s.kind).kinds()), s.kind
+    assert all(p.set is not None for p in game_map.props)
+
+
 def test_areas_lay_out_their_pieces_where_the_kit_says(make_spec):
-    from app.generator import _arrange
+    from app.arrange import arrange
     from app.models import Zone
 
     tileset = load_tileset()
@@ -1166,7 +1182,7 @@ def test_areas_lay_out_their_pieces_where_the_kit_says(make_spec):
     def laid(kind, w, h, seed=0):
         zone = Zone(kind=kind, x=10, y=10, width=w, height=h)
         entry = tileset.zone("dungeon", kind)
-        return [(p.kind, p.x - 10, p.y - 10) for p in _arrange(zone, entry, sizes, Random(seed))]
+        return [(p.kind, p.x - 10, p.y - 10) for p in arrange(zone, entry, sizes, Random(seed))]
 
     # A library's shelves line its top row, with stools either side of its table.
     library = laid("library", 6, 5)
@@ -1210,7 +1226,7 @@ def _walled_room(width=7, height=5):
 
 def test_no_prop_walls_in_a_blocking_object(make_spec):
     from app.generator import _furnish_zones
-    from app.models import Zone
+    from app.models import PropSet, Zone
 
     # The chest at (1, 1) has a barrel to its right, so the vault's mimic at (1, 2) would wall
     # it in: the mimic goes.
@@ -1218,9 +1234,10 @@ def test_no_prop_walls_in_a_blocking_object(make_spec):
     vault = [Zone(kind="vault", x=1, y=2, width=1, height=1)]
     placed = [("chest", (1, 1)), ("cover", (2, 1))]
     tiles = _walled_room()
-    assert _furnish_zones(spec, Random(0), tiles, vault, placed, set(), [(3, 0)]) == []
-    kept = _furnish_zones(spec, Random(0), tiles, vault, placed[:1], set(), [(3, 0)])
-    assert [(p.kind, p.x, p.y) for p in kept] == [("mimic", 1, 2)]
+    assert _furnish_zones(spec, Random(0), tiles, vault, placed, set(), [(3, 0)]) == ([], [])
+    kept, sets = _furnish_zones(spec, Random(0), tiles, vault, placed[:1], set(), [(3, 0)])
+    assert [(p.kind, p.x, p.y, p.set) for p in kept] == [("mimic", 1, 2, 0)]
+    assert sets == [PropSet(kind="vault")]
 
 
 def test_a_walled_in_mark_that_doesn_t_block_goes_too(make_spec, monkeypatch):
@@ -1240,7 +1257,8 @@ def test_a_walled_in_mark_that_doesn_t_block_goes_too(make_spec, monkeypatch):
     placed = [("cover", c) for c in ((2, 2), (4, 2), (3, 1), (3, 3))]
     tiles = _walled_room()
     spec = make_spec(kit="dungeon")
-    assert generator._furnish_zones(spec, Random(0), tiles, mine, placed, set(), [(3, 0)]) == []
+    furnished = generator._furnish_zones(spec, Random(0), tiles, mine, placed, set(), [(3, 0)])
+    assert furnished == ([], [])
 
 
 def test_areas_leave_out_pieces_past_max_density(make_spec):
@@ -1264,15 +1282,15 @@ def test_a_prop_dropped_for_density_doesn_t_bare_walled_in_floor(make_spec, monk
     # bares a cell the ring walls in: a barrel of the ring goes too.
     ring = [Prop(kind="barrel", x=x, y=y) for y in (2, 3, 4) for x in (4, 5, 6) if (x, y) != (5, 3)]
     laid = [Prop(kind="mimic", x=1, y=4), *ring, Prop(kind="barrel", x=5, y=3)]
-    monkeypatch.setattr(generator, "_arrange", lambda *_: laid)
+    monkeypatch.setattr(generator, "arrange", lambda *_: laid)
     tiles = _walled_room(9, 7)
     cap = density(len(laid) - 1, interior(tiles))
     spec = make_spec(kit="dungeon").model_copy(
         update={"rules": [MaxDensityRule(type="max_density", max=cap)]}
     )
     vault = [Zone(kind="vault", x=4, y=2, width=3, height=3)]
-    props = generator._furnish_zones(spec, Random(0), tiles, vault, [], set(), [(3, 0)])
-    assert Prop(kind="barrel", x=5, y=3) not in props
+    props, _ = generator._furnish_zones(spec, Random(0), tiles, vault, [], set(), [(3, 0)])
+    assert ("barrel", 5, 3) not in [(p.kind, p.x, p.y) for p in props]
     blocked = {(p.x, p.y) for p in props}
     floor = {(x, y) for y, row in enumerate(tiles) for x, t in enumerate(row) if t == Tile.FLOOR}
     assert floor - blocked <= reachable(tiles, blocked, (3, 0))

@@ -106,6 +106,23 @@ def test_a_prop_is_kept_at_its_top_left_cell_on_the_map():
     assert GameMap.model_validate({"width": 3, "height": 2, "tiles": tiles}).props == []
 
 
+def test_a_prop_in_a_set_needs_the_set_and_a_set_needs_a_prop():
+    from app.models import Prop, PropSet
+
+    tiles = [[Tile.FLOOR] * 3]
+    sets = [PropSet(kind="shrine")]
+    props = [Prop(kind="well", x=0, y=0, set=0), Prop(kind="barrel", x=2, y=0)]
+    game_map = GameMap(width=3, height=1, tiles=tiles, props=props, sets=sets)
+    assert [p.set for p in game_map.props] == [0, None]
+    assert GameMap.model_validate_json(game_map.model_dump_json()) == game_map
+    with pytest.raises(ValidationError, match="prop 'well' is in set 0, which the map lacks"):
+        GameMap(width=3, height=1, tiles=tiles, props=props)
+    with pytest.raises(ValidationError, match="every set must have a prop"):
+        GameMap(width=3, height=1, tiles=tiles, props=props[1:], sets=sets)
+    with pytest.raises(ValidationError):
+        Prop(kind="well", x=0, y=0, set=-1)
+
+
 def test_decor_off_the_floor_is_dropped():
     from app.models import Decor
 

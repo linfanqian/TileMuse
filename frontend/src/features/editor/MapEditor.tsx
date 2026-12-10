@@ -66,6 +66,8 @@ import {
   placePiece,
   sizedBox,
   placing,
+  holdsSet,
+  ungroup,
 } from './edit'
 import {
   ArmchairIcon,
@@ -73,6 +75,7 @@ import {
   GrowIcon,
   PointerIcon,
   RedoIcon,
+  UngroupIcon,
   ShrinkIcon,
   UndoIcon,
 } from './icons'
@@ -163,12 +166,13 @@ const GROUPS: Partial<Record<NonNullable<Placeable['group']>, string>> = {
   item: 'Items',
   decor: 'Ground details',
 }
-// The panel section a placeable is listed in: gameplay objects, then buildings, then props and
-// decor by catalog kind.
+// The panel section a placeable is listed in: gameplay objects, then buildings, animals, and
+// sets, then props and decor by catalog kind.
 function section(p: Placeable): string {
   if (p.layer === 'object') return 'Gameplay'
   if (p.layer === 'building') return 'Buildings'
   if (p.layer === 'animal') return 'Animals'
+  if (p.layer === 'set') return 'Sets'
   return (p.group && GROUPS[p.group]) ?? plain(p.group ?? p.layer)
 }
 const samePiece = (a: Placeable | null, b: Placeable | null) =>
@@ -840,8 +844,10 @@ export default function MapEditor({
   // The building the selection holds: one clicked on away from any object or animal.
   const selectedHouse = here.buildings[0] ?? -1
 
-  // The prop the selection holds: one clicked on away from any object or building.
-  const selectedProp = here.props[0] ?? -1
+  // The prop the selection holds, with the other props of its set: one clicked on away from any
+  // object or building.
+  const selectedProps = here.props
+  const selectedProp = selectedProps[0] ?? -1
 
   // The decor the selection holds: one clicked on away from any object, building, or prop.
   const selectedDecor = here.decor[0] ?? -1
@@ -852,9 +858,10 @@ export default function MapEditor({
       ? movePieces(map, { ...NONE, animals: [selectedAnimal] }, dx, dy, sizes)
       : map
 
-  // The selected prop moved by (dx, dy), as a whole, or the same map if it can't go there.
+  // The selected prop moved by (dx, dy), as a whole and with its set, or the same map if it
+  // can't go there.
   const moveProp = (dx: number, dy: number) =>
-    movePieces(map, { ...NONE, props: [selectedProp] }, dx, dy, sizes)
+    movePieces(map, { ...NONE, props: selectedProps }, dx, dy, sizes)
 
   // Select: click an object, a building, a prop, or a piece of decor, then an empty cell to
   // move it there. A building or prop moves as a whole, with the clicked cell landing on the
@@ -872,7 +879,7 @@ export default function MapEditor({
       objectOn(x, y) !== -1 ||
       animalAt(map, x, y) !== -1 ||
       (house !== -1 && house !== selectedHouse && !intoYard) ||
-      (propOn(x, y) !== -1 && propOn(x, y) !== selectedProp) ||
+      (propOn(x, y) !== -1 && !selectedProps.includes(propOn(x, y))) ||
       ((selected === null || selectedDecor !== -1) &&
         decorAt(map, x, y, sizes) !== -1)
     const same = selected?.x === x && selected.y === y
@@ -955,7 +962,8 @@ export default function MapEditor({
     const a = map.animals?.[animalAt(map, x, y)]
     const animal = a ? ` · ${plain(a.kind)}` : ''
     const p = map.props?.[propOn(x, y)]
-    const prop = p ? ` · ${plain(p.kind)}` : ''
+    const set = p?.set == null ? '' : ` in ${plain(map.sets![p.set].kind)}`
+    const prop = p ? ` · ${plain(p.kind)}${set}` : ''
     const g = map.ground?.[y]?.[x] ?? 0
     const ground = g && map.tiles[y][x] !== VOID ? ` · ${GROUND_NAMES[g]}` : ''
     return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${ground}${obj}${house}${animal}${prop}`
@@ -1270,6 +1278,15 @@ export default function MapEditor({
         >
           <RedoIcon />
         </button>
+        <button
+          type="button"
+          aria-label="Ungroup"
+          title="Ungroup: the selected set's props stand on their own"
+          disabled={!holdsSet(map, chosen)}
+          onClick={() => edit(ungroup(map, chosen))}
+        >
+          <UngroupIcon />
+        </button>
         {toolButton('grow', <GrowIcon />)}
         {toolButton('shrink', <ShrinkIcon />)}
         <span className="tool-gap" aria-hidden />
@@ -1377,7 +1394,8 @@ export default function MapEditor({
                   (selected?.x === x && selected.y === y) ||
                   (selectedHouse !== -1 &&
                     buildingOn(x, y) === selectedHouse) ||
-                  (selectedProp !== -1 && propOn(x, y) === selectedProp) ||
+                  (propOn(x, y) !== -1 &&
+                    selectedProps.includes(propOn(x, y))) ||
                   groupCells.has(cellKey(x, y))
                 const isShown = highlight?.x === x && highlight.y === y
                 const color = needsColor(x, y)

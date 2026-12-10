@@ -37,11 +37,23 @@ Rules, from the tileset README:
   room leads nowhere, so it is drawn as floor.
 """
 
+from random import Random
 from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import BUILDING_SIZES, Boundary, Building, BuildingKind, GameMap, Ground, Tile
+from app.arrange import arrange
+from app.models import (
+    BUILDING_SIZES,
+    Boundary,
+    Building,
+    BuildingKind,
+    GameMap,
+    Ground,
+    Prop,
+    Tile,
+    Zone,
+)
 from app.spec import ObjectKind
 from app.tileset import (
     Kind,
@@ -332,19 +344,21 @@ class Placeable(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     kind: str
-    layer: Literal["object", "building", "animal", "prop", "decor"]
+    layer: Literal["object", "building", "animal", "set", "prop", "decor"]
     tiles: list[int]  # sheet ids, left to right and top to bottom, at its size
     size: Size  # width, height in cells; a building's size when placed by a click
     blocking: bool  # a building blocks only some of its cells: a house's walls, a pen's fence
     group: Kind | None = None  # a prop's or decor's tile's catalog kind, which the editor groups by
     smallest: Size | None = None  # a building's smallest and largest sizes
     largest: Size | None = None
+    pieces: list[Prop] | None = None  # a set's props, from its top-left cell
 
 
 def placeables(kit_name: str) -> list[Placeable]:
-    """What this kit can place: its objects, its buildings, its animals, then its props and
-    decor, in kits.yaml order. A kit has a building if one of its zones is filled
-    with one."""
+    """What this kit can place: its objects, its buildings, its animals, its sets, then its props
+    and decor, in kits.yaml order. A kit has a building if one of its zones is filled with one,
+    and a set for each of its arranged zones, laid out at its size with a fixed seed, so it is
+    the same each time."""
     tileset = load_tileset()
     kit = tileset.kits[kit_name]
     entries = {e.name: e for e in tileset.catalog.entries}
@@ -382,6 +396,7 @@ def placeables(kit_name: str) -> list[Placeable]:
         Placeable(kind=kind, layer="animal", tiles=[entries[name].id], size=(1, 1), blocking=False)
         for kind, name in kit.animals.items()
     ]
+    listed += _sets(kit_name)
     pieces = [("prop", k, n) for k, n in kit.props.items()]
     pieces += [("decor", k, n) for k, n in kit.decor.items()]
     listed += [
@@ -396,6 +411,55 @@ def placeables(kit_name: str) -> list[Placeable]:
         for layer, kind, name in pieces
     ]
     return listed
+
+
+SET_SEED = 0  # Lays out every set the kits list, so a kit's sets look the same each time.
+
+
+def _sets(kit_name: str) -> list[Placeable]:
+    """A set for each of the kit's arranged zones that lays out anything: its props, trimmed to
+    the box they cover."""
+    tileset = load_tileset()
+    sizes = tileset.prop_sizes(kit_name)
+    blocking = tileset.blocking_props(kit_name)
+    listed = []
+    for kind, entry in tileset.kits[kit_name].zones.items():
+        if entry.fill != "arrange":
+            continue
+        width, height = entry.size
+        zone = Zone(kind=kind, x=0, y=0, width=width, height=height)
+        laid = arrange(zone, entry, sizes, Random(SET_SEED))
+        if not laid:
+            continue
+        left, top = min(p.x for p in laid), min(p.y for p in laid)
+        right = max(p.x + sizes[p.kind][0] for p in laid)
+        bottom = max(p.y + sizes[p.kind][1] for p in laid)
+        pieces = [Prop(kind=p.kind, x=p.x - left, y=p.y - top) for p in laid]
+        size = (right - left, bottom - top)
+        listed.append(
+            Placeable(
+                kind=kind,
+                layer="set",
+                tiles=_set_tiles(kit_name, pieces, size),
+                size=size,
+                blocking=any(p.kind in blocking for p in pieces),
+                pieces=pieces,
+            )
+        )
+    return listed
+
+
+def _set_tiles(kit_name: str, pieces: list[Prop], size: Size) -> list[int]:
+    """A set as the kit draws it on open floor: its props, and the floor where it has none."""
+    width, height = size
+    floor = [[Tile.FLOOR] * width for _ in range(height)]
+    drawing = draw(GameMap(width=width, height=height, tiles=floor, props=pieces), kit_name)
+    rows = drawing.scenery[drawing.shift :], drawing.floor[drawing.shift :]
+    return [
+        next(t for t in (scenery[x], floor[x]) if t is not None)
+        for scenery, floor in zip(*rows, strict=True)
+        for x in range(width)
+    ]
 
 
 def _building_tiles(kit_name: str, kind: BuildingKind, width: int, height: int) -> list[int]:

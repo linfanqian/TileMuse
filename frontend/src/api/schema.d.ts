@@ -273,7 +273,7 @@ export interface components {
             /** Placeables */
             placeables: components["schemas"]["Placeable"][];
             /** Zones */
-            zones: ("library" | "shrine" | "armory" | "crypt" | "mine" | "vault" | "house" | "farm_plot" | "pen" | "grove" | "plaza" | "assembly_line" | "server_room" | "locker_room" | "loading_dock" | "storage")[];
+            zones: ("library" | "shrine" | "armory" | "crypt" | "mine" | "vault" | "house" | "farm_plot" | "pen" | "grove" | "plaza" | "well_yard" | "archery_range" | "harvest_store" | "feeding_yard" | "assembly_line" | "server_room" | "locker_room" | "loading_dock" | "storage")[];
         };
         /** DrawnObject */
         DrawnObject: {
@@ -344,6 +344,11 @@ export interface components {
              * @default []
              */
             props: components["schemas"]["Prop"][];
+            /**
+             * Sets
+             * @default []
+             */
+            sets: components["schemas"]["PropSet"][];
         };
         /** GenerateRequest */
         GenerateRequest: {
@@ -540,7 +545,7 @@ export interface components {
              * Layer
              * @enum {string}
              */
-            layer: "object" | "building" | "animal" | "prop" | "decor";
+            layer: "object" | "building" | "animal" | "set" | "prop" | "decor";
             /** Tiles */
             tiles: number[];
             /** Size */
@@ -562,6 +567,8 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Pieces */
+            pieces?: components["schemas"]["Prop"][] | null;
         };
         /**
          * Prop
@@ -574,11 +581,23 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "cart" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister";
+            kind: "grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "archery_target" | "bow" | "pickaxe" | "pitchfork" | "axe" | "orange_tree" | "tall_tree" | "carrot_crate" | "turnip_crate" | "corn_crate" | "tomato_crate" | "cabbage_crate" | "carrot" | "corn" | "tomato" | "trough" | "feed_trough" | "watering_can" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "cart" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister";
             /** X */
             x: number;
             /** Y */
             y: number;
+            /** Set */
+            set?: number | null;
+        };
+        /**
+         * PropSet
+         * @description Props laid out together, as an arranged zone lays them out, like a library's table,
+         *     shelves, and stools. Its props are those whose `set` is its index in the map's sets; they
+         *     select, move, and erase together. A map keeps a set only while it has props.
+         */
+        PropSet: {
+            /** Kind */
+            kind: string;
         };
         /** Question */
         Question: {
@@ -681,7 +700,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "library" | "shrine" | "armory" | "crypt" | "mine" | "vault" | "house" | "farm_plot" | "pen" | "grove" | "plaza" | "assembly_line" | "server_room" | "locker_room" | "loading_dock" | "storage";
+            kind: "library" | "shrine" | "armory" | "crypt" | "mine" | "vault" | "house" | "farm_plot" | "pen" | "grove" | "plaza" | "well_yard" | "archery_range" | "harvest_store" | "feeding_yard" | "assembly_line" | "server_room" | "locker_room" | "loading_dock" | "storage";
             /** Count */
             count: number;
             /** Width */

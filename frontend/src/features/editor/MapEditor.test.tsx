@@ -29,6 +29,7 @@ const start: GameMap = {
   crops: [],
   decor: [],
   props: [],
+  sets: [],
   tiles: [
     [1, 2, 1, 1],
     [1, 0, 0, 1],
@@ -69,7 +70,7 @@ test('shows each object on its cell', () => {
   expect(cell(1, 1).textContent).toBe('P')
 })
 
-test('the palette has select, erase, Undo, Redo, floor, door, Grow, and Shrink', () => {
+test('the palette has select, erase, Undo, Redo, Ungroup, Grow, Shrink, and door', () => {
   setup()
   const names = within(screen.getByRole('toolbar'))
     .getAllByRole('button')
@@ -79,6 +80,7 @@ test('the palette has select, erase, Undo, Redo, floor, door, Grow, and Shrink',
     'erase',
     'Undo',
     'Redo',
+    'Ungroup',
     'grow',
     'shrink',
     'door',
@@ -920,6 +922,7 @@ const farm: GameMap = {
   boundary: 'forest',
   decor: [{ kind: 'sunflower', x: 5, y: 4 }],
   props: [],
+  sets: [],
 }
 const farmDrawing = (map: GameMap): Drawing => {
   const drawing = drawingOf(map)
@@ -1300,6 +1303,7 @@ const field: GameMap = {
   crops: [{ plant: 'wheat', stage: 2, x: 0, y: 0 }],
   decor: [{ kind: 'sunflower', x: 2, y: 0 }],
   props: [],
+  sets: [],
 }
 const selectedCells = () =>
   screen
@@ -1692,6 +1696,85 @@ test('a prop is selected, moved, dragged, and erased whole', async () => {
   fireEvent.click(cell(3, 2))
   expect(onChange.mock.lastCall?.[0].props).toEqual([
     { kind: 'grave', x: 4, y: 0 },
+  ])
+})
+
+// A set of a grave and, beside its foot, a table, which the place panel lays out as one.
+const shrine: Placeable = {
+  kind: 'shrine',
+  layer: 'set',
+  tiles: [1, 2, 2, 2, 1, 3, 3, 3],
+  size: [4, 2],
+  blocking: true,
+  pieces: [
+    { kind: 'grave', x: 0, y: 0 },
+    { kind: 'work_table', x: 1, y: 1 },
+  ],
+}
+
+test('a set places from the panel, and is selected, moved, erased, and ungrouped whole', async () => {
+  const room = { ...hall, props: [] }
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) => ({
+    ...drawingOf(map),
+    prop_sizes: { grave: [1, 2], work_table: [3, 1] },
+    placeables: [shrine],
+  }))
+  const { onChange, cell, tool } = setup(room)
+  await choose('shrine')
+  expect(
+    within(screen.getByRole('toolbar')).getByRole('button', { name: 'place' })
+      .title,
+  ).toBe('Place: shrine · 4×2 · blocks')
+  // Its table would land on the wall.
+  fireEvent.click(cell(2, 2))
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.click(cell(0, 0))
+  expect(onChange.mock.lastCall?.[0].sets).toEqual([{ kind: 'shrine' }])
+  expect(onChange.mock.lastCall?.[0].props).toEqual([
+    { kind: 'grave', x: 0, y: 0, set: 0 },
+    { kind: 'work_table', x: 1, y: 1, set: 0 },
+  ])
+
+  tool('select')
+  const ungroupButton = screen.getByRole('button', { name: 'Ungroup' })
+  expect(ungroupButton.hasAttribute('disabled')).toBe(true)
+  fireEvent.click(cell(2, 1))
+  expect(selectedCells()).toEqual([
+    '(0, 0)',
+    '(0, 1)',
+    '(1, 1)',
+    '(2, 1)',
+    '(3, 1)',
+  ])
+  expect(cell(2, 1).getAttribute('aria-label')).toBe(
+    '(2, 1) · floor · work table in shrine',
+  )
+  // The grabbed cell lands where it is moved to, and the grave comes with the table.
+  fireEvent.click(cell(2, 2))
+  expect(onChange.mock.lastCall?.[0].props).toEqual([
+    { kind: 'grave', x: 0, y: 1, set: 0 },
+    { kind: 'work_table', x: 1, y: 2, set: 0 },
+  ])
+
+  tool('erase')
+  fireEvent.mouseEnter(cell(0, 1))
+  expect(screen.getByRole('status').textContent).toContain('erase shrine 4×2')
+
+  tool('select')
+  fireEvent.click(cell(0, 2))
+  expect(ungroupButton.hasAttribute('disabled')).toBe(false)
+  fireEvent.click(ungroupButton)
+  const loose = onChange.mock.lastCall?.[0]
+  expect(loose.sets).toEqual([])
+  expect(loose.props.map((p: { set?: number | null }) => p.set)).toEqual([
+    null,
+    null,
+  ])
+  // Each prop now goes on its own.
+  tool('erase')
+  fireEvent.click(cell(0, 1))
+  expect(onChange.mock.lastCall?.[0].props).toEqual([
+    { kind: 'work_table', x: 1, y: 2, set: null },
   ])
 })
 

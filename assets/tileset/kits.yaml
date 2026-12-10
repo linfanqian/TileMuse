@@ -234,27 +234,55 @@ town:
   decor_weights: {sprout: 3, weeds: 3, rocks: 2, pine: 2, bush: 3}
   # The decor a plaza is built around, and what stands for it in a map. It isn't scattered.
   landmarks: [signpost, notice_board]
-  zones: &scene_zones
-    house:
-      fill: house
+  # Pieces only the town's arranged zones lay out.
+  props:
+    well: well
+    archery_target: archery_target
+    bow: bow
+    pickaxe: pickaxe
+    pitchfork: pitchfork
+    axe: axe_town
+    orange_tree: tree_small_orange
+    tall_tree: tree_tall_green
+  zones:
+    <<: &scene_zones
+      house:
+        fill: house
+        size: [5, 4]
+        about: a house
+      farm_plot:
+        fill: tilled
+        size: [6, 4]
+        about: a farm_plot of crops
+      pen:
+        fill: pen
+        size: [5, 4]
+        about: a fenced pen of animals
+      grove:
+        fill: grove
+        size: [4, 4]
+        about: a grove of trees
+      plaza:
+        fill: landmark
+        size: [4, 4]
+        about: a plaza around a landmark
+    well_yard:
+      fill: arrange
       size: [5, 4]
-      about: a house
-    farm_plot:
-      fill: tilled
+      about: a well_yard with tools left by a well, and trees in its corners
+      mark: well
+      pieces:
+        - {kinds: [orange_tree], place: corners}
+        - {kinds: [pickaxe, pitchfork, axe], place: scatter, count: [1, 2]}
+    archery_range:
+      fill: arrange
       size: [6, 4]
-      about: a farm_plot of crops
-    pen:
-      fill: pen
-      size: [5, 4]
-      about: a fenced pen of animals
-    grove:
-      fill: grove
-      size: [4, 4]
-      about: a grove of trees
-    plaza:
-      fill: landmark
-      size: [4, 4]
-      about: a plaza around a landmark
+      about: an archery_range with a target, bows, and a row of trees behind it
+      mark: archery_target
+      mark_at: bottom
+      pieces:
+        - {kinds: [tall_tree], place: top_row, gap: 1}
+        - {kinds: [bow], place: scatter, count: [1, 2]}
   objects:
     player_spawn: adventurer_a
     chest: chest_closed
@@ -366,7 +394,38 @@ farm:
   decor_weights: {sprout: 3, weeds: 3, rocks: 2, pine: 2, bush: 3}
   # The decor a plaza is built around, and what stands for it in a map. It isn't scattered.
   landmarks: [signpost, notice_board]
-  zones: *scene_zones
+  # Pieces only the farm's arranged zones lay out.
+  props:
+    barrel: farm_barrel
+    carrot_crate: carrot_crate
+    turnip_crate: turnip_crate
+    corn_crate: corn_crate
+    tomato_crate: tomato_crate
+    cabbage_crate: cabbage_crate
+    carrot: carrot
+    corn: corn
+    tomato: tomato
+    trough: wooden_trough_water
+    feed_trough: metal_trough_feed
+    watering_can: watering_can
+  zones:
+    <<: *scene_zones
+    harvest_store:
+      fill: arrange
+      size: [6, 4]
+      about: a harvest_store of produce crates by a barrel
+      mark: barrel
+      pieces:
+        - {kinds: [carrot_crate, turnip_crate, corn_crate, tomato_crate, cabbage_crate], place: top_row}
+        - {kinds: [carrot, corn, tomato], place: scatter, count: [1, 2]}
+    feeding_yard:
+      fill: arrange
+      size: [6, 3]
+      about: a feeding_yard of water and feed troughs
+      mark: trough
+      pieces:
+        - {kinds: [feed_trough], place: beside_mark}
+        - {kinds: [watering_can], place: scatter, count: [1, 1]}
   objects:
     player_spawn: farmer
     chest: wheat_crate

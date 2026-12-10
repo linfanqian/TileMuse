@@ -36,6 +36,9 @@ import {
   placePiece,
   placing,
   sizedBox,
+  holdsSet,
+  setOf,
+  ungroup,
 } from './edit'
 
 const map: GameMap = {
@@ -47,6 +50,7 @@ const map: GameMap = {
   crops: [],
   decor: [],
   props: [],
+  sets: [],
   tiles: [
     [1, 2, 1],
     [1, 0, 1],
@@ -476,6 +480,7 @@ const yard: GameMap = {
   crops: [],
   decor: [],
   props: [],
+  sets: [],
 }
 
 test('finds the building on every cell it covers', () => {
@@ -586,6 +591,7 @@ const plot: GameMap = {
   crops: [{ plant: 'wheat', stage: 2, x: 1, y: 1 }],
   decor: [{ kind: 'rocks', x: 3, y: 2 }],
   props: [],
+  sets: [],
 }
 
 test('paintGround lays ground, turning walls inside the outline to floor but keeping doors', () => {
@@ -670,6 +676,7 @@ const row: GameMap = {
   crops: [{ plant: 'wheat', stage: 2, x: 0, y: 0 }],
   decor: [{ kind: 'sunflower', x: 2, y: 0 }],
   props: [],
+  sets: [],
 }
 const all = piecesIn(row, boxOf({ x: 0, y: 0 }, { x: 5, y: 0 }))
 
@@ -738,6 +745,7 @@ test('erases everything in a selection, and tilled cells turn to grass', () => {
     animals: [],
     decor: [],
     props: [],
+    sets: [],
     crops: [],
   })
   expect(erased.ground?.[0]).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
@@ -777,6 +785,7 @@ const hall: GameMap = {
     { kind: 'grave', x: 0, y: 0 },
     { kind: 'work_table', x: 1, y: 3 },
   ],
+  sets: [],
 }
 const grave = { ...NONE, props: [0] }
 const table = { ...NONE, props: [1] }
@@ -970,6 +979,7 @@ const farmyard: GameMap = {
   decor: [],
   crops: [],
   props: [],
+  sets: [],
 }
 
 test('an animal places on any free floor cell, in a yard or not', () => {
@@ -1157,4 +1167,117 @@ test('a drag sizes a building to the box it spans, clamped to its limits', () =>
     y: 4,
     size: [4, 3],
   })
+})
+
+// A set of a grave and, beside its foot, a table, which the place panel lays out as one.
+const shrine: Placeable = {
+  kind: 'shrine',
+  layer: 'set',
+  tiles: [1, 2, 2, 2, 1, 3, 3, 3],
+  size: [4, 2],
+  blocking: true,
+  pieces: [
+    { kind: 'grave', x: 0, y: 0 },
+    { kind: 'work_table', x: 1, y: 1 },
+  ],
+}
+const room: GameMap = {
+  ...hall,
+  objects: [{ kind: 'chest', x: 5, y: 0 }],
+  decor: [],
+  props: [],
+  sets: [],
+}
+
+test('places a set as its props, in a new set, only where all of them fit', () => {
+  const placed = placePiece(room, shrine, 0, 0, SIZES)
+  expect(placed.props).toEqual([
+    { kind: 'grave', x: 0, y: 0, set: 0 },
+    { kind: 'work_table', x: 1, y: 1, set: 0 },
+  ])
+  expect(placed.sets).toEqual([{ kind: 'shrine' }])
+  const again = placePiece(placed, shrine, 1, 2, SIZES)
+  expect(again.props.slice(2).map((p) => p.set)).toEqual([1, 1])
+  expect(again.sets).toHaveLength(2)
+  // Its table would land on the wall, or its grave on the first set's table.
+  expect(placePiece(room, shrine, 2, 2, SIZES)).toBe(room)
+  expect(placePiece(placed, shrine, 1, 0, SIZES)).toBe(placed)
+  expect(placing(room, shrine, 2, 2, SIZES).cells).toContainEqual({
+    x: 5,
+    y: 3,
+    blocked: true,
+  })
+})
+
+test("a set's props are picked, boxed, moved, and erased together", () => {
+  const map = placePiece(
+    { ...room, props: [{ kind: 'grave', x: 5, y: 1 }] },
+    shrine,
+    0,
+    0,
+    SIZES,
+  )
+  const set = { ...NONE, props: [1, 2] }
+  expect(setOf(map, 0)).toEqual([0])
+  expect(pieceAt(map, 2, 1, SIZES)).toEqual(set)
+  expect(pieceAt(map, 0, 0, SIZES)).toEqual(set)
+  expect(pieceAt(map, 5, 2, SIZES)).toEqual({ ...NONE, props: [0] })
+  // A box holds a set only with all of its props.
+  const box = (x1: number, y1: number) =>
+    piecesIn(map, boxOf({ x: 0, y: 0 }, { x: x1, y: y1 }), SIZES).props
+  expect(box(3, 1)).toEqual([1, 2])
+  expect(box(0, 1)).toEqual([])
+  const moved = movePieces(map, set, 1, 2, SIZES)
+  expect(moved.props.slice(1)).toEqual([
+    { kind: 'grave', x: 1, y: 2, set: 0 },
+    { kind: 'work_table', x: 2, y: 3, set: 0 },
+  ])
+  const erased = eraseObject(map, 3, 1, SIZES)
+  expect(erased.props).toEqual([map.props[0]])
+  expect(erased.sets).toEqual([])
+  expect(erasing(map, 0, 1, SIZES)).toEqual({
+    kind: 'shrine',
+    cells: [
+      { x: 0, y: 0 },
+      { x: 0, y: 1 },
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+      { x: 3, y: 1 },
+    ],
+  })
+})
+
+test('erasing a set renumbers the sets after it', () => {
+  const two = placePiece(
+    placePiece(room, shrine, 0, 0, SIZES),
+    shrine,
+    1,
+    2,
+    SIZES,
+  )
+  const left = erasePieces(two, pieceAt(two, 0, 0, SIZES))
+  expect(left.sets).toEqual([{ kind: 'shrine' }])
+  expect(left.props).toEqual([
+    { kind: 'grave', x: 1, y: 2, set: 0 },
+    { kind: 'work_table', x: 2, y: 3, set: 0 },
+  ])
+  expect(erasing(two, 2, 3, SIZES)?.cells).toHaveLength(5)
+})
+
+test("Ungroup leaves a set's props each on its own", () => {
+  const two = placePiece(
+    placePiece(room, shrine, 0, 0, SIZES),
+    shrine,
+    1,
+    2,
+    SIZES,
+  )
+  const set = pieceAt(two, 0, 0, SIZES)
+  expect(holdsSet(two, set)).toBe(true)
+  const loose = ungroup(two, set)
+  expect(loose.sets).toEqual([{ kind: 'shrine' }])
+  expect(loose.props.map((p) => p.set)).toEqual([null, null, 0, 0])
+  expect(pieceAt(loose, 0, 0, SIZES)).toEqual({ ...NONE, props: [0] })
+  expect(holdsSet(loose, { ...NONE, props: [0] })).toBe(false)
+  expect(ungroup(loose, { ...NONE, props: [0] })).toBe(loose)
 })

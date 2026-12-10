@@ -178,7 +178,8 @@ export function placeObject(
   return { ...map, objects: map.objects.with(i, { kind, x, y }) }
 }
 
-// Erases the object on a cell, or else its animal, or else the prop covering it, or else its
+// Erases the object on a cell, or else its animal, or else the prop covering it, with its set's
+// other props, or else its
 // decor, or else its crop, or else the whole building covering it, or else its door, which
 // closes to wall. Maps saved before animals,
 // decor, crops, or props existed have none.
@@ -193,7 +194,7 @@ export function eraseObject(
   const a = animalAt(map, x, y)
   if (a !== -1) return { ...map, animals: map.animals!.toSpliced(a, 1) }
   const p = propAt(map, x, y, sizes)
-  if (p !== -1) return { ...map, props: map.props.toSpliced(p, 1) }
+  if (p !== -1) return erasePieces(map, { ...NONE, props: setOf(map, p) })
   // Under a building only what is in a pen's yard shows, and goes first.
   const b = buildingAt(map, x, y)
   const decor = map.decor ?? []
@@ -212,7 +213,7 @@ export function eraseObject(
   return map
 }
 // What a click with Erase on a cell removes, found by comparing the map `eraseObject` makes
-// with this one: its kind and the cells it covers. A door that closes to wall is `door`. Null
+// with this one: its kind (a set's, for its props) and the cells it covers. A door that closes to wall is `door`. Null
 // if the click removes nothing.
 export function erasing(
   map: GameMap,
@@ -228,8 +229,18 @@ export function erasing(
   if (object) return { kind: object.kind, cells: [object] }
   const animal = gone(map.animals, next.animals)
   if (animal) return { kind: animal.kind, cells: [animal] }
-  const prop = gone(map.props, next.props)
-  if (prop) return { kind: prop.kind, cells: propCells(prop, sizes) }
+  // Erasing a set renumbers the sets after it, so props are matched by where they stand.
+  const props = (map.props ?? []).filter(
+    (p) =>
+      !(next.props ?? []).some(
+        (q) => q.kind === p.kind && q.x === p.x && q.y === p.y,
+      ),
+  )
+  if (props.length > 0) {
+    const set = props[0].set
+    const kind = set == null ? props[0].kind : map.sets![set].kind
+    return { kind, cells: props.flatMap((p) => propCells(p, sizes)) }
+  }
   const decor = gone(map.decor, next.decor)
   if (decor) return { kind: decor.kind, cells: [decor] }
   const crop = gone(map.crops, next.crops)
@@ -733,7 +744,8 @@ function shownDecor(map: GameMap, sizes: PropSizes): number[] {
   )
 }
 
-// Everything a box holds: its objects, the buildings and props wholly inside it, its animals,
+// Everything a box holds: its objects, the buildings and props wholly inside it (a set's props
+// only with all of the set), its animals,
 // the decor that shows, its crops, and its tilled floor.
 export function piecesIn(
   given: GameMap,
@@ -754,8 +766,12 @@ export function piecesIn(
       return inBox(box, b.x + b.width - 1, b.y + b.height - 1)
     }),
     animals: within(map.animals),
-    props: map.props.flatMap((p, i) =>
-      propCells(p, sizes).every((c) => inBox(box, c.x, c.y)) ? [i] : [],
+    props: map.props.flatMap((_, i) =>
+      setOf(map, i).every((j) =>
+        propCells(map.props[j], sizes).every((c) => inBox(box, c.x, c.y)),
+      )
+        ? [i]
+        : [],
     ),
     decor: shownDecor(map, sizes).filter((i) =>
       inBox(box, map.decor[i].x, map.decor[i].y),
@@ -766,7 +782,7 @@ export function piecesIn(
 }
 
 // The one thing a click on a cell picks: its object, or else its animal, or else the prop
-// covering it, or else its decor, or else its crop with its tilled ground, or else the building
+// covering it, with its set's other props, or else its decor, or else its crop with its tilled ground, or else the building
 // covering it, or else its tilled ground. Under a building only a pen's yard shows anything.
 export function pieceAt(
   given: GameMap,
@@ -780,7 +796,7 @@ export function pieceAt(
   const animal = animalAt(map, x, y)
   if (animal !== -1) return { ...NONE, animals: [animal] }
   const prop = propAt(map, x, y, sizes)
-  if (prop !== -1) return { ...NONE, props: [prop] }
+  if (prop !== -1) return { ...NONE, props: setOf(map, prop) }
   const decor = decorAt(map, x, y, sizes)
   if (decor !== -1) return { ...NONE, decor: [decor] }
   const building = buildingAt(map, x, y)
@@ -985,10 +1001,54 @@ export function erasePieces(given: GameMap, p: Pieces): GameMap {
     decor: keep(map.decor, p.decor),
     crops: keep(map.crops, p.crops),
   }
-  if (p.tilled.length === 0) return next
+  if (p.tilled.length === 0) return tidySets(next)
   const ground = map.ground!.map((row) => [...row])
   for (const { x, y } of p.tilled.map(parse)) ground[y][x] = 0
-  return { ...next, ground }
+  return tidySets({ ...next, ground })
+}
+
+// The props in the set the prop at index `i` is in, by index, or just it if it is in none.
+export function setOf(map: GameMap, i: number): number[] {
+  const set = map.props?.[i]?.set
+  if (set == null) return [i]
+  return map.props.flatMap((p, j) => (p.set === set ? [j] : []))
+}
+
+// The map without the sets that have no props left, the rest renumbered, as the map keeps a
+// set only while it has props.
+function tidySets(map: GameMap): GameMap {
+  const sets = map.sets ?? []
+  const kept = sets.flatMap((_, i) =>
+    map.props.some((p) => p.set === i) ? [i] : [],
+  )
+  if (kept.length === sets.length) return map
+  const index = new Map(kept.map((old, i) => [old, i]))
+  return {
+    ...map,
+    sets: kept.map((i) => sets[i]),
+    props: map.props.map((p) =>
+      p.set == null || index.get(p.set) === p.set
+        ? p
+        : { ...p, set: index.get(p.set) },
+    ),
+  }
+}
+
+// Whether the pieces hold a prop in a set, which Ungroup can break up.
+export const holdsSet = (map: GameMap, p: Pieces) =>
+  p.props.some((i) => map.props?.[i]?.set != null)
+
+// Ungroup: the sets the pieces' props are in break up, each of their props on its own.
+export function ungroup(given: GameMap, p: Pieces): GameMap {
+  if (!holdsSet(given, p)) return given
+  const map = full(given)
+  const sets = new Set(p.props.map((i) => map.props[i].set))
+  return tidySets({
+    ...map,
+    props: map.props.map((q) =>
+      q.set != null && sets.has(q.set) ? { ...q, set: null } : q,
+    ),
+  })
 }
 
 // The building a placeable makes with its top-left cell at (x, y), at a size, its door (a pen's
@@ -1025,7 +1085,8 @@ export function sizedBox(
 
 // The map with a placeable added, its top-left cell at (x, y), and the cells it would cover,
 // each blocked as a moved piece would be (see landing): an object, building, or prop can cover
-// decor, decor can't. A building takes `size`, or its default.
+// decor, decor can't. A building takes `size`, or its default. A set lays out its props from
+// (x, y), in a new set.
 export function placing(
   given: GameMap,
   p: Placeable,
@@ -1062,6 +1123,23 @@ export function placing(
         { ...NONE, props: [map.props.length] },
         { ...sizes, [p.kind]: p.size },
       )
+    case 'set': {
+      const set = (map.sets ?? []).length
+      const props = (p.pieces ?? []).map((q) => ({
+        kind: q.kind,
+        x: x + q.x,
+        y: y + q.y,
+        set,
+      }))
+      return add(
+        {
+          ...map,
+          props: [...map.props, ...props],
+          sets: [...(map.sets ?? []), { kind: p.kind }],
+        },
+        { ...NONE, props: props.map((_, i) => map.props.length + i) },
+      )
+    }
     case 'decor':
       return add(
         {
