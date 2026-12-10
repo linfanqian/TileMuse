@@ -349,6 +349,7 @@ class Placeable(BaseModel):
     smallest: Size | None = None  # a building's or sized zone's smallest and largest sizes
     largest: Size | None = None
     layout: GameMap | None = None  # a zone as a map of its own, its first zone, from its top-left
+    zone: str | None = None  # the zone a building places as, the kit's zone it fills
 
 
 def placeables(kit_name: str, zones: Sequence[GameMap] = ()) -> list[Placeable]:
@@ -369,8 +370,10 @@ def placeables(kit_name: str, zones: Sequence[GameMap] = ()) -> list[Placeable]:
         for kind, name in kit.objects.items()
     ]
     for kind, (smallest, largest) in BUILDING_SIZES.items():
-        zone = next((z.size for z in kit.zones.values() if z.fill == kind), None)
-        if zone is None:
+        name, zone = next(
+            ((n, z.size) for n, z in kit.zones.items() if z.fill == kind), (None, None)
+        )
+        if name is None or zone is None:
             continue
         # A building leaves its zone's last row in front of it.
         width, height = (
@@ -386,6 +389,7 @@ def placeables(kit_name: str, zones: Sequence[GameMap] = ()) -> list[Placeable]:
                 blocking=True,
                 smallest=smallest,
                 largest=largest,
+                zone=name,
             )
         )
     listed += [

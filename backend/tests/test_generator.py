@@ -1215,7 +1215,7 @@ def test_the_map_keeps_each_scene_zone_with_what_fills_it(make_spec, seed):
 
 
 def test_areas_lay_out_their_pieces_where_the_kit_says(make_spec):
-    from app.arrange import arrange
+    from app.generator import _arrange as arrange
     from app.models import Zone
 
     tileset = load_tileset()
@@ -1323,7 +1323,7 @@ def test_a_prop_dropped_for_density_doesn_t_bare_walled_in_floor(make_spec, monk
     # bares a cell the ring walls in: a barrel of the ring goes too.
     ring = [Prop(kind="barrel", x=x, y=y) for y in (2, 3, 4) for x in (4, 5, 6) if (x, y) != (5, 3)]
     laid = [Prop(kind="mimic", x=1, y=4), *ring, Prop(kind="barrel", x=5, y=3)]
-    monkeypatch.setattr(generator, "arrange", lambda *_: laid)
+    monkeypatch.setattr(generator, "_arrange", lambda *_: laid)
     tiles = _walled_room(9, 7)
     cap = density(len(laid) - 1, interior(tiles))
     spec = make_spec(kit="dungeon").model_copy(

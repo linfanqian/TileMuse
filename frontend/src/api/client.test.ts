@@ -92,7 +92,7 @@ const map = {
   crops: [],
   decor: [],
   props: [],
-  sets: [],
+  zones: [],
 } as GameMap
 
 test('exportMap sends the spec and map and returns a typed zip', async () => {

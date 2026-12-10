@@ -29,7 +29,7 @@ const start: GameMap = {
   crops: [],
   decor: [],
   props: [],
-  sets: [],
+  zones: [],
   tiles: [
     [1, 2, 1, 1],
     [1, 0, 0, 1],
@@ -70,7 +70,7 @@ test('shows each object on its cell', () => {
   expect(cell(1, 1).textContent).toBe('P')
 })
 
-test('the palette has select, erase, Undo, Redo, Ungroup, Grow, Shrink, and door', () => {
+test('the palette has select, erase, Undo, Redo, ungroup, Grow, Shrink, and door', () => {
   setup()
   const names = within(screen.getByRole('toolbar'))
     .getAllByRole('button')
@@ -80,7 +80,7 @@ test('the palette has select, erase, Undo, Redo, Ungroup, Grow, Shrink, and door
     'erase',
     'Undo',
     'Redo',
-    'Ungroup',
+    'ungroup',
     'grow',
     'shrink',
     'door',
@@ -922,7 +922,7 @@ const farm: GameMap = {
   boundary: 'forest',
   decor: [{ kind: 'sunflower', x: 5, y: 4 }],
   props: [],
-  sets: [],
+  zones: [],
 }
 const farmDrawing = (map: GameMap): Drawing => {
   const drawing = drawingOf(map)
@@ -1303,7 +1303,7 @@ const field: GameMap = {
   crops: [{ plant: 'wheat', stage: 2, x: 0, y: 0 }],
   decor: [{ kind: 'sunflower', x: 2, y: 0 }],
   props: [],
-  sets: [],
+  zones: [],
 }
 const selectedCells = () =>
   screen
@@ -1699,20 +1699,38 @@ test('a prop is selected, moved, dragged, and erased whole', async () => {
   ])
 })
 
-// A set of a grave and, beside its foot, a table, which the place panel lays out as one.
+// A shrine of a grave and, beside its foot, a table, which the place panel lays out as one zone.
+const SHRINE_CELLS: [number, number][] = [
+  [0, 0],
+  [0, 1],
+  [1, 1],
+  [2, 1],
+  [3, 1],
+]
+function shrineLayout(width = 4, height = 2): GameMap {
+  return {
+    ...start,
+    width,
+    height,
+    tiles: Array.from({ length: height }, () => Array<0>(width).fill(0)),
+    objects: [],
+    props: [
+      { kind: 'grave', x: 0, y: 0, zone: 0 },
+      { kind: 'work_table', x: 1, y: 1, zone: 0 },
+    ],
+    zones: [{ kind: 'shrine', cells: SHRINE_CELLS, reach: [[0, 0]] }],
+  }
+}
 const shrine: Placeable = {
   kind: 'shrine',
-  layer: 'set',
+  layer: 'zone',
   tiles: [1, 2, 2, 2, 1, 3, 3, 3],
   size: [4, 2],
   blocking: true,
-  pieces: [
-    { kind: 'grave', x: 0, y: 0 },
-    { kind: 'work_table', x: 1, y: 1 },
-  ],
+  layout: shrineLayout(),
 }
 
-test('a set places from the panel, and is selected, moved, erased, and ungrouped whole', async () => {
+test('a zone places from the panel, and is selected, moved, erased, and ungrouped whole', async () => {
   const room = { ...hall, props: [] }
   vi.mocked(client.drawMap).mockImplementation(async (_, map) => ({
     ...drawingOf(map),
@@ -1729,14 +1747,17 @@ test('a set places from the panel, and is selected, moved, erased, and ungrouped
   fireEvent.click(cell(2, 2))
   expect(onChange).not.toHaveBeenCalled()
   fireEvent.click(cell(0, 0))
-  expect(onChange.mock.lastCall?.[0].sets).toEqual([{ kind: 'shrine' }])
+  expect(onChange.mock.lastCall?.[0].zones).toEqual([
+    { kind: 'shrine', cells: SHRINE_CELLS, reach: [[0, 0]] },
+  ])
   expect(onChange.mock.lastCall?.[0].props).toEqual([
-    { kind: 'grave', x: 0, y: 0, set: 0 },
-    { kind: 'work_table', x: 1, y: 1, set: 0 },
+    { kind: 'grave', x: 0, y: 0, zone: 0 },
+    { kind: 'work_table', x: 1, y: 1, zone: 0 },
   ])
 
   tool('select')
-  const ungroupButton = screen.getByRole('button', { name: 'Ungroup' })
+  const ungroupButton = screen.getByRole('button', { name: 'ungroup' })
+  expect(ungroupButton.title).toBe('ungroup: will break the zone')
   expect(ungroupButton.hasAttribute('disabled')).toBe(true)
   fireEvent.click(cell(2, 1))
   expect(selectedCells()).toEqual([
@@ -1747,14 +1768,15 @@ test('a set places from the panel, and is selected, moved, erased, and ungrouped
     '(3, 1)',
   ])
   expect(cell(2, 1).getAttribute('aria-label')).toBe(
-    '(2, 1) · floor · work table in shrine',
+    '(2, 1) · floor · work table · in shrine',
   )
   // The grabbed cell lands where it is moved to, and the grave comes with the table.
   fireEvent.click(cell(2, 2))
   expect(onChange.mock.lastCall?.[0].props).toEqual([
-    { kind: 'grave', x: 0, y: 1, set: 0 },
-    { kind: 'work_table', x: 1, y: 2, set: 0 },
+    { kind: 'grave', x: 0, y: 1, zone: 0 },
+    { kind: 'work_table', x: 1, y: 2, zone: 0 },
   ])
+  expect(onChange.mock.lastCall?.[0].zones[0].reach).toEqual([[0, 1]])
 
   tool('erase')
   fireEvent.mouseEnter(cell(0, 1))
@@ -1765,8 +1787,8 @@ test('a set places from the panel, and is selected, moved, erased, and ungrouped
   expect(ungroupButton.hasAttribute('disabled')).toBe(false)
   fireEvent.click(ungroupButton)
   const loose = onChange.mock.lastCall?.[0]
-  expect(loose.sets).toEqual([])
-  expect(loose.props.map((p: { set?: number | null }) => p.set)).toEqual([
+  expect(loose.zones).toEqual([])
+  expect(loose.props.map((p: { zone?: number | null }) => p.zone)).toEqual([
     null,
     null,
   ])
@@ -1774,8 +1796,43 @@ test('a set places from the panel, and is selected, moved, erased, and ungrouped
   tool('erase')
   fireEvent.click(cell(0, 1))
   expect(onChange.mock.lastCall?.[0].props).toEqual([
-    { kind: 'work_table', x: 1, y: 2, set: null },
+    { kind: 'work_table', x: 1, y: 2, zone: null },
   ])
+})
+
+test('a zone with sizes it may take is laid out at the size a drag gives', async () => {
+  const room = { ...hall, props: [] }
+  const sized = { ...shrine, smallest: [2, 2], largest: [6, 3] } as Placeable
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) => ({
+    ...drawingOf(map),
+    prop_sizes: { grave: [1, 2], work_table: [3, 1] },
+    placeables: [sized],
+  }))
+  const wide = shrineLayout(5, 2)
+  vi.mocked(client.layoutZone).mockResolvedValue({
+    ...sized,
+    size: [5, 2],
+    layout: {
+      ...wide,
+      zones: [{ ...wide.zones[0], cells: [...SHRINE_CELLS, [4, 1]] }],
+    },
+  })
+  const { onChange, cell, container } = setup(room)
+  await choose('shrine')
+  fireEvent.mouseEnter(cell(0, 0))
+  fireEvent.mouseDown(cell(0, 0))
+  fireEvent.mouseEnter(cell(4, 1), held)
+  // Its box is shown at the size dragged, before it is laid out.
+  const ghosts = Array.from(container.querySelectorAll('.drag-ghost'))
+  expect(
+    ghosts.some((g) =>
+      g.getAttribute('style')?.includes('left: 128px; top: 32px'),
+    ),
+  ).toBe(true)
+  fireEvent.mouseUp(window)
+  await waitFor(() => expect(onChange).toHaveBeenCalled())
+  expect(client.layoutZone).toHaveBeenCalledWith('dungeon', 'shrine', 5, 2)
+  expect(onChange.mock.lastCall?.[0].zones[0].cells).toContainEqual([4, 1])
 })
 
 test("a map with props can't be edited until a drawing gives their sizes", async () => {

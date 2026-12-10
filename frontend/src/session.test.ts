@@ -47,7 +47,7 @@ const SESSION: Session = {
       crops: [],
       decor: [],
       props: [],
-      sets: [],
+      zones: [],
     },
     violations: [],
     explanations: [],

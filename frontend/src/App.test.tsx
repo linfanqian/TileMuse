@@ -53,7 +53,7 @@ beforeEach(() => {
       crops: [],
       decor: [],
       props: [],
-      sets: [],
+      zones: [],
       tiles: [
         [1, 2, 1, 1],
         [1, 0, 0, 1],
@@ -179,7 +179,7 @@ test('a map that arrives after start over is dropped', async () => {
         crops: [],
         decor: [],
         props: [],
-        sets: [],
+        zones: [],
       },
       violations: [],
       explanations: [],
@@ -202,7 +202,7 @@ test('a new, smaller map starts the editor fresh', async () => {
       crops: [],
       decor: [],
       props: [],
-      sets: [],
+      zones: [],
       tiles: [
         [1, 2, 1],
         [1, 0, 1],

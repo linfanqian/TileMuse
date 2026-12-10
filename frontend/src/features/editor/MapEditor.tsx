@@ -13,6 +13,7 @@ import {
 } from 'react'
 import {
   drawMap,
+  layoutZone,
   TILESHEET_URL,
   type Placeable,
   type Drawing,
@@ -66,7 +67,10 @@ import {
   placePiece,
   sizedBox,
   placing,
-  holdsSet,
+  holdsZone,
+  sizable,
+  zoneBox,
+  zoneAt,
   ungroup,
 } from './edit'
 import {
@@ -167,12 +171,12 @@ const GROUPS: Partial<Record<NonNullable<Placeable['group']>, string>> = {
   decor: 'Ground details',
 }
 // The panel section a placeable is listed in: gameplay objects, then buildings, animals, and
-// sets, then props and decor by catalog kind.
+// zones, then props and decor by catalog kind.
 function section(p: Placeable): string {
   if (p.layer === 'object') return 'Gameplay'
   if (p.layer === 'building') return 'Buildings'
   if (p.layer === 'animal') return 'Animals'
-  if (p.layer === 'set') return 'Sets'
+  if (p.layer === 'zone') return 'Zones'
   return (p.group && GROUPS[p.group]) ?? plain(p.group ?? p.layer)
 }
 const samePiece = (a: Placeable | null, b: Placeable | null) =>
@@ -608,7 +612,7 @@ export default function MapEditor({
       } else boxFrom.current = { cell: { x, y }, add: adds(event) }
       return
     }
-    if (event.button === 0 && placingWith?.layer === 'building') {
+    if (event.button === 0 && sizable(placingWith)) {
       event.preventDefault()
       sizeFrom.current = { x, y }
       const done = () => {
@@ -858,8 +862,12 @@ export default function MapEditor({
       ? movePieces(map, { ...NONE, animals: [selectedAnimal] }, dx, dy, sizes)
       : map
 
-  // The selected prop moved by (dx, dy), as a whole and with its set, or the same map if it
-  // can't go there.
+  // The zone the selection holds, with everything in it: one clicked on, or a cell it covers.
+  const selectedZone = here.zones.length > 0
+  const moveZone = (dx: number, dy: number) =>
+    movePieces(map, here, dx, dy, sizes)
+
+  // The selected prop moved by (dx, dy), as a whole, or the same map if it can't go there.
   const moveProp = (dx: number, dy: number) =>
     movePieces(map, { ...NONE, props: selectedProps }, dx, dy, sizes)
 
@@ -881,11 +889,13 @@ export default function MapEditor({
       (house !== -1 && house !== selectedHouse && !intoYard) ||
       (propOn(x, y) !== -1 && !selectedProps.includes(propOn(x, y))) ||
       ((selected === null || selectedDecor !== -1) &&
-        decorAt(map, x, y, sizes) !== -1)
+        decorAt(map, x, y, sizes) !== -1) ||
+      (selected === null && zoneAt(map, x, y) !== -1)
     const same = selected?.x === x && selected.y === y
     if (selected && !here && !same) {
-      const moved =
-        selectedAnimal !== -1
+      const moved = selectedZone
+        ? moveZone(x - selected.x, y - selected.y)
+        : selectedAnimal !== -1
           ? moveAnimal(x - selected.x, y - selected.y)
           : selectedHouse !== -1
             ? moveBuilding(map, selected, x, y, sizes)
@@ -962,11 +972,12 @@ export default function MapEditor({
     const a = map.animals?.[animalAt(map, x, y)]
     const animal = a ? ` · ${plain(a.kind)}` : ''
     const p = map.props?.[propOn(x, y)]
-    const set = p?.set == null ? '' : ` in ${plain(map.sets![p.set].kind)}`
-    const prop = p ? ` · ${plain(p.kind)}${set}` : ''
+    const prop = p ? ` · ${plain(p.kind)}` : ''
+    const z = map.zones?.[zoneAt(map, x, y)]
+    const zone = z ? ` · in ${plain(z.kind)}` : ''
     const g = map.ground?.[y]?.[x] ?? 0
     const ground = g && map.tiles[y][x] !== VOID ? ` · ${GROUND_NAMES[g]}` : ''
-    return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${ground}${obj}${house}${animal}${prop}`
+    return `(${x}, ${y}) · ${TILE_NAMES[map.tiles[y][x]]}${ground}${obj}${house}${animal}${prop}${zone}`
   }
 
   // Says why moving the pieces by (dx, dy) did nothing.
@@ -987,9 +998,43 @@ export default function MapEditor({
   }
 
   // The place tool: places the chosen piece with its top-left cell here, a building at `size`
-  // or its default.
+  // or its default. A zone at a size other than its own is laid out at that size first, where
+  // its box would fit.
   function place(x: number, y: number, size?: [number, number]) {
     if (!toPlace) return
+    const [w, h] = size ?? toPlace.size
+    if (
+      toPlace.layer === 'zone' &&
+      (w !== toPlace.size[0] || h !== toPlace.size[1])
+    ) {
+      const box = placing(map, zoneBox(toPlace, [w, h]), x, y, sizes)
+      const at = box.cells.find((c) => c.blocked)
+      if (at) return blockedAt('place', at)
+      const on = map
+      const kind = toPlace.kind as ZoneKind
+      layoutZone(kit, kind, w, h).then(
+        (laid) => {
+          if (!laid)
+            return say(
+              on,
+              `Can't place there: no ${plain(kind)} fits in ${w}×${h}.`,
+            )
+          const next = placePiece(on, laid, x, y, sizes)
+          if (next !== on) return edit(next)
+          blockedAt(
+            'place',
+            placing(on, laid, x, y, sizes).cells.find((c) => c.blocked) ?? null,
+            on,
+          )
+        },
+        () =>
+          say(
+            on,
+            `Can't place there: the ${plain(kind)} couldn't be laid out.`,
+          ),
+      )
+      return
+    }
     const next = placePiece(map, toPlace, x, y, sizes, size)
     if (next !== map) return edit(next)
     const { cells } = placing(map, toPlace, x, y, sizes, size)
@@ -1113,13 +1158,17 @@ export default function MapEditor({
       if (!painting) return { cells: [], sprite: null }
       return { cells: [{ ...at, blocked }], sprite: paintSprite(at) }
     }
-    const from = placingWith.layer === 'building' ? sizeFrom.current : null
+    const from = sizable(placingWith) ? sizeFrom.current : null
     const box = from
       ? sizedBox(placingWith, from, at)
       : { ...at, size: placingWith.size }
-    const { cells } = placing(map, placingWith, box.x, box.y, sizes, box.size)
     const drawn =
       box.size[0] === placingWith.size[0] && box.size[1] === placingWith.size[1]
+    const shown =
+      placingWith.layer === 'zone' && !drawn
+        ? zoneBox(placingWith, box.size)
+        : placingWith
+    const { cells } = placing(map, shown, box.x, box.y, sizes, box.size)
     const sprite = { ...box, tiles: placingWith.tiles, width: box.size[0] }
     return { cells, sprite: drawn ? sprite : null }
   }
@@ -1151,6 +1200,7 @@ export default function MapEditor({
     if (!selected) return map
     const x = selected.x + dx
     const y = selected.y + dy
+    if (selectedZone) return moveZone(dx, dy)
     if (selectedAnimal !== -1) return moveAnimal(dx, dy)
     if (selectedHouse !== -1) return moveBuilding(map, selected, x, y, sizes)
     if (selectedProp !== -1) return moveProp(dx, dy)
@@ -1280,9 +1330,9 @@ export default function MapEditor({
         </button>
         <button
           type="button"
-          aria-label="Ungroup"
-          title="Ungroup"
-          disabled={!holdsSet(map, chosen)}
+          aria-label="ungroup"
+          title="ungroup: will break the zone"
+          disabled={!holdsZone(chosen)}
           onClick={() => edit(ungroup(map, chosen))}
         >
           <UngroupIcon />
@@ -1396,7 +1446,8 @@ export default function MapEditor({
                     buildingOn(x, y) === selectedHouse) ||
                   (propOn(x, y) !== -1 &&
                     selectedProps.includes(propOn(x, y))) ||
-                  groupCells.has(cellKey(x, y))
+                  groupCells.has(cellKey(x, y)) ||
+                  (selectedZone && chosenCells.has(cellKey(x, y)))
                 const isShown = highlight?.x === x && highlight.y === y
                 const color = needsColor(x, y)
                 return (

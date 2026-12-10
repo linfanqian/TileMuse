@@ -96,6 +96,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/zone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lay Out Zone
+         * @description A zone the editor can place, laid out at this size, or None if nothing fits in it.
+         */
+        post: operations["lay_out_zone_api_zone_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tilesheet.png": {
         parameters: {
             query?: never;
@@ -154,6 +174,8 @@ export interface components {
             x: number;
             /** Y */
             y: number;
+            /** Zone */
+            zone?: number | null;
         };
         /**
          * Building
@@ -178,6 +200,8 @@ export interface components {
             height: number;
             /** Door */
             door: number;
+            /** Zone */
+            zone?: number | null;
         };
         /** ChatMessage */
         ChatMessage: {
@@ -206,6 +230,8 @@ export interface components {
             x: number;
             /** Y */
             y: number;
+            /** Zone */
+            zone?: number | null;
         };
         /**
          * Decor
@@ -223,6 +249,8 @@ export interface components {
             x: number;
             /** Y */
             y: number;
+            /** Zone */
+            zone?: number | null;
         };
         /** DrawRequest */
         DrawRequest: {
@@ -345,10 +373,10 @@ export interface components {
              */
             props: components["schemas"]["Prop"][];
             /**
-             * Sets
+             * Zones
              * @default []
              */
-            sets: components["schemas"]["PropSet"][];
+            zones: components["schemas"]["MapZone"][];
         };
         /** GenerateRequest */
         GenerateRequest: {
@@ -434,6 +462,8 @@ export interface components {
             x: number;
             /** Y */
             y: number;
+            /** Zone */
+            zone?: number | null;
         };
         /** MapSpec */
         MapSpec: {
@@ -488,6 +518,31 @@ export interface components {
              * @default []
              */
             rules: (components["schemas"]["MaxDensityRule"] | components["schemas"]["MinDistanceRule"])[];
+        };
+        /**
+         * MapZone
+         * @description A zone of the map: a group of things with a purpose, like a library's shelves and table or
+         *     a pen and its sheep, and the cells it covers, in any shape. What is in it, all within its
+         *     cells, carries its index in the map's zones as `zone`, and the ground on its cells goes with
+         *     it. A zone may lie within another's cells, but never partly. The player must be able to reach
+         *     one of its `reach` cells, if it has any, the first of them standing for it.
+         */
+        MapZone: {
+            /** Kind */
+            kind: string;
+            /** Cells */
+            cells: [
+                number,
+                number
+            ][];
+            /**
+             * Reach
+             * @default []
+             */
+            reach: [
+                number,
+                number
+            ][];
         };
         /**
          * MaxDensityRule
@@ -545,7 +600,7 @@ export interface components {
              * Layer
              * @enum {string}
              */
-            layer: "object" | "building" | "animal" | "set" | "prop" | "decor";
+            layer: "object" | "building" | "animal" | "zone" | "prop" | "decor";
             /** Tiles */
             tiles: number[];
             /** Size */
@@ -567,8 +622,9 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Pieces */
-            pieces?: components["schemas"]["Prop"][] | null;
+            layout?: components["schemas"]["GameMap"] | null;
+            /** Zone */
+            zone?: string | null;
         };
         /**
          * Prop
@@ -586,18 +642,8 @@ export interface components {
             x: number;
             /** Y */
             y: number;
-            /** Set */
-            set?: number | null;
-        };
-        /**
-         * PropSet
-         * @description Props laid out together, as an arranged zone lays them out, like a library's table,
-         *     shelves, and stools. Its props are those whose `set` is its index in the map's sets; they
-         *     select, move, and erase together. A map keeps a set only while it has props.
-         */
-        PropSet: {
-            /** Kind */
-            kind: string;
+            /** Zone */
+            zone?: number | null;
         };
         /** Question */
         Question: {
@@ -693,6 +739,23 @@ export interface components {
              * @default false
              */
             blocking: boolean;
+        };
+        /** ZoneRequest */
+        ZoneRequest: {
+            /**
+             * Kit
+             * @enum {string}
+             */
+            kit: "dungeon" | "town" | "farm" | "factory";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "library" | "shrine" | "armory" | "crypt" | "mine" | "vault" | "house" | "farm_plot" | "pen" | "grove" | "plaza" | "well_yard" | "archery_range" | "harvest_store" | "feeding_yard" | "assembly_line" | "server_room" | "locker_room" | "loading_dock" | "storage";
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
         };
         /** ZoneRequirement */
         ZoneRequirement: {
@@ -858,6 +921,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lay_out_zone_api_zone_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZoneRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Placeable"] | null;
                 };
             };
             /** @description Validation Error */
