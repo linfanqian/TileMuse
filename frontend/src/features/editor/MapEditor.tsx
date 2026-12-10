@@ -26,6 +26,7 @@ import {
 import {
   blockedCell,
   boxOf,
+  stretchBox,
   cellKey,
   cellsOfPieces,
   animalAt,
@@ -43,6 +44,7 @@ import {
   without,
   type Box,
   type Pieces,
+  type Reshape,
   inYard,
   indexBuildings,
   indexObjects,
@@ -54,6 +56,8 @@ import {
   moveObject,
   paintGround,
   atEdge,
+  inOutline,
+  reshape,
   doorSide,
   paintTile,
   placePiece,
@@ -63,8 +67,10 @@ import {
 import {
   ArmchairIcon,
   EraserIcon,
+  GrowIcon,
   PointerIcon,
   RedoIcon,
+  ShrinkIcon,
   UndoIcon,
 } from './icons'
 import { sprites, type Layers } from './sprites'
@@ -88,11 +94,14 @@ const ICON = 24
 // On-screen size of a decoration in the picker, as a whole.
 const PICKER_ICON = 32
 
-// Tile tools, and how each tile value is named. The colors draw the map until the kit's
-// tiles arrive, or if they can't be loaded.
-const TILE_TOOLS = { floor: 0, wall: 1, door: 2, void: 3 } as const
-const VOID = TILE_TOOLS.void
+// Tile values, the tiles a tool paints, and how each tile value is named. The colors draw the
+// map until the kit's tiles arrive, or if they can't be loaded. Walls and the outside aren't
+// painted: they follow the outline, which Grow and Shrink move.
+const TILES = { floor: 0, wall: 1, door: 2, void: 3 } as const
+const TILE_TOOLS = { floor: TILES.floor, door: TILES.door } as const
+const VOID = TILES.void
 type TileTool = keyof typeof TILE_TOOLS
+const RESHAPE_TOOLS = ['grow', 'shrink'] as const
 // Ground brushes, offered for kits that draw ground.
 const GROUND_TOOLS = { grass: 0, dirt: 1, tilled: 2 } as const
 type GroundTool = keyof typeof GROUND_TOOLS
@@ -158,7 +167,7 @@ function section(p: Placeable): string {
 const samePiece = (a: Placeable | null, b: Placeable | null) =>
   a?.layer === b?.layer && a?.kind === b?.kind
 
-type Tool = 'select' | 'erase' | 'place' | TileTool | GroundTool
+type Tool = 'select' | 'erase' | 'place' | TileTool | Reshape | GroundTool
 type Cell = { x: number; y: number }
 // A drawing and the map it was drawn for.
 type Drawn = { map: GameMap; drawing: Drawing }
@@ -169,6 +178,8 @@ const adds = (event: MouseEvent) =>
   event.shiftKey || event.ctrlKey || event.metaKey
 
 const isTileTool = (tool: Tool): tool is TileTool => tool in TILE_TOOLS
+const isReshapeTool = (tool: Tool): tool is Reshape =>
+  (RESHAPE_TOOLS as readonly Tool[]).includes(tool)
 const isGroundTool = (tool: Tool): tool is GroundTool => tool in GROUND_TOOLS
 
 // The layer toggles, and the drawing layers each one shows.
@@ -488,7 +499,11 @@ export default function MapEditor({
   const last = useRef<Cell | null>(null)
   // Set when a drag ends, so the click that follows its release doesn't paint again.
   const stroked = useRef(false)
-  const strokes = tool === 'erase' || isTileTool(tool) || isGroundTool(tool)
+  const strokes =
+    tool === 'erase' ||
+    isTileTool(tool) ||
+    isReshapeTool(tool) ||
+    isGroundTool(tool)
 
   function brush(on: GameMap, cells: Cell[]): GameMap {
     for (const { x, y } of cells) {
@@ -569,15 +584,24 @@ export default function MapEditor({
     event.preventDefault()
     painted.current = new Set()
     last.current = { x, y }
-    if (tool === 'door' && !atEdge(saved, x, y))
-      setNotice({ map: saved, text: DOOR_INSIDE })
-    stroking.current = brush(saved, [{ x, y }])
+    refuse(saved, x, y)
+    if (isReshapeTool(tool)) {
+      reshapeFrom.current = { x, y }
+      stroking.current = reshape(
+        saved,
+        boxOf({ x, y }, { x, y }),
+        tool,
+        sizes,
+      ).map
+    } else stroking.current = brush(saved, [{ x, y }])
     setBase(saved)
     setStroke(stroking.current)
   }
 
   // Ends the drag, set while one runs.
   const endStroke = useRef<(() => void) | null>(null)
+  // Where a Grow or Shrink drag began.
+  const reshapeFrom = useRef<Cell | null>(null)
 
   function cross(event: MouseEvent, x: number, y: number) {
     // Released outside the window, where the release isn't seen: the sizing is dropped.
@@ -611,6 +635,16 @@ export default function MapEditor({
     if (!stroking.current || !live) return
     // Released outside the window, where the release isn't seen: the drag ended there.
     if ((event.buttons & 1) === 0) return endStroke.current?.()
+    // Grow and Shrink go over the box from where the drag began, so it can shrink back.
+    const corner = reshapeFrom.current
+    if (corner && isReshapeTool(tool)) {
+      const box = stretchBox(saved, corner, { x, y }, tool, sizes)
+      setNotice(null)
+      refuse(saved, x, y, box)
+      stroking.current = reshape(saved, box, tool, sizes).map
+      setStroke(stroking.current)
+      return
+    }
     // Back on the map after leaving it, the drag goes on from here.
     stroking.current = brush(
       stroking.current,
@@ -628,6 +662,7 @@ export default function MapEditor({
       stroking.current = null
       stroked.current = true
       last.current = null
+      reshapeFrom.current = null
       setStroke(null)
       if (!done || !live || done === saved) return
       if (waiting) setNotice({ map: saved, text: WAITING })
@@ -830,9 +865,10 @@ export default function MapEditor({
       else if (!moveGroup(x, y)) select(x, y)
     } else if (tool === 'erase') edit(eraseObject(map, x, y, sizes))
     else if (tool === 'place') place(x, y)
-    else if (tool === 'door' && !atEdge(map, x, y))
-      setNotice({ map, text: DOOR_INSIDE })
+    else if (refuse(map, x, y)) return
     else if (isTileTool(tool)) edit(paintTile(map, x, y, TILE_TOOLS[tool]))
+    else if (isReshapeTool(tool))
+      edit(reshape(map, boxOf({ x, y }, { x, y }), tool, sizes).map)
     else if (isGroundTool(tool))
       edit(paintGround(map, x, y, GROUND_TOOLS[tool]))
   }
@@ -878,8 +914,8 @@ export default function MapEditor({
     blockedAt('move', blockedCell(map, p, dx, dy, sizes))
 
   // Says why a move or placement did nothing: `at` is in the way, if known.
-  function blockedAt(verb: string, at: Cell | null) {
-    if (!at) return setNotice({ map, text: `Can't ${verb} there.` })
+  function blockedAt(verb: string, at: Cell | null, on: GameMap = map) {
+    if (!at) return setNotice({ map: on, text: `Can't ${verb} there.` })
     const onMap =
       at.x >= 0 && at.y >= 0 && at.x < map.width && at.y < map.height
     const crop = map.crops?.find((c) => c.x === at.x && c.y === at.y)
@@ -887,7 +923,7 @@ export default function MapEditor({
     const what = onMap
       ? `${describe(at)}${crop ? ` · ${plain(crop.plant)}` : ''}${decor ? ` · ${plain(decor.kind)}` : ''} is in the way.`
       : 'it would go off the map.'
-    setNotice({ map, text: `Can't ${verb} there: ${what}` })
+    setNotice({ map: on, text: `Can't ${verb} there: ${what}` })
   }
 
   // The place tool: places the chosen piece with its top-left cell here, a building at `size`
@@ -899,6 +935,39 @@ export default function MapEditor({
     const { cells } = placing(map, toPlace, x, y, sizes, size)
     blockedAt('place', cells.find((c) => c.blocked) ?? null)
   }
+  // Why painting, Grow, or Shrink would do nothing on a cell: a notice, or the cell in the way.
+  // Null where it does something, or does nothing as the cell is already so.
+  function refusal(
+    on: GameMap,
+    x: number,
+    y: number,
+    box: Box = boxOf({ x, y }, { x, y }),
+  ): string | Cell | null {
+    const tile = on.tiles[y][x]
+    if (tool === 'door') return atEdge(on, x, y) ? null : DOOR_INSIDE
+    const opens =
+      tool === 'floor' || (isGroundTool(tool) && tile !== TILES.door)
+    if (opens && tile !== TILES.floor && !inOutline(on, x, y)) return EDGE_PAINT
+    if (!isReshapeTool(tool)) return null
+    const { blocked } = reshape(on, box, tool, sizes)
+    if (!blocked) return null
+    if (blocked.why === 'piece') return blocked.at
+    if (blocked.why === 'door')
+      return `Can't ${tool} there: the door at (${blocked.at.x}, ${blocked.at.y}) can't move with the edge.`
+    if (blocked.why === 'split') return SPLIT
+    if (blocked.why === 'narrow') return NARROW
+    return tool === 'grow' ? GROW_SPOT : SHRINK_SPOT
+  }
+
+  // Says why painting, Grow, or Shrink does nothing on a cell, if it does nothing; true if so.
+  function refuse(on: GameMap, x: number, y: number, box?: Box): boolean {
+    const why = refusal(on, x, y, box)
+    if (why === null) return false
+    if (typeof why === 'string') setNotice({ map: on, text: why })
+    else blockedAt(tool, why, on)
+    return true
+  }
+
   // A tile tool or brush paints the hovered cell, with the kit's tiles for it.
   const painting = isTileTool(tool) || isGroundTool(tool) ? tool : null
   const tools = drawn?.drawing.tools
@@ -917,6 +986,55 @@ export default function MapEditor({
       : { x: at.x - half, y: at.y, tiles }
   }
   const placingWith = tool === 'place' && toPlace ? toPlace : null
+  // Grow or Shrink with the pointer at `at`, over the box from where a drag began: the map it
+  // starts from, the box, and what it would do.
+  function reshapeAt(at: Cell) {
+    const corner = reshapeFrom.current
+    const on = corner ? (base ?? map) : map
+    const box = corner
+      ? stretchBox(on, corner, at, tool as Reshape, sizes)
+      : boxOf(at, at)
+    return { on, ...reshape(on, box, tool as Reshape, sizes) }
+  }
+  // The cells Grow or Shrink would change, `out` where they'd leave the room; or, red, the
+  // pointer's cell and what's in the way.
+  function reshaping(at: Cell): PreviewCell[] {
+    const { on, map: next, blocked } = reshapeAt(at)
+    if (blocked) {
+      const { x, y } = blocked.at
+      const also = blocked.why === 'piece' || blocked.why === 'door'
+      const cells = [{ ...at, blocked: true }]
+      if (also && (x !== at.x || y !== at.y))
+        cells.push({ x, y, blocked: true })
+      return cells
+    }
+    const cells: PreviewCell[] = []
+    next.tiles.forEach((row, y) =>
+      row.forEach((tile, x) => {
+        if (tile === on.tiles[y][x]) return
+        const was = on.tiles[y][x]
+        const out =
+          tile === TILES.void || (tile === TILES.wall && was !== TILES.void)
+        cells.push({ x, y, blocked: false, out })
+      }),
+    )
+    return cells
+  }
+  // Why Grow or Shrink would do nothing with the pointer at `at`, said in the status line.
+  function reshapeWhy(at: Cell): string | null {
+    const corner = reshapeFrom.current
+    const on = corner ? (base ?? map) : map
+    const box = corner
+      ? stretchBox(on, corner, at, tool as Reshape, sizes)
+      : boxOf(at, at)
+    const why = refusal(on, at.x, at.y, box)
+    if (why === null) return null
+    if (typeof why !== 'string')
+      return why.x === at.x && why.y === at.y
+        ? 'in the way'
+        : `${describe(why)} is in the way`
+    return why.replace(/^Can't \w+ there: /, '').replace(/\.$/, '')
+  }
   // Where a drag that sizes a building began, and the cell the pointer is on.
   const sizeFrom = useRef<Cell | null>(null)
   const dropSize = useRef<(() => void) | null>(null)
@@ -925,8 +1043,9 @@ export default function MapEditor({
   // the drag, at a size it allows. Its sprite shows only at its default size, the one drawn.
   function aimed(at: Cell) {
     if (!placingWith) {
+      if (isReshapeTool(tool)) return { cells: reshaping(at), sprite: null }
+      const blocked = refusal(map, at.x, at.y) !== null
       if (!painting) return { cells: [], sprite: null }
-      const blocked = tool === 'door' && !atEdge(map, at.x, at.y)
       return { cells: [{ ...at, blocked }], sprite: paintSprite(at) }
     }
     const from = placingWith.layer === 'building' ? sizeFrom.current : null
@@ -1073,6 +1192,8 @@ export default function MapEditor({
         >
           <RedoIcon />
         </button>
+        {toolButton('grow', <GrowIcon />)}
+        {toolButton('shrink', <ShrinkIcon />)}
         <span className="tool-gap" aria-hidden />
         {(Object.keys(TILE_TOOLS) as TileTool[]).map((name) =>
           toolButton(
@@ -1245,10 +1366,10 @@ export default function MapEditor({
                 }}
               />
             )}
-            {(placingWith || painting) && drawn && (
+            {(((placingWith || painting) && drawn) || isReshapeTool(tool)) && (
               <PlacePreview
                 setAimRef={setAim}
-                drawing={drawn.drawing}
+                drawing={drawn?.drawing}
                 cell={cell}
                 aimed={aimed}
               />
@@ -1273,11 +1394,12 @@ export default function MapEditor({
       <StatusLine
         setHoverRef={setHover}
         describe={describe}
-        action={
-          placingWith
-            ? `place ${about(placingWith)}`
-            : painting && `paint ${painting}`
-        }
+        action={(at) => {
+          if (placingWith) return `place ${about(placingWith)}`
+          if (!isReshapeTool(tool)) return painting && `paint ${painting}`
+          const why = reshapeWhy(at)
+          return why ? `${tool} · ${why}` : tool
+        }}
         size={`${map.width} × ${map.height}`}
       >
         {shownNotice && (
@@ -1673,10 +1795,10 @@ function PlacePreview({
   aimed,
 }: {
   setAimRef: Ref<SetHover>
-  drawing: Drawing
+  drawing: Drawing | undefined
   cell: number
   aimed: (at: Cell) => {
-    cells: (Cell & { blocked: boolean })[]
+    cells: PreviewCell[]
     sprite: Ghost | null
   }
 }) {
@@ -1687,7 +1809,7 @@ function PlacePreview({
   const blocked = covered.some((c) => c.blocked)
   return (
     <>
-      {sprite && (
+      {sprite && drawing && (
         <div
           aria-hidden
           className="place-sprite"
@@ -1702,11 +1824,17 @@ function PlacePreview({
           />
         </div>
       )}
-      {covered.map(({ x, y }) => (
+      {covered.map(({ x, y, out }) => (
         <div
           key={cellKey(x, y)}
           aria-hidden
-          className={blocked ? 'drag-ghost blocked' : 'drag-ghost'}
+          className={
+            blocked
+              ? 'drag-ghost blocked'
+              : out
+                ? 'drag-ghost out'
+                : 'drag-ghost'
+          }
           style={{ left: x * cell, top: y * cell, width: cell, height: cell }}
         />
       ))}
@@ -1715,10 +1843,20 @@ function PlacePreview({
 }
 
 const NO_TILES: number[] = []
+// A cell a preview covers: red if what it previews can't go there, dark if it goes outside.
+type PreviewCell = Cell & { blocked: boolean; out?: boolean }
 // Tiles a preview shows, from its top-left cell, `width` to a row, or one row.
 type Ghost = Cell & { tiles: number[]; width?: number }
 const DOOR_INSIDE =
   "Can't put a door there: a door goes on the map's edge, where it leads out."
+const EDGE_PAINT =
+  "Can't paint there: the map's edge stays wall. Grow or Shrink moves it."
+const GROW_SPOT =
+  "Can't grow there: Grow takes in cells next to the room, inside the map's rectangle."
+const SHRINK_SPOT = "Can't shrink there: Shrink takes floor out of the room."
+const NARROW =
+  "Can't shrink there: Shrink cuts a straight edge 3 cells wide or more, so the wall stays one cell thick."
+const SPLIT = "Can't shrink there: the room would be cut in two, or gone."
 
 // The hovered cell's position and contents, the map size, and the zoom controls.
 function StatusLine({
@@ -1731,14 +1869,14 @@ function StatusLine({
   setHoverRef: Ref<SetHover>
   describe: (cell: Cell) => string
   // What a click on the hovered cell would do, said after it.
-  action: string | null
+  action: (cell: Cell) => string | null
   size: string
   children: ReactNode
 }) {
   const [hover, setHover] = useState<Cell | null>(null)
   useImperativeHandle(setHoverRef, () => setHover, [])
   const text = hover
-    ? `${describe(hover)}${action ? ` · ${action}` : ''}`
+    ? [describe(hover), action(hover)].filter(Boolean).join(' · ')
     : 'Hover a cell'
   return (
     <div className="status-strip">

@@ -116,7 +116,24 @@ export function doorSide(map: GameMap, x: number, y: number): Side | null {
 export const atEdge = (map: GameMap, x: number, y: number) =>
   doorSide(map, x, y) !== null
 
-// Paints a tile. A door goes only where it leads out.
+// Off the map, or void.
+const outside = (map: GameMap, x: number, y: number) =>
+  (map.tiles[y]?.[x] ?? 3) === 3
+
+// Whether any of the eight cells around a cell is outside the map. Such a cell is on the
+// outline, where the map's walls go.
+export function touchesOutside(map: GameMap, x: number, y: number): boolean {
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++)
+      if ((dx || dy) && outside(map, x + dx, y + dy)) return true
+  return false
+}
+
+// Whether floor can go on a cell: inside the outline, so it doesn't open it.
+export const inOutline = (map: GameMap, x: number, y: number) =>
+  !outside(map, x, y) && !touchesOutside(map, x, y)
+
+// Paints a tile. A door goes only where it leads out, and floor only inside the outline.
 export function paintTile(
   map: GameMap,
   x: number,
@@ -125,6 +142,7 @@ export function paintTile(
 ): GameMap {
   if (map.tiles[y][x] === tile) return map
   if (tile === 2 && !atEdge(map, x, y)) return map
+  if (tile === 0 && !inOutline(map, x, y)) return map
   const tiles = map.tiles.map((row) => [...row])
   tiles[y][x] = tile
   if (tile === 0 || map.decor === undefined) return { ...map, tiles }
@@ -151,7 +169,8 @@ export function placeObject(
 }
 
 // Erases the object on a cell, or else its animal, or else the prop covering it, or else its
-// decor, or else its crop, or else the whole building covering it. Maps saved before animals,
+// decor, or else its crop, or else the whole building covering it, or else its door, which
+// closes to wall. Maps saved before animals,
 // decor, crops, or props existed have none.
 export function eraseObject(
   map: GameMap,
@@ -178,6 +197,8 @@ export function eraseObject(
   if (c !== -1 && (b === -1 || inYard(map.buildings![b], x, y)))
     return { ...map, crops: crops.toSpliced(c, 1) }
   if (b !== -1) return erasePieces(map, { ...NONE, buildings: [b] })
+  // A door closes to wall.
+  if (map.tiles[y][x] === 2) return paintTile(map, x, y, 1)
   return map
 }
 
@@ -224,8 +245,9 @@ export function moveDecor(
   return { ...map, decor: decor.with(i, { ...decor[i], x, y }) }
 }
 
-// Paints a cell's ground. A wall or void cell turns to floor, so a brush clears a wall; a door
-// stays a door. A map without ground is grass everywhere.
+// Paints a cell's ground. A wall inside the outline turns to floor, so a brush clears it; a
+// door stays a door, and the outline's walls and the outside stay as they are. A map without
+// ground is grass everywhere.
 export function paintGround(
   map: GameMap,
   x: number,
@@ -233,10 +255,266 @@ export function paintGround(
   ground: Ground,
 ): GameMap {
   const open = map.tiles[y][x] === 0 || map.tiles[y][x] === 2
+  if (!open && !inOutline(map, x, y)) return map
   if ((map.ground?.[y][x] ?? 0) === ground && open) return map
   const rows = map.ground ?? map.tiles.map((row) => row.map((): Ground => 0))
   const next = open ? map : paintTile(map, x, y, 0)
   return { ...next, ground: rows.with(y, rows[y].with(x, ground)) }
+}
+
+export type Reshape = 'grow' | 'shrink'
+
+// What a Grow or Shrink made, or why it did nothing and where: the cell isn't one it changes
+// (`spot`), something is on a cell it would change (`piece`), a door couldn't move with its
+// edge (`door`), or the room would come apart (`split`).
+type Blocked = 'spot' | 'narrow' | 'piece' | 'door' | 'split'
+export type Reshaped = {
+  map: GameMap
+  blocked: { why: Blocked; at: Cell } | null
+}
+
+const OUT: Record<Side, [number, number]> = {
+  top: [0, -1],
+  bottom: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+}
+const SIDES = Object.values(OUT)
+
+// The cells anything stands on, by cellKey: an object, animal, building, prop, decor, or crop.
+function occupied(map: GameMap, sizes: PropSizes): Set<string> {
+  const cells = new Set([
+    ...indexObjects(map).keys(),
+    ...indexBuildings(map).keys(),
+    ...indexProps(map, sizes).keys(),
+  ])
+  for (const { x, y } of [...(map.animals ?? []), ...map.decor, ...map.crops])
+    cells.add(cellKey(x, y))
+  return cells
+}
+
+// Whether a door leads out and has floor inside it.
+function opens(map: GameMap, d: Cell) {
+  const side = doorSide(map, d.x, d.y)
+  if (!side) return false
+  const [ox, oy] = OUT[side]
+  return map.tiles[d.y - oy]?.[d.x - ox] === 0
+}
+
+// Whether a door is on a straight run of wall, where the generator puts doors: wall on both
+// sides along the run, facing out the same way, so the door's ends never cover a corner, and
+// the wall past each end no inner corner, whose bend a two-row wall draws into the cell above.
+function straight(map: GameMap, { x, y }: Cell) {
+  const sides = (cx: number, cy: number) =>
+    [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+    ].map(([dx, dy]) => outside(map, cx + dx, cy + dy))
+  const own = sides(x, y)
+  if (own.filter(Boolean).length !== 1) return false
+  const [ax, ay] = own[0] || own[1] ? [1, 0] : [0, 1]
+  return [-1, 1].every((s) => {
+    const [a, b] = [x + s * ax, y + s * ay]
+    const along = sides(a, b)
+    return (
+      map.tiles[b]?.[a] === 1 &&
+      along.every((out, i) => out === own[i]) &&
+      sides(a + s * ax, b + s * ay).some(Boolean)
+    )
+  })
+}
+
+// Grows or shrinks the map's room over a box of cells. The map is its room and the ring of wall
+// around it, as the generator's outline draws it: a cell next to the outside, diagonals too, is
+// wall, and the cells inside the ring are the room. Grow takes into the room the box's cells
+// joined to it, with the map's rectangle around them; Shrink takes the box's cells out. The ring
+// then goes around the new room, one cell thick, so a wall no longer next to the outside joins
+// the room: Shrink cuts a straight edge only 3 cells wide or more. A door follows its edge, and
+// one on a straight run stays on one. A Shrink too narrow for a straight edge widens along it to
+// 3 cells, around the box where it can.
+export function reshape(
+  given: GameMap,
+  box: Box,
+  how: Reshape,
+  sizes: PropSizes = {},
+): Reshaped {
+  const { map, blocked } = widened(given, box, how, sizes)
+  return { map, blocked }
+}
+
+// What `reshape` does, and the box it did it over.
+function widened(
+  given: GameMap,
+  box: Box,
+  how: Reshape,
+  sizes: PropSizes,
+): Reshaped & { box: Box } {
+  const first = { ...reshapeBox(given, box, how, sizes), box }
+  if (first.blocked?.why !== 'narrow') return first
+  // Only along an edge the box touches, so a cut inside the room stays as narrow as it was.
+  const edge = (dx: number, dy: number) => {
+    for (let y = box.y0; y <= box.y1; y++)
+      for (let x = box.x0; x <= box.x1; x++)
+        if ((given.tiles[y + dy]?.[x + dx] ?? 3) !== 0) return true
+    return false
+  }
+  const across = edge(0, -1) || edge(0, 1)
+  const down = edge(-1, 0) || edge(1, 0)
+  const wider: Box[] = []
+  for (const shift of [1, 0, 2]) {
+    if (across && box.x1 - box.x0 < 2) {
+      const x0 = Math.min(box.x0, box.x1 - 2 + shift)
+      if (x0 >= 0 && x0 + 2 < given.width && x0 + 2 >= box.x1)
+        wider.push({ ...box, x0, x1: x0 + 2 })
+    }
+    if (down && box.y1 - box.y0 < 2) {
+      const y0 = Math.min(box.y0, box.y1 - 2 + shift)
+      if (y0 >= 0 && y0 + 2 < given.height && y0 + 2 >= box.y1)
+        wider.push({ ...box, y0, y1: y0 + 2 })
+    }
+  }
+  // Else what is in the way of a wider cut, if anything is.
+  let held: (Reshaped & { box: Box }) | undefined
+  for (const next of wider) {
+    const tried = { ...reshapeBox(given, next, how, sizes), box: next }
+    if (!tried.blocked) return tried
+    const why = tried.blocked.why
+    if (!held && (why === 'piece' || why === 'door')) held = tried
+  }
+  return held ?? first
+}
+
+function reshapeBox(
+  given: GameMap,
+  box: Box,
+  how: Reshape,
+  sizes: PropSizes = {},
+): Reshaped {
+  const map = full(given)
+  const { width: w, height: h } = map
+  const blocked = (why: Blocked, at: Cell = { x: box.x0, y: box.y0 }) => ({
+    map: given,
+    blocked: { why, at },
+  })
+  const key = (x: number, y: number) => y * w + x
+  const cellOf = (k: number) => ({ x: k % w, y: Math.floor(k / w) })
+  const inGrid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h
+  const inBox = (x: number, y: number) =>
+    x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1
+  const was = (x: number, y: number) => map.tiles[y]?.[x]
+
+  const room = new Set<number>()
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (was(x, y) !== 3 && !touchesOutside(map, x, y)) room.add(key(x, y))
+  const next = new Set(room)
+  if (how === 'grow') {
+    // The ring around a cell has to fit in the map's rectangle.
+    const fits = (x: number, y: number) =>
+      inBox(x, y) && x > 0 && y > 0 && x < w - 1 && y < h - 1
+    const queue = [...room]
+    for (const k of queue) {
+      const { x, y } = cellOf(k)
+      for (const [dx, dy] of SIDES) {
+        const [nx, ny] = [x + dx, y + dy]
+        if (!fits(nx, ny) || next.has(key(nx, ny))) continue
+        next.add(key(nx, ny))
+        queue.push(key(nx, ny))
+      }
+    }
+  } else
+    for (let y = box.y0; y <= box.y1; y++)
+      for (let x = box.x0; x <= box.x1; x++) next.delete(key(x, y))
+
+  // The new room and its ring, and the room's cells inside the ring.
+  const region = new Set<number>()
+  for (const k of next) {
+    const { x, y } = cellOf(k)
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) region.add(key(x + dx, y + dy))
+  }
+  const inRegion = (x: number, y: number) =>
+    inGrid(x, y) && region.has(key(x, y))
+  const inner = new Set<number>()
+  for (const k of region) {
+    const { x, y } = cellOf(k)
+    const ringed = [-1, 0, 1].every((dy) =>
+      [-1, 0, 1].every((dx) => inRegion(x + dx, y + dy)),
+    )
+    if (ringed) inner.add(k)
+  }
+  if (inner.size === room.size && [...inner].every((k) => room.has(k))) {
+    const cut =
+      how === 'shrink' && [...room].some((k) => inBox(cellOf(k).x, cellOf(k).y))
+    return blocked(cut ? 'narrow' : 'spot')
+  }
+  if (!inner.size) return blocked('split')
+  // The room stays one piece.
+  const [first] = inner
+  const seen = new Set([first])
+  const queue = [first]
+  for (const k of queue) {
+    const { x, y } = cellOf(k)
+    for (const [dx, dy] of SIDES) {
+      const n = key(x + dx, y + dy)
+      if (!inGrid(x + dx, y + dy) || !inner.has(n) || seen.has(n)) continue
+      seen.add(n)
+      queue.push(n)
+    }
+  }
+  if (seen.size !== inner.size) return blocked('split')
+
+  // A cell the room keeps keeps its tile; one it takes in is floor.
+  const tiles = map.tiles.map((row, y) =>
+    row.map((tile, x): Tile => {
+      const k = key(x, y)
+      if (inner.has(k)) return room.has(k) ? tile : 0
+      return region.has(k) ? 1 : 3
+    }),
+  )
+  // A door goes out to the new ring when the room takes it in, and in to it when its cell goes
+  // outside or the room inside it goes.
+  const nextMap: GameMap = { ...map, tiles }
+  const moved: [Cell, Cell, boolean][] = []
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const d = { x, y }
+      if (was(x, y) !== 2) continue
+      // A door that leads nowhere stays as it is.
+      if (!opens(map, d)) {
+        if (tiles[y][x] === 1) tiles[y][x] = 2
+        continue
+      }
+      const [ox, oy] = OUT[doorSide(map, x, y)!]
+      let [tx, ty] = [x, y]
+      const edge = () =>
+        tiles[ty]?.[tx] === 1 && inner.has(key(tx - ox, ty - oy))
+      if (inner.has(key(tx, ty)))
+        while (inner.has(key(tx, ty))) [tx, ty] = [tx + ox, ty + oy]
+      else
+        while (!edge()) {
+          ;[tx, ty] = [tx - ox, ty - oy]
+          if (!inGrid(tx, ty) || inner.has(key(tx, ty)))
+            return blocked('door', d)
+        }
+      if (tiles[ty]?.[tx] !== 1) return blocked('door', d)
+      tiles[ty][tx] = 2
+      moved.push([d, { x: tx, y: ty }, straight(map, d)])
+    }
+  // A door on a straight run stays on one.
+  for (const [from, to, was] of moved)
+    if (!opens(nextMap, to) || (was && !straight(nextMap, to)))
+      return blocked('door', from)
+  let taken: Set<string> | undefined
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (tiles[y][x] !== map.tiles[y][x] && tiles[y][x] !== 0) {
+        taken ??= occupied(map, sizes)
+        if (taken.has(cellKey(x, y))) return blocked('piece', { x, y })
+      }
+  return { map: { ...given, tiles }, blocked: null }
 }
 
 // Moves the object on one cell to an empty cell. Does nothing if the target has an object or
@@ -300,6 +578,27 @@ const full = (map: GameMap): GameMap => ({
 export type Box = { x0: number; y0: number; x1: number; y1: number }
 
 // The box with two cells at opposite corners.
+// The box a Grow or Shrink drag from `from` to `to` goes over: the cells it spans, and those a
+// narrow Shrink at `from` widened to, if that cut could go, so the drag grows from what the press
+// showed.
+export function stretchBox(
+  given: GameMap,
+  from: Cell,
+  to: Cell,
+  how: Reshape,
+  sizes: PropSizes = {},
+): Box {
+  const press = widened(given, boxOf(from, from), how, sizes)
+  const start = press.blocked ? boxOf(from, from) : press.box
+  const box = boxOf(from, to)
+  return {
+    x0: Math.min(start.x0, box.x0),
+    y0: Math.min(start.y0, box.y0),
+    x1: Math.max(start.x1, box.x1),
+    y1: Math.max(start.y1, box.y1),
+  }
+}
+
 export const boxOf = (a: Cell, b: Cell): Box => ({
   x0: Math.min(a.x, b.x),
   y0: Math.min(a.y, b.y),
