@@ -183,6 +183,41 @@ test("a failed suggestion leaves the editor the kit's zones alone", async () => 
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+test('regenerating the same scene while suggestions are in flight still keeps them', async () => {
+  const first = later<client.Recipe[]>()
+  const second = later<client.Recipe[]>()
+  vi.mocked(client.suggestRecipes)
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+  await generateMap()
+  // Regenerate before the first /api/recipes reply lands.
+  replaceMap()
+  await waitFor(() => expect(client.generate).toHaveBeenCalledTimes(2))
+  await act(async () => first.resolve([FORGE]))
+  await waitFor(() =>
+    expect(client.drawMap).toHaveBeenLastCalledWith(
+      SPEC.kit,
+      expect.anything(),
+      [FORGE],
+    ),
+  )
+})
+
+test('reloading a session saved with empty recipes fetches suggested zones again', async () => {
+  vi.mocked(client.suggestRecipes)
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([FORGE])
+  await generateMap()
+  reload()
+  await waitFor(() =>
+    expect(client.drawMap).toHaveBeenLastCalledWith(
+      SPEC.kit,
+      expect.anything(),
+      [FORGE],
+    ),
+  )
+})
+
 test('going back to the interview keeps the chat', async () => {
   await generateMap()
   // Hidden on the editor, but kept.
