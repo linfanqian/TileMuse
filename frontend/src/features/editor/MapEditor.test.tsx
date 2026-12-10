@@ -2559,3 +2559,49 @@ test('place panel lists object variants as Enemy Cyclops / NPC Wizard and places
     variant: 'cyclops',
   })
 })
+
+test('a loose object moved into a zone can be selected and moved back out without ungrouping', async () => {
+  const room: GameMap = {
+    ...start,
+    width: 6,
+    height: 4,
+    tiles: [
+      [1, 1, 2, 1, 1, 1],
+      [1, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1, 1],
+    ],
+    objects: [{ kind: 'enemy', x: 4, y: 1, variant: 'cyclops' }],
+    props: [{ kind: 'grave', x: 1, y: 1, zone: 0 }],
+    zones: [
+      {
+        kind: 'shrine',
+        cells: [
+          [1, 1],
+          [2, 1],
+          [1, 2],
+          [2, 2],
+        ],
+        reach: [[2, 1]],
+      },
+    ],
+  }
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) => drawingOf(map))
+  const { cell, onChange } = setup(room)
+  await waitFor(() => expect(client.drawMap).toHaveBeenCalled())
+  // Move the loose enemy into the zone cell (2, 1).
+  fireEvent.click(cell(4, 1))
+  fireEvent.click(cell(2, 1))
+  expect(onChange.mock.lastCall?.[0].objects).toEqual([
+    { kind: 'enemy', x: 2, y: 1, variant: 'cyclops' },
+  ])
+  // Click the enemy inside the zone and move it right back out to (4, 2).
+  fireEvent.click(cell(2, 1))
+  fireEvent.click(cell(4, 2))
+  const after = onChange.mock.lastCall?.[0]
+  expect(after.objects).toEqual([
+    { kind: 'enemy', x: 4, y: 2, variant: 'cyclops' },
+  ])
+  expect(after.zones).toEqual(room.zones)
+  expect(after.props).toEqual(room.props)
+})
