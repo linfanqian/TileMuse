@@ -433,6 +433,7 @@ export default function MapEditor({
   // What is typed in the zoom field, until Enter or leaving the field zooms to it. Null shows
   // the zoom.
   const [zoomDraft, setZoomDraft] = useState<string | null>(null)
+  const zoomField = useRef<HTMLInputElement>(null)
   const percent = Math.round((cell / CELL) * 100)
   // Zooms to a typed percent: the nearest whole percent, then the nearest whole-pixel cell,
   // which the field then shows. Anything but a number leaves the zoom as it is.
@@ -570,6 +571,8 @@ export default function MapEditor({
 
   function press(event: MouseEvent, x: number, y: number) {
     stroked.current = false
+    // A press may keep focus where it is, so the zoom field is left by hand, which applies it.
+    zoomField.current?.blur()
     if (event.button === 0 && tool === 'select') {
       event.preventDefault()
       setNotice(null)
@@ -1451,6 +1454,7 @@ export default function MapEditor({
           </button>
           <label className="zoom-level">
             <input
+              ref={zoomField}
               aria-label="Zoom level"
               inputMode="numeric"
               value={zoomDraft ?? String(percent)}
