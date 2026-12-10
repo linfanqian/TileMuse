@@ -159,11 +159,16 @@
   width: 3ch;
   height: 22px;
   padding: 0 4px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 6px;
-  background: var(--surface);
+  background: transparent;
   font: inherit;
   text-align: right;
+}
+
+.zoom-level input:focus {
+  border-color: var(--border);
+  background: var(--surface);
 }
 
 .select-box {

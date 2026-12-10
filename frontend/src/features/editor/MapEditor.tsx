@@ -205,8 +205,9 @@ function fitCell(
   width: number,
   rows: number,
 ): number | null {
-  const w = area.clientWidth - 2 * AREA_PADDING
-  const h = area.clientHeight - 2 * AREA_PADDING
+  // The size with no scrollbars, which a fitted map doesn't need, so one fit is enough.
+  const w = area.offsetWidth - 2 * AREA_PADDING
+  const h = area.offsetHeight - 2 * AREA_PADDING
   if (w <= 0 || h <= 0) return null
   return clampCell(Math.min(CELL, Math.floor(Math.min(w / width, h / rows))))
 }
@@ -572,7 +573,14 @@ export default function MapEditor({
   function press(event: MouseEvent, x: number, y: number) {
     stroked.current = false
     // A press may keep focus where it is, so the zoom field is left by hand, which applies it.
+    // A typed zoom resizes the grid, so that press does nothing else.
+    const zooms = zoomDraft !== null
     zoomField.current?.blur()
+    if (zooms) {
+      event.preventDefault()
+      stroked.current = true
+      return
+    }
     if (event.button === 0 && tool === 'select') {
       event.preventDefault()
       setNotice(null)
