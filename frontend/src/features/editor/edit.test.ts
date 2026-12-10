@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest'
-import type { GameMap, Placeable, PropSizes } from '../../api/client'
+import type { GameMap, Placeable, PropSizes, Tile } from '../../api/client'
 import {
   animalAt,
   atEdge,
+  doorFits,
   doorSide,
   blockedCell,
   boxOf,
@@ -63,13 +64,12 @@ test('paints a tile without changing the old map', () => {
 
 test('paints a door only where it leads out', () => {
   expect(atEdge(map, 0, 1)).toBe(true)
-  expect(paintTile(map, 0, 1, 2).tiles[1]).toEqual([2, 0, 1])
   // Inside the room, it would lead nowhere.
   expect(atEdge(map, 1, 1)).toBe(false)
   expect(paintTile(map, 1, 1, 2)).toBe(map)
   // Beside void is the edge too.
   const holed = paintTile(map, 1, 0, 3)
-  expect(paintTile(holed, 1, 1, 2).tiles[1]).toEqual([1, 2, 1])
+  expect(atEdge(holed, 1, 1)).toBe(true)
   // Unless the way out across the void runs into the map again.
   const bay: GameMap = {
     ...map,
@@ -89,6 +89,46 @@ test('paints a door only where it leads out', () => {
     tiles: bay.tiles.map((row, y) => (y === 1 ? [3, 0, 1] : row)),
   }
   expect(doorSide(corner, 1, 1)).toBe('left')
+})
+
+test('paints a door only on a straight run of wall, away from corners', () => {
+  const room: GameMap = {
+    ...map,
+    width: 7,
+    height: 5,
+    objects: [],
+    tiles: [
+      [1, 1, 1, 1, 1, 1, 1],
+      ...Array.from({ length: 3 }, () => [1, 0, 0, 0, 0, 0, 1] as Tile[]),
+      [1, 1, 1, 1, 1, 1, 1],
+    ],
+  }
+  expect(paintTile(room, 3, 0, 2).tiles[0]).toEqual([1, 1, 1, 2, 1, 1, 1])
+  expect(paintTile(room, 2, 0, 2).tiles[0][2]).toBe(2)
+  expect(paintTile(room, 0, 2, 2).tiles[2][0]).toBe(2)
+  // On a corner, or next to one, its frame would cover the corner.
+  for (const [x, y] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [6, 3],
+    [5, 4],
+  ]) {
+    expect(atEdge(room, x, y)).toBe(true)
+    expect(doorFits(room, x, y)).toBe(false)
+    expect(paintTile(room, x, y, 2)).toBe(room)
+  }
+  // Nor next to another door, or two cells from one, where their ends would meet.
+  const hall: GameMap = {
+    ...room,
+    width: 9,
+    tiles: room.tiles.map((row) => [row[0], ...Array(7).fill(row[1]), row[6]]),
+  }
+  const doored = paintTile(hall, 3, 0, 2)
+  expect(doored.tiles[0][3]).toBe(2)
+  expect(paintTile(doored, 4, 0, 2)).toBe(doored)
+  expect(paintTile(doored, 5, 0, 2)).toBe(doored)
+  expect(paintTile(doored, 6, 0, 2).tiles[0][6]).toBe(2)
 })
 
 test('paints floor only inside the outline', () => {

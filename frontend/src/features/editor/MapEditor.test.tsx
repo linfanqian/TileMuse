@@ -148,15 +148,15 @@ test('select and erase show icons, not text', () => {
 })
 
 test('paints tiles and skips edits that change nothing', () => {
-  const { onChange, cell, tool } = setup()
+  const { onChange, cell, tool } = setup(doorless)
   tool('door')
-  fireEvent.click(cell(2, 0))
+  fireEvent.click(cell(3, 0))
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      tiles: [[1, 2, 2, 1], start.tiles[1], start.tiles[2]],
+      tiles: [[1, 1, 1, 2, 1, 1], ...wide.tiles.slice(1)],
     }),
   )
-  fireEvent.click(cell(2, 0))
+  fireEvent.click(cell(3, 0))
   expect(onChange).toHaveBeenCalledTimes(1)
 })
 
@@ -298,6 +298,11 @@ const wide: GameMap = {
     [1, 0, 0, 0, 0, 1],
     [1, 1, 1, 1, 1, 1],
   ],
+}
+// `wide` without its door, so its top wall has room for one.
+const doorless: GameMap = {
+  ...wide,
+  tiles: wide.tiles.with(0, [1, 1, 1, 1, 1, 1]),
 }
 // `wide` with a wall across its room, as older maps could have, which floor paints over.
 const walled: GameMap = {
@@ -651,8 +656,8 @@ test('edits still work over the kit tiles, and each edit is drawn again', async 
   vi.mocked(client.drawMap).mockImplementation(async (_, map) => drawingOf(map))
   const { onChange, cell, tool } = setup()
   await painted(cell(2, 1))
-  tool('door')
-  fireEvent.click(cell(2, 0))
+  tool('erase')
+  fireEvent.click(cell(1, 0))
   expect(onChange).toHaveBeenCalledTimes(1)
   const [edited] = onChange.mock.lastCall!
   await waitFor(() =>
@@ -702,9 +707,9 @@ test('an edit shows at once, in color, until its drawing arrives', async () => {
   const { cell, tool } = setup()
   await painted(cell(2, 1))
 
-  tool('door')
-  fireEvent.click(cell(2, 0))
-  expect(cell(2, 0).style.background).not.toBe('') // The new door, in color.
+  tool('erase')
+  fireEvent.click(cell(1, 0))
+  expect(cell(1, 0).style.background).not.toBe('') // The door closed to wall, in color.
   expect(cell(1, 1).style.background).toBe('') // Unchanged cells stay tiles.
 
   tool('select')
@@ -764,11 +769,14 @@ test('a door goes only on the map edge, and tile tools preview the cell they pai
   const sprite = container.querySelector<HTMLElement>('.place-sprite')!
   expect([sprite.style.left, sprite.style.top]).toEqual(['0px', '0px'])
 
-  // On the edge it paints.
+  // Next to a corner, its frame would cover the corner.
   fireEvent.mouseEnter(cell(2, 0))
-  expect(blocked()).toHaveLength(0)
+  expect(blocked()).toHaveLength(1)
   fireEvent.click(cell(2, 0))
-  expect(onChange.mock.lastCall?.[0].tiles[0]).toEqual([1, 2, 2, 1])
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toContain(
+    'a door goes on a straight run of wall, away from corners',
+  )
 
   tool('floor')
   fireEvent.mouseEnter(cell(2, 1))
@@ -1685,9 +1693,9 @@ test("a map with props can't be edited until a drawing gives their sizes", async
     new Promise((resolve) => (draw = resolve)),
   )
   const { onChange, cell, tool } = setup(hall)
-  // Painting a door on the grave's lower cell.
-  tool('door')
-  fireEvent.mouseDown(cell(0, 1))
+  // Erasing the grave.
+  tool('erase')
+  fireEvent.mouseDown(cell(0, 0))
   fireEvent.mouseUp(window)
   expect(onChange).not.toHaveBeenCalled()
   expect(screen.getByRole('alert').textContent).toBe(
@@ -1713,9 +1721,9 @@ test("a map with props can't be edited until a drawing gives their sizes", async
 })
 
 test('a map with no props edits before any drawing', () => {
-  const { onChange, cell, tool } = setup(wide)
+  const { onChange, cell, tool } = setup(doorless)
   tool('door')
-  fireEvent.mouseDown(cell(2, 0))
+  fireEvent.mouseDown(cell(3, 0))
   fireEvent.mouseUp(window)
   expect(onChange).toHaveBeenCalledTimes(1)
 })
@@ -2066,7 +2074,7 @@ test('a notice goes away on its own, and the same notice again shows it for long
 })
 
 test('a typed zoom percent goes to the nearest whole-pixel cell size, within the limits', () => {
-  const { onChange } = setup()
+  const { onChange } = setup(doorless)
   // Typed, and Enter or leaving the field zooms to it.
   const type = (text: string, end: 'Enter' | 'blur' = 'Enter') => {
     fireEvent.focus(zoomField())
@@ -2097,8 +2105,8 @@ test('a typed zoom percent goes to the nearest whole-pixel cell size, within the
   fireEvent.click(screen.getByRole('button', { name: 'door' }))
   zoomField().focus()
   fireEvent.change(zoomField(), { target: { value: '50' } })
-  // A wall on the edge, where a door can go.
-  const door = () => screen.getAllByRole('gridcell')[7]
+  // A wall on a straight run of the edge, where a door can go.
+  const door = () => screen.getAllByRole('gridcell')[3]
   fireEvent.mouseDown(door())
   fireEvent.mouseUp(window)
   fireEvent.click(door())
