@@ -228,7 +228,9 @@ test('hovering Grow or Shrink outlines the cells it would change, or says why no
   expect(status()).toContain("the door at (3, 1) can't move with the edge")
   tool('grow')
   fireEvent.mouseEnter(cell(5, 2))
-  expect(ghosts(':not(.out)').length).toBeGreaterThan(0)
+  // The wall goes out with the room, so all it changes is gained.
+  expect(ghosts().length).toBeGreaterThan(1)
+  expect(ghosts('.out')).toHaveLength(0)
   expect(ghosts('.blocked')).toHaveLength(0)
 })
 

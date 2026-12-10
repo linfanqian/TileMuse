@@ -194,7 +194,7 @@
   background: rgb(214 69 69 / 25%);
 }
 
-/* A cell Grow or Shrink would turn to wall or outside. */
+/* A cell Grow or Shrink would take out of the room. */
 .drag-ghost.out {
   border-color: #2b2f3a;
   background: repeating-linear-gradient(

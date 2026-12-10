@@ -996,7 +996,7 @@ export default function MapEditor({
       : boxOf(at, at)
     return { on, ...reshape(on, box, tool as Reshape, sizes) }
   }
-  // The cells Grow or Shrink would change, `out` where they'd go wall or outside; or, red, the
+  // The cells Grow or Shrink would change, `out` where they'd leave the room; or, red, the
   // pointer's cell and what's in the way.
   function reshaping(at: Cell): PreviewCell[] {
     const { on, map: next, blocked } = reshapeAt(at)
@@ -1012,7 +1012,9 @@ export default function MapEditor({
     next.tiles.forEach((row, y) =>
       row.forEach((tile, x) => {
         if (tile === on.tiles[y][x]) return
-        const out = tile === TILES.wall || tile === TILES.void
+        const was = on.tiles[y][x]
+        const out =
+          tile === TILES.void || (tile === TILES.wall && was !== TILES.void)
         cells.push({ x, y, blocked: false, out })
       }),
     )
