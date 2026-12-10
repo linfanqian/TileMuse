@@ -191,7 +191,7 @@ test('Grow and Shrink move the room, its walls, and its door', () => {
     [3, 3, 1, 2, 1, 1, 3],
     [3, 1, 1, 0, 0, 1, 3],
   ])
-  // A drag grows each wall it crosses, so the edge moves out.
+  // A drag grows the box it spans, so the edge moves out.
   tool('grow')
   fireEvent.mouseDown(cell(5, 2))
   fireEvent.mouseEnter(cell(5, 3), held)
@@ -205,26 +205,53 @@ test('Grow and Shrink move the room, its walls, and its door', () => {
   ])
 })
 
+test('a Grow or Shrink drag goes over a box, and drags back', () => {
+  const { onChange, cell, tool } = setup(island)
+  const alert = () => screen.queryByRole('alert')?.textContent
+  tool('shrink')
+  fireEvent.mouseDown(cell(2, 2))
+  fireEvent.mouseEnter(cell(4, 2), held)
+  fireEvent.mouseEnter(cell(4, 3), held)
+  expect(alert()).toBe(
+    "Can't shrink there: the room would be cut in two, or gone.",
+  )
+  fireEvent.mouseEnter(cell(4, 2), held)
+  expect(alert()).toBe(undefined)
+  fireEvent.mouseUp(window)
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(onChange.mock.lastCall?.[0].tiles.slice(1, 4)).toEqual([
+    [3, 3, 3, 3, 3, 3, 3],
+    [3, 1, 1, 2, 1, 1, 3],
+    [3, 1, 0, 0, 0, 1, 3],
+  ])
+})
+
 test("Grow and Shrink say why they can't", () => {
   const { onChange, cell, tool } = setup(island)
   const alert = () => screen.getByRole('alert').textContent
   tool('grow')
   fireEvent.click(cell(1, 1))
   expect(alert()).toBe(
-    "Can't grow there: Grow opens a wall next to the room, with space past it in the map.",
+    "Can't grow there: Grow takes in cells next to the room, inside the map's rectangle.",
+  )
+  fireEvent.click(cell(2, 1))
+  expect(alert()).toBe(
+    "Can't grow there: the door at (3, 1) can't move with the edge.",
   )
   tool('shrink')
   fireEvent.click(cell(1, 2))
   expect(alert()).toBe(
-    "Can't shrink there: Shrink walls in floor next to the wall.",
-  )
-  fireEvent.click(cell(3, 3))
-  expect(alert()).toBe(
-    "Can't shrink there: (3, 3) · floor · player spawn is in the way.",
+    "Can't shrink there: Shrink takes floor out of the room.",
   )
   fireEvent.click(cell(3, 2))
   expect(alert()).toBe(
-    "Can't shrink there: the door at (3, 1) can't move with the edge.",
+    "Can't shrink there: Shrink cuts a straight edge 3 cells wide or more, so the wall stays one cell thick.",
+  )
+  fireEvent.mouseDown(cell(2, 3))
+  fireEvent.mouseEnter(cell(4, 3), held)
+  fireEvent.mouseUp(window)
+  expect(alert()).toBe(
+    "Can't shrink there: (3, 3) · floor · player spawn is in the way.",
   )
   expect(onChange).not.toHaveBeenCalled()
 })

@@ -514,11 +514,9 @@ export default function MapEditor({
           ? eraseObject(on, x, y, sizes)
           : isTileTool(tool)
             ? paintTile(on, x, y, TILE_TOOLS[tool])
-            : isReshapeTool(tool)
-              ? reshape(on, x, y, tool, sizes).map
-              : isGroundTool(tool)
-                ? paintGround(on, x, y, GROUND_TOOLS[tool])
-                : on
+            : isGroundTool(tool)
+              ? paintGround(on, x, y, GROUND_TOOLS[tool])
+              : on
     }
     return on
   }
@@ -586,13 +584,23 @@ export default function MapEditor({
     painted.current = new Set()
     last.current = { x, y }
     refuse(saved, x, y)
-    stroking.current = brush(saved, [{ x, y }])
+    if (isReshapeTool(tool)) {
+      reshapeFrom.current = { x, y }
+      stroking.current = reshape(
+        saved,
+        boxOf({ x, y }, { x, y }),
+        tool,
+        sizes,
+      ).map
+    } else stroking.current = brush(saved, [{ x, y }])
     setBase(saved)
     setStroke(stroking.current)
   }
 
   // Ends the drag, set while one runs.
   const endStroke = useRef<(() => void) | null>(null)
+  // Where a Grow or Shrink drag began.
+  const reshapeFrom = useRef<Cell | null>(null)
 
   function cross(event: MouseEvent, x: number, y: number) {
     // Released outside the window, where the release isn't seen: the sizing is dropped.
@@ -626,6 +634,16 @@ export default function MapEditor({
     if (!stroking.current || !live) return
     // Released outside the window, where the release isn't seen: the drag ended there.
     if ((event.buttons & 1) === 0) return endStroke.current?.()
+    // Grow and Shrink go over the box from where the drag began, so it can shrink back.
+    const corner = reshapeFrom.current
+    if (corner && isReshapeTool(tool)) {
+      const box = boxOf(corner, { x, y })
+      setNotice(null)
+      refuse(saved, x, y, box)
+      stroking.current = reshape(saved, box, tool, sizes).map
+      setStroke(stroking.current)
+      return
+    }
     // Back on the map after leaving it, the drag goes on from here.
     stroking.current = brush(
       stroking.current,
@@ -643,6 +661,7 @@ export default function MapEditor({
       stroking.current = null
       stroked.current = true
       last.current = null
+      reshapeFrom.current = null
       setStroke(null)
       if (!done || !live || done === saved) return
       if (waiting) setNotice({ map: saved, text: WAITING })
@@ -847,7 +866,8 @@ export default function MapEditor({
     else if (tool === 'place') place(x, y)
     else if (refuse(map, x, y)) return
     else if (isTileTool(tool)) edit(paintTile(map, x, y, TILE_TOOLS[tool]))
-    else if (isReshapeTool(tool)) edit(reshape(map, x, y, tool, sizes).map)
+    else if (isReshapeTool(tool))
+      edit(reshape(map, boxOf({ x, y }, { x, y }), tool, sizes).map)
     else if (isGroundTool(tool))
       edit(paintGround(map, x, y, GROUND_TOOLS[tool]))
   }
@@ -893,8 +913,8 @@ export default function MapEditor({
     blockedAt('move', blockedCell(map, p, dx, dy, sizes))
 
   // Says why a move or placement did nothing: `at` is in the way, if known.
-  function blockedAt(verb: string, at: Cell | null) {
-    if (!at) return setNotice({ map, text: `Can't ${verb} there.` })
+  function blockedAt(verb: string, at: Cell | null, on: GameMap = map) {
+    if (!at) return setNotice({ map: on, text: `Can't ${verb} there.` })
     const onMap =
       at.x >= 0 && at.y >= 0 && at.x < map.width && at.y < map.height
     const crop = map.crops?.find((c) => c.x === at.x && c.y === at.y)
@@ -902,7 +922,7 @@ export default function MapEditor({
     const what = onMap
       ? `${describe(at)}${crop ? ` · ${plain(crop.plant)}` : ''}${decor ? ` · ${plain(decor.kind)}` : ''} is in the way.`
       : 'it would go off the map.'
-    setNotice({ map, text: `Can't ${verb} there: ${what}` })
+    setNotice({ map: on, text: `Can't ${verb} there: ${what}` })
   }
 
   // The place tool: places the chosen piece with its top-left cell here, a building at `size`
@@ -916,28 +936,34 @@ export default function MapEditor({
   }
   // Why painting, Grow, or Shrink would do nothing on a cell: a notice, or the cell in the way.
   // Null where it does something, or does nothing as the cell is already so.
-  function refusal(on: GameMap, x: number, y: number): string | Cell | null {
+  function refusal(
+    on: GameMap,
+    x: number,
+    y: number,
+    box: Box = boxOf({ x, y }, { x, y }),
+  ): string | Cell | null {
     const tile = on.tiles[y][x]
     if (tool === 'door') return atEdge(on, x, y) ? null : DOOR_INSIDE
     const opens =
       tool === 'floor' || (isGroundTool(tool) && tile !== TILES.door)
     if (opens && tile !== TILES.floor && !inOutline(on, x, y)) return EDGE_PAINT
     if (!isReshapeTool(tool)) return null
-    const { blocked } = reshape(on, x, y, tool, sizes)
+    const { blocked } = reshape(on, box, tool, sizes)
     if (!blocked) return null
     if (blocked.why === 'piece') return blocked.at
     if (blocked.why === 'door')
       return `Can't ${tool} there: the door at (${blocked.at.x}, ${blocked.at.y}) can't move with the edge.`
     if (blocked.why === 'split') return SPLIT
+    if (blocked.why === 'narrow') return NARROW
     return tool === 'grow' ? GROW_SPOT : SHRINK_SPOT
   }
 
   // Says why painting, Grow, or Shrink does nothing on a cell, if it does nothing; true if so.
-  function refuse(on: GameMap, x: number, y: number): boolean {
-    const why = refusal(on, x, y)
+  function refuse(on: GameMap, x: number, y: number, box?: Box): boolean {
+    const why = refusal(on, x, y, box)
     if (why === null) return false
     if (typeof why === 'string') setNotice({ map: on, text: why })
-    else blockedAt(tool, why)
+    else blockedAt(tool, why, on)
     return true
   }
 
@@ -967,9 +993,16 @@ export default function MapEditor({
   // the drag, at a size it allows. Its sprite shows only at its default size, the one drawn.
   function aimed(at: Cell) {
     if (!placingWith) {
-      const blocked = refusal(map, at.x, at.y) !== null
-      if (isReshapeTool(tool))
-        return { cells: [{ ...at, blocked }], sprite: null }
+      const corner = isReshapeTool(tool) ? reshapeFrom.current : null
+      const box = boxOf(corner ?? at, at)
+      const blocked =
+        refusal(corner ? (base ?? map) : map, at.x, at.y, box) !== null
+      if (isReshapeTool(tool)) {
+        const cells = []
+        for (let y = box.y0; y <= box.y1; y++)
+          for (let x = box.x0; x <= box.x1; x++) cells.push({ x, y, blocked })
+        return { cells, sprite: null }
+      }
       if (!painting) return { cells: [], sprite: null }
       return { cells: [{ ...at, blocked }], sprite: paintSprite(at) }
     }
@@ -1770,10 +1803,11 @@ const DOOR_INSIDE =
 const EDGE_PAINT =
   "Can't paint there: the map's edge stays wall. Grow or Shrink moves it."
 const GROW_SPOT =
-  "Can't grow there: Grow opens a wall next to the room, with space past it in the map."
-const SHRINK_SPOT =
-  "Can't shrink there: Shrink walls in floor next to the wall."
-const SPLIT = "Can't shrink there: it would cut the room in two."
+  "Can't grow there: Grow takes in cells next to the room, inside the map's rectangle."
+const SHRINK_SPOT = "Can't shrink there: Shrink takes floor out of the room."
+const NARROW =
+  "Can't shrink there: Shrink cuts a straight edge 3 cells wide or more, so the wall stays one cell thick."
+const SPLIT = "Can't shrink there: the room would be cut in two, or gone."
 
 // The hovered cell's position and contents, the map size, and the zoom controls.
 function StatusLine({
