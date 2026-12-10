@@ -98,6 +98,34 @@ def test_validate_keeps_a_violation_whose_template_cannot_be_filled(make_spec, m
     assert "Rule 'door_count' was violated." in [e["text"] for e in body["explanations"]]
 
 
+def test_zone_lays_a_zone_out_at_a_size_it_may_take():
+    res = client.post(
+        "/api/zone", json={"kit": "farm", "kind": "farm_plot", "width": 9, "height": 5}
+    )
+    assert res.status_code == 200
+    plot = res.json()
+    assert (plot["layer"], plot["size"]) == ("zone", [9, 5])
+    layout = GameMap.model_validate(plot["layout"])
+    assert (layout.width, layout.height) == (9, 5)
+    assert layout.crops and all(c.zone == 0 for c in layout.crops)
+    again = client.post(
+        "/api/zone", json={"kit": "farm", "kind": "farm_plot", "width": 9, "height": 5}
+    )
+    assert again.json() == plot
+    # Past its largest, a zone that can't be sized, and a house, which places as a building.
+    for body in (
+        {"kit": "farm", "kind": "farm_plot", "width": 17, "height": 5},
+        {"kit": "dungeon", "kind": "shrine", "width": 6, "height": 4},
+        {"kit": "farm", "kind": "house", "width": 5, "height": 4},
+        {"kit": "dungeon", "kind": "farm_plot", "width": 6, "height": 4},
+    ):
+        assert client.post("/api/zone", json=body).status_code == 422, body
+    shrine = client.post(
+        "/api/zone", json={"kit": "dungeon", "kind": "shrine", "width": 5, "height": 4}
+    )
+    assert shrine.status_code == 200 and shrine.json()["kind"] == "shrine"
+
+
 def test_draw_returns_the_tiles_the_export_uses(make_spec):
     spec = make_spec(kit="dungeon", objects=[{"kind": "guard", "count": 1}])
     game_map = client.post(
@@ -114,8 +142,8 @@ def test_draw_returns_the_tiles_the_export_uses(make_spec):
     assert drawing["prop_sizes"] == {kind: list(size) for kind, size in sizes.items()}
     assert drawing["prop_sizes"]["grave"] == [1, 2]
     # So the editor can offer what the kit places.
-    listed = [p.model_dump(mode="json") for p in placeables("dungeon")]
-    assert drawing["placeables"] == listed
+    listed = placeables("dungeon", api._zone_layouts("dungeon"))
+    assert drawing["placeables"] == [p.model_dump(mode="json") for p in listed]
     assert drawing["zones"] == load_tileset().kits["dungeon"].zone_kinds
     grave = next(p for p in drawing["placeables"] if p["kind"] == "grave")
     assert (grave["layer"], grave["size"], len(grave["tiles"])) == ("prop", [1, 2], 2)

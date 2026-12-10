@@ -106,6 +106,34 @@ def test_a_prop_is_kept_at_its_top_left_cell_on_the_map():
     assert GameMap.model_validate({"width": 3, "height": 2, "tiles": tiles}).props == []
 
 
+def test_a_zone_holds_what_carries_its_index_and_never_partly_overlaps_another():
+    from app.models import Decor, MapZone, Prop
+
+    tiles = [[Tile.FLOOR] * 4 for _ in range(2)]
+    zones = [
+        MapZone(kind="plaza", cells=[(x, y) for x in range(3) for y in range(2)]),
+        MapZone(kind="shrine", cells=[(0, 0), (1, 0)], reach=[(0, 0), (0, 1)]),
+    ]
+    props = [Prop(kind="well", x=0, y=0, zone=1), Prop(kind="barrel", x=3, y=0)]
+    decor = [Decor(kind="sprout", x=2, y=1, zone=0)]
+    game_map = GameMap(width=4, height=2, tiles=tiles, props=props, decor=decor, zones=zones)
+    assert [p.zone for p in game_map.props] == [1, None]
+    assert GameMap.model_validate_json(game_map.model_dump_json()) == game_map
+    with pytest.raises(ValidationError, match="Prop at \\(0, 0\\) is in zone 1, which the map"):
+        GameMap(width=4, height=2, tiles=tiles, props=props, zones=zones[:1])
+    with pytest.raises(ValidationError, match="'plaza' and 'grove' partly overlap"):
+        GameMap(
+            width=4,
+            height=2,
+            tiles=tiles,
+            zones=[zones[0], MapZone(kind="grove", cells=[(2, 0), (3, 0)])],
+        )
+    with pytest.raises(ValidationError, match="zone 'grove' covers \\(4, 0\\), outside"):
+        GameMap(width=4, height=2, tiles=tiles, zones=[MapZone(kind="grove", cells=[(4, 0)])])
+    with pytest.raises(ValidationError):
+        Prop(kind="well", x=0, y=0, zone=-1)
+
+
 def test_decor_off_the_floor_is_dropped():
     from app.models import Decor
 
@@ -124,13 +152,6 @@ def test_a_map_saved_with_decor_no_kit_has_loads_without_it():
     assert game_map.decor == [Decor(kind="pine", x=1, y=0)]
 
 
-def test_a_map_saved_with_zones_loads_without_them():
-    tiles = [[Tile.FLOOR] * 4 for _ in range(4)]
-    zone = {"kind": "plaza", "x": 9, "y": 9, "width": 4, "height": 4}  # Off the map, too.
-    game_map = GameMap.model_validate({"width": 4, "height": 4, "tiles": tiles, "zones": [zone]})
-    assert "zones" not in game_map.model_dump()
-
-
 def test_buildings_cover_at_most_the_map():
     from app.models import Building
 
@@ -138,3 +159,12 @@ def test_buildings_cover_at_most_the_map():
     houses = [Building(x=0, y=0, width=3, height=3, door=1)] * 2
     with pytest.raises(ValidationError, match="buildings cover more cells than the map has"):
         GameMap(width=4, height=4, tiles=tiles, buildings=houses)
+
+
+def test_many_zones_on_one_cell_are_checked_pair_by_pair_up_the_nesting():
+    from app.models import MAX_OBJECTS, MapZone
+
+    tiles = [[Tile.FLOOR]]
+    # Each lies in the next, so a check of every pair would take some MAX_OBJECTS² / 2 of them.
+    zones = [MapZone(kind="plaza", cells=[(0, 0)])] * MAX_OBJECTS
+    assert len(GameMap(width=1, height=1, tiles=tiles, zones=zones).zones) == MAX_OBJECTS

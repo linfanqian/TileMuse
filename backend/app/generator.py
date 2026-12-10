@@ -16,7 +16,7 @@ nor do the props an arranged zone lays out.
 
 import heapq
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from random import Random
 from typing import get_args
 
@@ -32,6 +32,7 @@ from app.models import (
     GameMap,
     Ground,
     MapObject,
+    MapZone,
     Prop,
     Tile,
     Zone,
@@ -84,7 +85,7 @@ def generate(spec: MapSpec, rng: Random) -> GameMap:
 
 
 def _generate(spec: MapSpec, rng: Random) -> tuple[GameMap, list[Zone]]:
-    """The map, and the zones it was laid out in, which the map doesn't keep."""
+    """The map, and the zones it was laid out in."""
     total = sum(o.count for o in spec.objects)
     best, best_zones, best_misses = _layout(spec, rng)
     for attempt in range(2, ATTEMPTS + 1):
@@ -95,7 +96,88 @@ def _generate(spec: MapSpec, rng: Random) -> tuple[GameMap, list[Zone]]:
         game_map, zones, misses = _layout(spec, rng)
         if misses < best_misses:
             best, best_zones, best_misses = game_map, zones, misses
-    return best.model_copy(update={"decor": _decorate(spec, rng, best, best_zones)}), best_zones
+    decorated = best.model_copy(update={"decor": _decorate(spec, rng, best, best_zones)})
+    return _zoned(spec, decorated, best_zones), best_zones
+
+
+def _zoned(spec: MapSpec, game_map: GameMap, zones: list[Zone]) -> GameMap:
+    """The map with the zones it filled in, and what lies within each one's cells in it. A house
+    or pen covers its building, and the rest the cells of their box their shape covers. A zone
+    whose fill left nothing there is dropped: a house or pen with no building, an arranged zone
+    with no mark, a plaza with no landmark, a plot with no tilled cell. Its reach is the cells
+    its fill put the player's goal on, then the cells beside them; a building's door is checked
+    on its own, and a grove has none."""
+    tileset = load_tileset()
+    sizes = tileset.prop_sizes(spec.kit)
+    landmarks = set(tileset.kits[spec.kit].landmarks)
+    tilled = {
+        (x, y)
+        for y, row in enumerate(game_map.ground or [])
+        for x, g in enumerate(row)
+        if g == Ground.TILLED
+    }
+    kept: list[MapZone] = []
+    for zone in zones:
+        entry = tileset.zone(spec.kit, zone.kind)
+        rect = set(_shaped(spec, zone))
+        if entry.fill in ("house", "pen"):
+            home = next((b for b in game_map.buildings if set(_cells(b)) <= rect), None)
+            if home:
+                kept.append(MapZone(kind=zone.kind, cells=_cells(home)))
+            continue
+        spot = (
+            next(
+                (c for p in game_map.props if p.kind == entry.mark
+                 for c in [prop_cells([p], sizes)] if c <= rect),
+                set(),
+            )
+            if entry.fill == "arrange"
+            else {(d.x, d.y) for d in game_map.decor if d.kind in landmarks} & rect
+            if entry.fill == "landmark"
+            else tilled & rect
+            if entry.fill == "tilled"
+            else set()
+        )  # fmt: skip
+        if not spot and entry.fill != "grove":
+            continue
+        beside = {n for c in spot for n in neighbors(c)} - spot
+        reach = [*sorted(spot, key=_reading), *sorted(beside, key=_reading)]
+        kept.append(MapZone(kind=zone.kind, cells=sorted(rect, key=_reading), reach=reach))
+    covers = {c: i for i, z in enumerate(kept) for c in z.cells}
+
+    def zone_of(cells: Iterable[Cell]) -> int | None:
+        found = {covers.get(c) for c in cells}
+        return found.pop() if len(found) == 1 else None
+
+    def join[T: (MapObject, Building, Animal, Crop, Decor, Prop)](
+        things: list[T], cells: Callable[[T], Iterable[Cell]]
+    ) -> list[T]:
+        return [t.model_copy(update={"zone": zone_of(cells(t))}) for t in things]
+
+    def one(t: MapObject | Animal | Crop | Decor) -> list[Cell]:
+        return [(t.x, t.y)]
+
+    return game_map.model_copy(
+        update={
+            "objects": join(game_map.objects, one),
+            "buildings": join(game_map.buildings, _cells),
+            "animals": join(game_map.animals, one),
+            "crops": join(game_map.crops, one),
+            "decor": join(game_map.decor, one),
+            "props": join(game_map.props, lambda p: prop_cells([p], sizes)),
+            "zones": kept,
+        }
+    )
+
+
+def _reading(cell: Cell) -> tuple[int, int]:
+    """A cell's place in reading order: top row first, then left to right."""
+    return cell[1], cell[0]
+
+
+def _steps(a: Cell, b: Cell) -> int:
+    """How many steps apart two cells are, along rows and columns."""
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
 Layout = tuple[GameMap, list[Zone], tuple[int, int, int, int]]
@@ -137,8 +219,8 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
     taken = bare | objects | {c for b in game_map.buildings for c in _cells(b)}
     taken |= prop_cells(game_map.props, sizes)
     taken |= {(c.x, c.y) for c in game_map.crops}
-    grove = {c for z in zones if _fill(spec, z.kind) == "grove" for c in _cells(z)}
-    zoned = {c for z in zones for c in _cells(z)}
+    grove = {c for z in zones if _fill(spec, z.kind) == "grove" for c in _shaped(spec, z)}
+    zoned = {c for z in zones for c in _shaped(spec, z)}
     doors = {(x, y) for y in range(h) for x in range(w) if tiles[y][x] == Tile.DOOR}
     beside = {n for c in objects | doors for n in neighbors(c)} | {
         _front(b) for b in game_map.buildings
@@ -160,10 +242,10 @@ def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) 
     for zone in zones:
         if _fill(spec, zone.kind) != "landmark":
             continue
-        mid = zone.x + zone.width // 2
-        spots = [c for c in _cells(zone) if c in floor and c not in taken | beside]
+        mid = zone.x + zone.width // 2, zone.y + zone.height // 2
+        spots = [c for c in _shaped(spec, zone) if c in floor and c not in taken | beside]
         if spots and (landmark := pick(landmarks)):
-            decor[min(spots, key=lambda c: (c[1], abs(c[0] - mid), c[0]))] = landmark
+            decor[min(spots, key=lambda c: (_steps(c, mid), _reading(c)))] = landmark
     for cell in sorted(floor - taken - (zoned - grove), key=lambda c: (c[1], c[0])):
         near_edge = max(0.0, 1 - (edge.get(cell, w) - 1) / EDGE_REACH)
         if cell in grove:
@@ -414,10 +496,11 @@ def _furnish_zones(
     if not any(e.fill == "arrange" for e in entries):
         return []
     sizes = tileset.prop_sizes(spec.kit)
+    arranged = [z for z, e in zip(zones, entries, strict=True) if e.fill == "arrange"]
     props = [
         (prop, prop.kind == entry.mark)
-        for zone, entry in zip(zones, entries, strict=True)
-        if entry.fill == "arrange"
+        for zone in arranged
+        for entry in [tileset.zone(spec.kit, zone.kind)]
         for prop in _arrange(zone, entry, sizes, rng)
     ]
     blocking = tileset.blocking_props(spec.kit)
@@ -556,6 +639,15 @@ def _piece_spots(
 def _fill(spec: MapSpec, kind: str) -> str:
     """How a zone of this kind fills in, in the spec's kit."""
     return load_tileset().zone(spec.kit, kind).fill
+
+
+def _shaped(spec: MapSpec, zone: Zone) -> list[Cell]:
+    """The cells of its box a zone covers, by its kit's shape for it."""
+    cells = _cells(zone)
+    if load_tileset().zone(spec.kit, zone.kind).shape == "box" or min(zone.width, zone.height) < 3:
+        return cells
+    right, bottom = zone.x + zone.width - 1, zone.y + zone.height - 1
+    return [(x, y) for x, y in cells if x not in (zone.x, right) or y not in (zone.y, bottom)]
 
 
 def _cells(zone: Zone | Building) -> list[Cell]:

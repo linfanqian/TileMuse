@@ -85,6 +85,14 @@ export const generate = (spec: MapSpec, seed: number) =>
 export const drawMap = (kit: Kit, map: GameMap) =>
   post('/api/draw', { kit, map })
 
+// A zone the editor can place, laid out at a size, or null if nothing fits in it.
+export const layoutZone = (
+  kit: Kit,
+  kind: ZoneKind,
+  width: number,
+  height: number,
+) => post('/api/zone', { kit, kind, width, height })
+
 // The sheet that `Drawing` tile ids point into.
 export const TILESHEET_URL = '/api/tilesheet.png'
 

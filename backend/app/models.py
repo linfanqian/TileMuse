@@ -1,5 +1,6 @@
 """Shared contracts between pipeline stages. Imports nothing from app but kits."""
 
+import itertools
 from enum import IntEnum
 from typing import Annotated, Any, Literal, Self, get_args
 
@@ -35,12 +36,13 @@ class MapObject(BaseModel):
     kind: str
     x: int
     y: int
+    # The zone it is in, by index into the map's zones.
+    zone: int | None = Field(default=None, ge=0)
 
 
 class Zone(BaseModel):
-    """An area with a purpose, like a house lot or a farm plot: a rectangle of floor, from its
-    top-left cell. The generator lays a map out in zones and fills each in, but a map doesn't
-    keep them: what is in a zone stands for it."""
+    """Where the generator fills in a zone, like a house lot or a farm plot: a rectangle of floor,
+    from its top-left cell. The map keeps what it fills in as a MapZone."""
 
     kind: str
     x: int
@@ -58,6 +60,8 @@ class Animal(BaseModel):
     kind: AnimalKind
     x: int
     y: int
+    # The zone it is in, by index into the map's zones.
+    zone: int | None = Field(default=None, ge=0)
 
 
 BuildingKind = Literal["house", "pen"]
@@ -80,6 +84,8 @@ class Building(BaseModel):
     width: int = Field(ge=1)
     height: int = Field(ge=1)
     door: int = Field(ge=0)
+    # The zone it is in, by index into the map's zones.
+    zone: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def check_door(self) -> Self:
@@ -111,6 +117,8 @@ class Crop(BaseModel):
     stage: int = Field(ge=1, le=CROP_STAGES)
     x: int
     y: int
+    # The zone it is in, by index into the map's zones.
+    zone: int | None = Field(default=None, ge=0)
 
 
 DecorKind = Literal[kit_names("decor")]
@@ -124,6 +132,8 @@ class Decor(BaseModel):
     kind: DecorKind
     x: int
     y: int
+    # The zone it is in, by index into the map's zones.
+    zone: int | None = Field(default=None, ge=0)
 
 
 PropKind = Literal[kit_names("props")]
@@ -137,6 +147,20 @@ class Prop(BaseModel):
     kind: PropKind
     x: int
     y: int
+    # The zone it is in, by index into the map's zones.
+    zone: int | None = Field(default=None, ge=0)
+
+
+class MapZone(BaseModel):
+    """A zone of the map: a group of things with a purpose, like a library's shelves and table or
+    a pen and its sheep, and the cells it covers, in any shape. What is in it, all within its
+    cells, carries its index in the map's zones as `zone`, and the ground on its cells goes with
+    it. A zone may lie within another's cells, but never partly. The player must be able to reach
+    one of its `reach` cells, if it has any, the first of them standing for it."""
+
+    kind: str = Field(min_length=1, max_length=40)
+    cells: list[tuple[int, int]] = Field(min_length=1, max_length=MAX_OBJECTS)
+    reach: list[tuple[int, int]] = Field(default=[], max_length=MAX_OBJECTS)
 
 
 # What surrounds the map: the kit's walls, or its forest pieces drawn as walls.
@@ -159,6 +183,7 @@ class GameMap(BaseModel):
     crops: list[Crop] = Field(default=[], max_length=MAX_OBJECTS)
     decor: list[Decor] = Field(default=[], max_length=MAX_OBJECTS)
     props: list[Prop] = Field(default=[], max_length=MAX_OBJECTS)
+    zones: list[MapZone] = Field(default=[], max_length=MAX_OBJECTS)
 
     @model_validator(mode="before")
     @classmethod
@@ -188,6 +213,42 @@ class GameMap(BaseModel):
         kinds = get_args(DecorKind)
         return [d for d in decor if not isinstance(d, dict) or d.get("kind") in kinds]
 
+    def _check_zones(self) -> None:
+        things = [
+            *self.objects,
+            *self.buildings,
+            *self.animals,
+            *self.crops,
+            *self.decor,
+            *self.props,
+        ]
+        for thing in things:
+            if thing.zone is not None and thing.zone >= len(self.zones):
+                raise ValueError(
+                    f"{type(thing).__name__} at ({thing.x}, {thing.y}) is in zone {thing.zone}, "
+                    "which the map lacks"
+                )
+        if sum(len(z.cells) for z in self.zones) > MAX_OBJECTS:
+            raise ValueError("the zones cover too many cells")
+        covers: dict[tuple[int, int], list[int]] = {}
+        for i, zone in enumerate(self.zones):
+            for x, y in zone.cells:
+                if not (0 <= x < self.width and 0 <= y < self.height):
+                    raise ValueError(f"zone {zone.kind!r} covers ({x}, {y}), outside the map")
+                covers.setdefault((x, y), []).append(i)
+        cells = [set(z.cells) for z in self.zones]
+        # The zones on a cell must each lie within the next larger, so only those pairs are
+        # checked: at most one per zone on each cell.
+        pairs = {
+            (a, b)
+            for zs in covers.values()
+            for a, b in itertools.pairwise(sorted(zs, key=lambda i: (len(cells[i]), i)))
+        }
+        for a, b in pairs:
+            if not cells[a] <= cells[b]:
+                kinds = self.zones[min(a, b)].kind, self.zones[max(a, b)].kind
+                raise ValueError(f"zones {kinds[0]!r} and {kinds[1]!r} partly overlap")
+
     @model_validator(mode="after")
     def check_shape(self) -> Self:
         for name, grid in (
@@ -211,6 +272,7 @@ class GameMap(BaseModel):
         for prop in self.props:
             if not (0 <= prop.x < self.width and 0 <= prop.y < self.height):
                 raise ValueError(f"prop {prop.kind!r} at ({prop.x}, {prop.y}) is outside the map")
+        self._check_zones()
         # Decor only stands on floor: painting a wall, door or void over it clears it.
         self.decor = [d for d in self.decor if self.tiles[d.y][d.x] == Tile.FLOOR]
         for b in self.buildings:
@@ -241,3 +303,52 @@ class Violation(BaseModel):
 class Explanation(BaseModel):
     code: str
     text: str
+
+
+def cut_zone(game_map: GameMap, index: int) -> GameMap:
+    """A zone of the map as a map of its own: the box around its cells, all floor, with the ground
+    on its cells and what is in it, from the box's top-left cell. It is the first of its zones,
+    and the zones within it follow."""
+    zone = game_map.zones[index]
+    inside = set(zone.cells)
+    left, top = min(x for x, _ in inside), min(y for _, y in inside)
+    width = max(x for x, _ in inside) - left + 1
+    height = max(y for _, y in inside) - top + 1
+    kept = [index] + [
+        i for i, z in enumerate(game_map.zones) if i != index and set(z.cells) <= inside
+    ]
+    renumber = {old: new for new, old in enumerate(kept)}
+
+    def moved[T: (MapObject, Building, Animal, Crop, Decor, Prop)](things: list[T]) -> list[T]:
+        return [
+            t.model_copy(update={"x": t.x - left, "y": t.y - top, "zone": renumber[t.zone]})
+            for t in things
+            if t.zone in renumber
+        ]
+
+    def shifted(cells: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        return [(x - left, y - top) for x, y in cells]
+
+    ground = game_map.ground and [
+        [
+            game_map.ground[y + top][x + left] if (x + left, y + top) in inside else Ground.GRASS
+            for x in range(width)
+        ]
+        for y in range(height)
+    ]
+    return GameMap(
+        width=width,
+        height=height,
+        tiles=[[Tile.FLOOR] * width for _ in range(height)],
+        ground=ground or None,
+        objects=moved(game_map.objects),
+        buildings=moved(game_map.buildings),
+        animals=moved(game_map.animals),
+        crops=moved(game_map.crops),
+        decor=moved(game_map.decor),
+        props=moved(game_map.props),
+        zones=[
+            MapZone(kind=z.kind, cells=shifted(z.cells), reach=shifted(z.reach))
+            for z in (game_map.zones[i] for i in kept)
+        ],
+    )

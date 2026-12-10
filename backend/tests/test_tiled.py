@@ -19,7 +19,7 @@ from app.models import (
 from app.spec import ObjectKind
 from app.tiled import FIRST_GID, to_tiled
 from app.tileset import load_tileset
-from app.walkable import BLOCKING_KINDS
+from app.walkable import BLOCKING_KINDS, prop_cells
 
 TILESET = load_tileset()
 ENTRIES = {e.name: e for e in TILESET.catalog.entries}
@@ -277,13 +277,16 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
 @pytest.mark.parametrize("kit_name", list(TILESET.kits))
 def test_each_placeable_shows_the_tiles_it_draws(kit_name):
     kit = TILESET.kits[kit_name]
-    listed = placeables(kit_name)
+    from app.api import _zone_layouts
+
+    listed = placeables(kit_name, _zone_layouts(kit_name))
     fills = {z.fill for z in kit.zones.values()}
     buildings = [k for k in BUILDING_SIZES if k in fills]
     assert [(p.layer, p.kind) for p in listed] == [
         *(("object", k.value) for k in kit.objects),
         *(("building", k) for k in buildings),
         *(("animal", k) for k in kit.animals),
+        *(("zone", k) for k, z in kit.zones.items() if z.fill not in BUILDING_SIZES),
         *(("prop", k) for k in kit.props),
         *(("decor", k) for k in kit.decor),
     ]
@@ -316,6 +319,28 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
             ]
             assert drawn == p.tiles, p.kind
             continue
+        if p.layer == "zone":
+            layout = p.layout
+            assert (layout.width, layout.height) == p.size
+            assert layout.zones[0].kind == p.kind
+            entry = TILESET.zone(kit_name, p.kind)
+            assert (p.smallest, p.largest, p.shape) == (entry.smallest, entry.largest, entry.shape)
+            assert p.blocking == any(
+                q.kind in TILESET.blocking_props(kit_name) for q in layout.props
+            ) or any(d.kind in TILESET.blocking_decor(kit_name) for d in layout.decor)
+            drawing = draw(layout, kit_name)
+            w, h = p.size
+            drawn = [
+                next(
+                    layer[dy + drawing.shift][dx]
+                    for layer in (drawing.walls, drawing.scenery, drawing.decor, drawing.floor)
+                    if layer[dy + drawing.shift][dx] is not None
+                )
+                for dy in range(h)
+                for dx in range(w)
+            ]
+            assert drawn == p.tiles, p.kind
+            continue
         if p.layer == "animal":
             animal = Animal(kind=p.kind, x=x, y=y)
             game_map = GameMap(width=W, height=H, tiles=floor, animals=[animal])
@@ -337,6 +362,32 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
             for dx in range(w)
         ]
         assert drawn == p.tiles, p.kind
+
+
+def test_a_zone_to_place_is_cut_from_a_map_it_fills_the_same_each_time():
+    from app.api import _zone_layout, _zone_layouts
+
+    (shrine,) = [z for z in _zone_layouts("dungeon") if z.zones[0].kind == "shrine"]
+    w, h = TILESET.zone("dungeon", "shrine").size
+    assert (shrine.width, shrine.height) == (w, h)
+    assert shrine == _zone_layout.__wrapped__("dungeon", "shrine", w, h)
+    zone = shrine.zones[0]
+    assert sorted(zone.cells) == [(x, y) for x in range(w) for y in range(h)]
+    sizes = TILESET.prop_sizes("dungeon")
+    assert shrine.props and all(p.zone == 0 for p in shrine.props)
+    assert {c for p in shrine.props for c in prop_cells([p], sizes)} <= set(zone.cells)
+    mark = next(p for p in shrine.props if p.kind == "well")
+    assert zone.reach[0] == (mark.x, mark.y)
+
+
+@pytest.mark.parametrize("kit_name", list(TILESET.kits))
+def test_every_kit_has_zones_to_place(kit_name):
+    from app.api import _zone_layouts
+
+    zones = [p for p in placeables(kit_name, _zone_layouts(kit_name)) if p.layer == "zone"]
+    assert len(zones) >= 2
+    things = [(len(p.layout.props) + len(p.layout.decor) + len(p.layout.crops)) for p in zones]
+    assert all(n >= 1 for n in things), [p.kind for p in zones]
 
 
 def test_only_outdoor_kits_place_buildings_and_animals():
