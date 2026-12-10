@@ -1076,6 +1076,30 @@ test('decor moves onto open floor only, and a house cannot land on it', () => {
   expect(onChange).not.toHaveBeenCalled()
 })
 
+test('clicking a tree inside a selected grove moves the grove', () => {
+  const grove: GameMap = {
+    ...farm,
+    buildings: [],
+    decor: [{ kind: 'pine', x: 2, y: 1, zone: 0 }],
+    zones: [
+      {
+        kind: 'grove',
+        cells: [
+          [1, 1],
+          [2, 1],
+        ],
+        reach: [],
+      },
+    ],
+  }
+  const { onChange, cell } = setup(grove)
+  fireEvent.click(cell(1, 1))
+  fireEvent.click(cell(2, 1))
+  expect(onChange.mock.lastCall?.[0].decor).toEqual([
+    { kind: 'pine', x: 3, y: 1, zone: 0 },
+  ])
+})
+
 test('erase takes decor away, and does nothing on a bare cell', () => {
   const { onChange, cell, tool } = setup(farm)
   tool('erase')
