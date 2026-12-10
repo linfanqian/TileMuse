@@ -313,7 +313,6 @@ def tool_tiles(kit_name: str, boundary: Boundary = "wall") -> dict[str, list[int
     gap = entries[kit.grass[0] if kit.grass else kit.floor].id
     doors = {side: entries[name].parts or [entries[name].id] for side, name in edge.doors.items()}
     return {
-        "floor": [entries[kit.floor].id],
         "wall": [_lowest(entries[edge.walls["bottom"]])],
         "door": doors.get("top", [gap]),
         **{f"door_{side}": doors[side] for side in ("bottom", "left", "right") if side in doors},
