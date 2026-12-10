@@ -2048,7 +2048,9 @@ test('a typed zoom percent goes to the nearest whole-pixel cell size, within the
   fireEvent.click(door())
   expect([cellSize(), zoomLevel()]).toEqual(['16px', '50%'])
   expect(onChange).not.toHaveBeenCalled()
-  fireEvent.mouseDown(door())
+  // One that leaves the zoom as it is doesn't hold the press back.
+  zoomField().focus()
+  fireEvent.change(zoomField(), { target: { value: '50' } })
   fireEvent.mouseUp(window)
   fireEvent.click(door())
   expect(onChange).toHaveBeenCalled()

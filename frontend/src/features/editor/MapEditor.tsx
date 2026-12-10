@@ -438,11 +438,15 @@ export default function MapEditor({
   const percent = Math.round((cell / CELL) * 100)
   // Zooms to a typed percent: the nearest whole percent, then the nearest whole-pixel cell,
   // which the field then shows. Anything but a number leaves the zoom as it is.
+  function typedCell(text: string): number | null {
+    const typed = Number(text.trim().replace(/%$/, ''))
+    if (text.trim() === '' || !Number.isFinite(typed)) return null
+    return clampCell(Math.round((Math.round(typed) / 100) * CELL))
+  }
   function zoomToPercent(text: string) {
     setZoomDraft(null)
-    const typed = Number(text.trim().replace(/%$/, ''))
-    if (text.trim() === '' || !Number.isFinite(typed)) return
-    zoomTo(Math.round((Math.round(typed) / 100) * CELL))
+    const next = typedCell(text)
+    if (next !== null) zoomTo(next)
   }
   const zoomOut = () => zoomTo(ZOOM_STEPS.findLast((c) => c < cell) ?? MIN_CELL)
 
@@ -574,9 +578,9 @@ export default function MapEditor({
     stroked.current = false
     // A press may keep focus where it is, so the zoom field is left by hand, which applies it.
     // A typed zoom resizes the grid, so that press does nothing else.
-    const zooms = zoomDraft !== null
+    const next = zoomDraft === null ? null : typedCell(zoomDraft)
     zoomField.current?.blur()
-    if (zooms) {
+    if (next !== null && next !== cell) {
       event.preventDefault()
       stroked.current = true
       return
