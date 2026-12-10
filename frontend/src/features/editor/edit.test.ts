@@ -1561,6 +1561,28 @@ test("a paved zone can't be placed on tilled ground, and keeps its paving under 
   ).toEqual([0, 3, 3, 3, 0])
 })
 
+test('a paved zone takes its paving with it from a zone holding another paved zone', () => {
+  const row = (kind: string, w: number, ground: 0 | 3) =>
+    zoned(kind, {
+      ...layout(
+        kind,
+        [w, 1],
+        Array.from({ length: w }, (_, i): [number, number] => [i, 0]),
+      ),
+      ground: [Array<0 | 3>(w).fill(ground)],
+    })
+  const grass = open.tiles.map((r) => r.map((): 0 | 3 => 0))
+  const yard = placePiece({ ...open, ground: grass }, row('yard', 5, 0), 0, 1)
+  const one = placePiece(yard, row('plaza', 1, 3), 0, 1)
+  const both = placePiece(one, row('plaza', 1, 3), 4, 1)
+  expect(both.zones).toHaveLength(3)
+  const moved = movePieces(both, pieceAt(both, 0, 1), 2, 0)
+  expect(moved.ground![1].slice(0, 5)).toEqual([0, 0, 3, 0, 3])
+  expect(
+    erasePieces(moved, pieceAt(moved, 2, 1)).ground![1].slice(0, 5),
+  ).toEqual([0, 0, 0, 0, 3])
+})
+
 test("a pen's zone carries a zone all in its yard; no zone crosses a fence or house", () => {
   const sizes = { grave: [1, 2] as [number, number] }
   const box = (w: number): [number, number][] =>

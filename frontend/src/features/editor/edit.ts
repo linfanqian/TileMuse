@@ -1129,9 +1129,20 @@ export function zonePieces(given: GameMap, z: number): Pieces {
         ),
     )
     .sort((a, b) => a.cells.length - b.cells.length)[0]
+  // The ground on its own cells, not those of the zones in it, this one among them.
+  const aroundKeys = around ? zoneKeys(around) : new Set<string>()
+  const nested = new Set(
+    map.zones
+      .filter(
+        (other) =>
+          other !== around &&
+          other.cells.every(([x, y]) => aroundKeys.has(cellKey(x, y))),
+      )
+      .flatMap((other) => other.cells.map(([x, y]) => cellKey(x, y))),
+  )
   const aroundGround = new Set(
     (around?.cells ?? [])
-      .filter(([x, y]) => !own.has(cellKey(x, y)))
+      .filter(([x, y]) => !nested.has(cellKey(x, y)))
       .map(groundAt),
   )
   const inZone = (list: Zoned[]) =>
