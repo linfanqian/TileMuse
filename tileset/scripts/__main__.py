@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import tempfile
 from collections.abc import Callable
@@ -137,9 +138,15 @@ def _cmd_install(
         pack_name = default_pack
 
     grid = render_numbered_grid(result.tiles)
-    preview_path = args.preview or (Path(tempfile.gettempdir()) / f"{pack_name}_grid.png")
-    preview_path.parent.mkdir(parents=True, exist_ok=True)
-    grid.save(preview_path)
+    if args.preview:
+        preview_path = args.preview
+        preview_path.parent.mkdir(parents=True, exist_ok=True)
+        grid.save(preview_path)
+    else:
+        fd, raw_path = tempfile.mkstemp(prefix=f"{pack_name}_grid_", suffix=".png")
+        preview_path = Path(raw_path)
+        with os.fdopen(fd, "wb") as handle:
+            grid.save(handle, format="PNG")
     print_fn(f"Saved numbered tile grid for reference: {preview_path}")
 
     existing = existing_catalog_entries(root)
@@ -181,11 +188,22 @@ def _cmd_install(
         print_fn(f"Rendered sample room preview: {args.sample_preview}")
 
     if not args.skip_gen_api and root.resolve() == TILESET_ROOT.resolve():
-        print_fn("Syncing frontend/src/api/schema.d.ts...")
-        sync_frontend_api(REPO_ROOT)
-        print_fn("Updated frontend/src/api/schema.d.ts.")
+        _try_sync_frontend_api(print_fn)
 
     return 0
+
+
+def _try_sync_frontend_api(print_fn: Callable[[str], None]) -> None:
+    print_fn("Syncing frontend/src/api/schema.d.ts...")
+    try:
+        sync_frontend_api(REPO_ROOT)
+    except (RuntimeError, OSError) as exc:
+        print_fn(
+            f"Warning: could not update frontend/src/api/schema.d.ts ({exc}). "
+            "Run `npm run gen:api` in frontend/ when ready."
+        )
+    else:
+        print_fn("Updated frontend/src/api/schema.d.ts.")
 
 
 def _cmd_uninstall(
@@ -206,9 +224,7 @@ def _cmd_uninstall(
     print_fn(f"Uninstalled pack {pack.name!r} (removed kits: {kits_note}).")
 
     if not args.skip_gen_api and root.resolve() == TILESET_ROOT.resolve():
-        print_fn("Syncing frontend/src/api/schema.d.ts...")
-        sync_frontend_api(REPO_ROOT)
-        print_fn("Updated frontend/src/api/schema.d.ts.")
+        _try_sync_frontend_api(print_fn)
 
     return 0
 
@@ -279,7 +295,7 @@ def main(
     p_uninst.add_argument(
         "--force",
         action="store_true",
-        help="Allow uninstalling built-in packs or packs referenced by other kits",
+        help="Allow uninstalling built-in packs (packs still referenced by other kits cannot be removed)",
     )
     p_uninst.add_argument("-y", "--yes", action="store_true", help="Skip confirmation prompt")
     p_uninst.add_argument(
