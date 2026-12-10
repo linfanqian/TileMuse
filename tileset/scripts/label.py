@@ -68,17 +68,44 @@ class _ClaudeTileEntry(BaseModel):
     tags: list[str] = Field(default_factory=list)
 
 
+class _ClaudeWalls(BaseModel):
+    top: int | None = None
+    bottom: int | None = None
+    left: int | None = None
+    right: int | None = None
+    corner_tl: int | None = None
+    corner_tr: int | None = None
+    corner_bl: int | None = None
+    corner_br: int | None = None
+    inner_tl: int | None = None
+    inner_tr: int | None = None
+    inner_bl: int | None = None
+    inner_br: int | None = None
+
+
+class _ClaudeDoors(BaseModel):
+    top: int | None = None
+    bottom: int | None = None
+    left: int | None = None
+    right: int | None = None
+
+
+class _ClaudeNamedTile(BaseModel):
+    kind: str
+    tile_id: int
+
+
 class _ClaudeKitDraft(BaseModel):
     floor: int | None = None
-    walls: dict[str, int] = Field(default_factory=dict)
-    doors: dict[str, int] = Field(default_factory=dict)
+    walls: _ClaudeWalls = Field(default_factory=_ClaudeWalls)
+    doors: _ClaudeDoors = Field(default_factory=_ClaudeDoors)
     player_spawn: int | None = None
     chest: int | None = None
     key: int | None = None
     enemy: list[int] = Field(default_factory=list)
     npc: list[int] = Field(default_factory=list)
-    props: dict[str, int] = Field(default_factory=dict)
-    decor: dict[str, int] = Field(default_factory=dict)
+    props: list[_ClaudeNamedTile] = Field(default_factory=list)
+    decor: list[_ClaudeNamedTile] = Field(default_factory=list)
 
 
 class _ClaudeLabelOutput(BaseModel):
@@ -214,10 +241,14 @@ def propose_with_claude(
             objects[role] = vals
 
     props = {
-        slugify(k): n for k, v in (kit_raw.get("props") or {}).items() if (n := ref(v)) is not None
+        slugify(item["kind"]): n
+        for item in (kit_raw.get("props") or [])
+        if (n := ref(item.get("tile_id"))) is not None
     }
     decor = {
-        slugify(k): n for k, v in (kit_raw.get("decor") or {}).items() if (n := ref(v)) is not None
+        slugify(item["kind"]): n
+        for item in (kit_raw.get("decor") or [])
+        if (n := ref(item.get("tile_id"))) is not None
     }
 
     return LabelProposal(

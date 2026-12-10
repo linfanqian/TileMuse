@@ -311,6 +311,31 @@ def test_props_and_decor_align_kind_with_blocking(tmp_path: Path):
     )
 
 
+def test_claude_label_output_schema_compatible_with_anthropic():
+    import anthropic
+    from tileset.scripts.label import _ClaudeLabelOutput
+
+    schema = anthropic.transform_schema(_ClaudeLabelOutput)
+    defs = schema.get("$defs", {})
+    assert set(defs["_ClaudeWalls"]["properties"]) == {
+        "top",
+        "bottom",
+        "left",
+        "right",
+        "corner_tl",
+        "corner_tr",
+        "corner_bl",
+        "corner_br",
+        "inner_tl",
+        "inner_tr",
+        "inner_bl",
+        "inner_br",
+    }
+    assert set(defs["_ClaudeDoors"]["properties"]) == {"top", "bottom", "left", "right"}
+    assert defs["_ClaudeKitDraft"]["properties"]["props"]["type"] == "array"
+    assert defs["_ClaudeKitDraft"]["properties"]["decor"]["type"] == "array"
+
+
 def test_install_pack_rolls_back_on_validation_failure(tmp_path: Path):
     work = _copy_tileset(tmp_path)
     before_packs = [p.name for p in load_packs(work)]
