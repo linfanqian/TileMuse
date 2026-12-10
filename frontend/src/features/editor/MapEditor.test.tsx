@@ -580,6 +580,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+// Whether the map's frame shows, rather than waiting for the kit's tiles.
+const frameShown = () =>
+  document.querySelector<HTMLElement>('.map-frame')!.style.opacity !== '0'
+
 // The canvas behind the map cells. Tool icons have canvases of their own.
 const mapCanvas = () =>
   document.querySelector<HTMLCanvasElement>('.map-frame canvas')
@@ -669,6 +673,20 @@ test('without the kit tiles, cells keep their colors and markers', async () => {
   expect(mapCanvas()).toBeNull()
   expect(cell(1, 1).textContent).toBe('P')
   expect(cell(0, 0).style.background).not.toBe('')
+  expect(frameShown()).toBe(true)
+})
+
+test('the map stays hidden until its first drawing paints, so its colors never flash', async () => {
+  stubCanvas()
+  let draw: (drawing: Drawing) => void = () => {}
+  vi.mocked(client.drawMap).mockReturnValue(
+    new Promise((resolve) => (draw = resolve)),
+  )
+  const { cell } = setup()
+  expect(frameShown()).toBe(false)
+  await act(async () => draw(drawingOf(start)))
+  await painted(cell(2, 1))
+  expect(frameShown()).toBe(true)
 })
 
 test('an edit shows at once, in color, until its drawing arrives', async () => {

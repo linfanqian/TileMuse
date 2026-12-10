@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -282,6 +283,13 @@ export default function MapEditor({
   // What the canvas shows right now, set by the canvas once it has painted. Null until then,
   // or if it can't paint, and then every cell is drawn in color.
   const [art, setArt] = useState<Drawn | null>(null)
+  // Whether the map shows yet: once its first drawing has painted, or the kit's tiles can't be
+  // had. Until then it is hidden, so a reload doesn't flash the cells' colors before the tiles.
+  const [ready, setReady] = useState(false)
+  const showArt = useCallback((shown: Drawn | null) => {
+    setArt(shown)
+    setReady(true)
+  }, [])
   // The map while a drag paints it. The drag reaches onChange as one edit, on release.
   const [stroke, setStroke] = useState<GameMap | null>(null)
   // The same map, read by pointer events that come before React redraws.
@@ -306,7 +314,7 @@ export default function MapEditor({
     let current = true
     drawMap(kit, saved).then(
       (drawing) => current && setDrawn({ map: saved, drawing }),
-      () => {},
+      () => current && setReady(true),
     )
     return () => {
       current = false
@@ -1327,6 +1335,7 @@ export default function MapEditor({
           style={{
             // A two-row top wall adds rows above the map, so the cells sit `shift` rows down.
             paddingTop: shift * cell,
+            opacity: ready ? undefined : 0,
           }}
         >
           {drawn && (
@@ -1334,7 +1343,7 @@ export default function MapEditor({
               drawn={drawn}
               hide={hide}
               cell={cell}
-              onPainted={setArt}
+              onPainted={showArt}
             />
           )}
           <div
