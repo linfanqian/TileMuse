@@ -51,10 +51,9 @@ dungeon:
   objects:
     player_spawn: adventurer_a
     chest: chest_closed
-    guard: knight_visor
-    cover: cardboard_box
     key: key
-    light: alarm_beacon
+    enemy: [hooded_bandit, cyclops, ghost, spider, bat, green_slime_ghost]
+    npc: [wizard, old_man]
   props:
     grave: grave_cross
     headstone: grave_headstone
@@ -295,10 +294,9 @@ town:
   objects:
     player_spawn: adventurer_a
     chest: chest_closed
-    guard: knight_visor
-    cover: farm_barrel
     key: key
-    light: alarm_beacon
+    enemy: [hooded_bandit]
+    npc: [old_man, princess, squire, wizard, ranger, knight_visor]
 
 farm:
   description: fenced yards with crops or animals
@@ -440,10 +438,9 @@ farm:
   objects:
     player_spawn: farmer
     chest: chest_closed
-    guard: knight_helmet
-    cover: hay_bale
     key: key
-    light: alarm_beacon
+    enemy: [rat, grey_rat]
+    npc: [farmer_hat]
 
 factory:
   description: metal interiors
@@ -473,10 +470,7 @@ factory:
   objects:
     player_spawn: factory_worker
     chest: cardboard_box
-    guard: robot_rover
-    cover: metal_bin
     key: key
-    light: alarm_beacon
   props:
     work_table: work_table_long
     machine_red: machine_red_a

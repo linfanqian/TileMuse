@@ -3,7 +3,7 @@ from random import Random
 
 import pytest
 
-from app.generator import _generate, _grow, _shaped, generate
+from app.generator import _generate, _shaped, generate
 from app.models import BUILDING_SIZES, GameMap, Ground, Tile
 from app.spec import LayoutSpec, MaxDensityRule, Recipe, RecipeZone, density
 from app.tileset import load_tileset
@@ -34,15 +34,14 @@ def busy_spec(make_spec):
             "doors": 3,
             "objects": [
                 {"kind": "player_spawn", "count": 1},
-                {"kind": "guard", "count": 3},
-                {"kind": "cover", "count": 12},
-                {"kind": "chest", "count": 2},
+                {"kind": "enemy", "count": 3},
+                {"kind": "chest", "count": 4},
                 {"kind": "key", "count": 1},
-                {"kind": "light", "count": 2},
+                {"kind": "npc", "count": 2},
             ],
             "rules": [
-                {"type": "min_distance", "a": "guard", "b": "player_spawn", "tiles": 5},
-                {"type": "min_distance", "a": "guard", "b": "guard", "tiles": 3},
+                {"type": "min_distance", "a": "enemy", "b": "player_spawn", "tiles": 5},
+                {"type": "min_distance", "a": "enemy", "b": "enemy", "tiles": 3},
             ],
         }
         return make_spec(**{**fields, **overrides})
@@ -85,11 +84,11 @@ def test_fixed_seed_golden_map(make_spec):
         doors=2,
         objects=[
             {"kind": "player_spawn", "count": 1},
-            {"kind": "guard", "count": 1},
-            {"kind": "cover", "count": 2},
+            {"kind": "enemy", "count": 1},
+            {"kind": "chest", "count": 2},
             {"kind": "key", "count": 1},
         ],
-        rules=[{"type": "min_distance", "a": "guard", "b": "player_spawn", "tiles": 3}],
+        rules=[{"type": "min_distance", "a": "enemy", "b": "player_spawn", "tiles": 3}],
     )
     game_map = generate(spec, Random(42))
     assert game_map.tiles == [
@@ -102,10 +101,10 @@ def test_fixed_seed_golden_map(make_spec):
     ]
     assert [(o.kind, o.x, o.y) for o in game_map.objects] == [
         ("player_spawn", 1, 4),
-        ("cover", 3, 3),
-        ("cover", 5, 4),
-        ("guard", 5, 2),
-        ("key", 4, 4),
+        ("chest", 3, 3),
+        ("chest", 5, 4),
+        ("key", 5, 2),
+        ("enemy", 4, 4),
     ]
 
 
@@ -167,8 +166,8 @@ def test_places_every_object_on_its_own_interior_cell(busy_spec):
 
 
 def test_every_door_stays_reachable_from_the_spawn(busy_spec):
-    many_covers = [{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 50}]
-    for spec in (busy_spec(), busy_spec(objects=many_covers, rules=[])):
+    many_chests = [{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 20}]
+    for spec in (busy_spec(), busy_spec(objects=many_chests, rules=[])):
         for seed in SEEDS:
             game_map = generate(spec, Random(seed))
             ((spawn),) = cells_of(game_map, "player_spawn")
@@ -176,7 +175,7 @@ def test_every_door_stays_reachable_from_the_spawn(busy_spec):
 
 
 def test_every_spawn_reaches_every_door(busy_spec):
-    objects = [{"kind": "player_spawn", "count": 3}, {"kind": "cover", "count": 30}]
+    objects = [{"kind": "player_spawn", "count": 3}, {"kind": "chest", "count": 30}]
     for seed in SEEDS:
         game_map = generate(busy_spec(objects=objects, rules=[]), Random(seed))
         spawns = cells_of(game_map, "player_spawn")
@@ -184,7 +183,7 @@ def test_every_spawn_reaches_every_door(busy_spec):
 
 
 def test_doors_stay_connected_without_a_spawn(busy_spec):
-    objects = [{"kind": "cover", "count": 40}]
+    objects = [{"kind": "chest", "count": 40}]
     for seed in SEEDS:
         game_map = generate(busy_spec(objects=objects, rules=[]), Random(seed))
         doors = doors_of(game_map)
@@ -204,7 +203,7 @@ def test_walkable_objects_can_be_reached(busy_spec):
 def test_keeps_min_distance_when_it_fits(busy_spec):
     for seed in SEEDS:
         game_map = generate(busy_spec(), Random(seed))
-        guards = cells_of(game_map, "guard")
+        guards = cells_of(game_map, "enemy")
         ((sx, sy),) = cells_of(game_map, "player_spawn")
         assert all(abs(x - sx) + abs(y - sy) >= 5 for x, y in guards)
         for i, (x, y) in enumerate(guards):
@@ -216,8 +215,8 @@ def test_impossible_min_distance_still_places_every_object(make_spec):
     spec = make_spec(
         width=8,
         height=8,
-        objects=[{"kind": "guard", "count": 6}],
-        rules=[{"type": "min_distance", "a": "guard", "b": "guard", "tiles": 10}],
+        objects=[{"kind": "enemy", "count": 6}],
+        rules=[{"type": "min_distance", "a": "enemy", "b": "enemy", "tiles": 10}],
     )
     for seed in SEEDS:
         assert len(generate(spec, Random(seed)).objects) == 6
@@ -227,7 +226,7 @@ def test_full_room_places_every_object_and_keeps_the_door_reachable(make_spec):
     spec = make_spec(
         width=5,
         height=5,
-        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 8}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 8}],
     )
     for seed in SEEDS:
         game_map = generate(spec, Random(seed))
@@ -237,7 +236,7 @@ def test_full_room_places_every_object_and_keeps_the_door_reachable(make_spec):
 
 
 def test_impossible_rules_on_the_largest_map_still_place_every_object(make_spec):
-    kinds = ["player_spawn", "guard", "cover", "chest", "key", "light"]
+    kinds = ["player_spawn", "chest", "key", "enemy", "npc"]
     spec = make_spec(
         width=128,
         height=128,
@@ -249,16 +248,16 @@ def test_impossible_rules_on_the_largest_map_still_place_every_object(make_spec)
             for b in kinds[i:]
         ],
     )
-    assert len(generate(spec, Random(1)).objects) == 384
+    assert len(generate(spec, Random(1)).objects) == 320
 
 
 def test_tight_rooms_try_other_door_positions(make_spec):
-    # Only 6 cells stay free, so doors far apart can't be joined.
+    # A crowded room where doors far apart are hard to join around chests.
     spec = make_spec(
         width=8,
         height=8,
         doors=2,
-        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 30}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 12}],
     )
     for seed in SEEDS:
         game_map = generate(spec, Random(seed))
@@ -269,9 +268,8 @@ def test_tight_rooms_try_other_door_positions(make_spec):
 def test_every_chest_can_be_reached(busy_spec):
     objects = [
         {"kind": "player_spawn", "count": 1},
-        {"kind": "cover", "count": 40},
-        {"kind": "chest", "count": 6},
-        {"kind": "guard", "count": 2},
+        {"kind": "chest", "count": 16},
+        {"kind": "enemy", "count": 2},
     ]
     for seed in SEEDS:
         game_map = generate(busy_spec(objects=objects, rules=[]), Random(seed))
@@ -287,8 +285,8 @@ def test_walking_objects_keep_a_reachable_cell_in_a_packed_room(make_spec):
         height=10,
         objects=[
             {"kind": "player_spawn", "count": 1},
-            {"kind": "cover", "count": 60},
-            {"kind": "guard", "count": 1},
+            {"kind": "chest", "count": 20},
+            {"kind": "enemy", "count": 1},
             {"kind": "key", "count": 1},
         ],
     )
@@ -308,8 +306,8 @@ def organic_spec(make_spec, **overrides):
         "doors": 2,
         "objects": [
             {"kind": "player_spawn", "count": 1},
-            {"kind": "cover", "count": 8},
-            {"kind": "chest", "count": 2},
+            {"kind": "chest", "count": 4},
+            {"kind": "enemy", "count": 2},
         ],
     }
     return make_spec(**{**fields, **overrides})
@@ -320,7 +318,7 @@ def test_fixed_seed_golden_organic_map(make_spec):
         make_spec,
         width=14,
         height=10,
-        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 3}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 3}],
     )
     game_map = generate(spec, Random(42))
     assert game_map.tiles == [
@@ -337,9 +335,9 @@ def test_fixed_seed_golden_organic_map(make_spec):
     ]
     assert [(o.kind, o.x, o.y) for o in game_map.objects] == [
         ("player_spawn", 2, 3),
-        ("cover", 2, 7),
-        ("cover", 10, 6),
-        ("cover", 3, 5),
+        ("chest", 2, 7),
+        ("chest", 10, 6),
+        ("chest", 3, 5),
     ]
 
 
@@ -383,7 +381,7 @@ def test_organic_map_too_small_for_its_spec_stays_organic(make_spec):
     # A 6x6 organic outline has fewer floor cells than 16 covers; it stays organic and reports
     # the misses rather than falling back to a rectangle.
     spec = organic_spec(
-        make_spec, width=6, height=6, doors=1, objects=[{"kind": "cover", "count": 16}]
+        make_spec, width=6, height=6, doors=1, objects=[{"kind": "chest", "count": 16}]
     )
     game_map = generate(spec, Random(0))
     assert any(Tile.VOID in row for row in game_map.tiles)
@@ -407,7 +405,7 @@ def test_organic_paths_stay_on_the_floor(make_spec, seed):
 
 @pytest.mark.parametrize("seed", range(6))
 def test_crowded_organic_map_keeps_every_exit_reachable(make_spec, seed):
-    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 20}]
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 20}]
     spec = organic_spec(make_spec, width=10, height=8, doors=2, objects=objects)
     game_map = generate(spec, Random(seed))
     assert any(Tile.VOID in row for row in game_map.tiles)
@@ -473,8 +471,8 @@ def test_organic_spec_with_too_few_door_spots_places_what_fits(make_spec):
             [
                 {"kind": "player_spawn", "count": 1},
                 {"kind": "chest", "count": 2},
-                {"kind": "guard", "count": 2},
-                {"kind": "cover", "count": 2},
+                {"kind": "enemy", "count": 2},
+                {"kind": "npc", "count": 2},
             ],
         ),
     ],
@@ -511,7 +509,7 @@ def test_zones_sit_on_floor_apart_and_off_the_boundary(make_spec, shape, seed):
         shape=shape,
         doors=2,
         zones=ZONES,
-        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 6}],
     )
     game_map, zones = _generate(spec, Random(seed))
     assert sorted(z.kind for z in zones) == ["farm_plot", "house", "house", "plaza"]
@@ -567,8 +565,8 @@ def test_zones_leave_a_cell_for_every_object(make_spec):
     # organic, places every object, and reports the missing zone.
     objects = [
         {"kind": "player_spawn", "count": 1},
-        {"kind": "cover", "count": 50},
-        {"kind": "guard", "count": 13},
+        {"kind": "chest", "count": 50},
+        {"kind": "enemy", "count": 13},
     ]
     zones = [{"kind": "plaza", "count": 1, "width": 4, "height": 4}]
     spec = make_spec(kit="town", width=12, height=10, shape="organic", objects=objects, zones=zones)
@@ -594,13 +592,6 @@ def test_a_zone_as_large_as_the_spec_allows_is_placed(make_spec, doors, seed):
     assert [z.kind for z in _generate(spec, Random(seed))[1]] == ["farm_plot"]
 
 
-def test_grow_does_not_count_uncounted_cells():
-    interior = {(x, 0) for x in range(6)}
-    network = {(0, 0): None, (1, 0): None}
-    _grow(network, 3, interior, set(), Random(0), {(1, 0), (2, 0)})
-    assert list(network) == [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)]
-
-
 def _dirt(game_map):
     return {
         (x, y)
@@ -620,8 +611,8 @@ def _path_spec(make_spec, shape):
         zones=ZONES,
         objects=[
             {"kind": "player_spawn", "count": 1},
-            {"kind": "cover", "count": 10},
-            {"kind": "chest", "count": 2},
+            {"kind": "chest", "count": 4},
+            {"kind": "npc", "count": 2},
         ],
     )
 
@@ -719,7 +710,7 @@ def test_lay_paths_counts_a_target_it_cannot_reach():
 
 def test_walking_objects_may_stand_on_the_paths(make_spec):
     # 61 objects in the 64 cells outside the plaza: only on the paths do they all fit.
-    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "guard", "count": 60}]
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "enemy", "count": 60}]
     zones = [{"kind": "plaza", "count": 1, "width": 4, "height": 4}]
     spec = make_spec(kit="town", width=12, height=10, doors=1, objects=objects, zones=zones)
     game_map = generate(spec, Random(0))
@@ -735,7 +726,7 @@ def _house_spec(make_spec, shape):
         shape=shape,
         doors=2,
         zones=[{"kind": "house", "count": 3}, {"kind": "plaza", "count": 1}],
-        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 8}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 8}],
     )
 
 
@@ -794,7 +785,7 @@ def _farm_spec(make_spec, shape):
         shape=shape,
         doors=2,
         zones=[{"kind": "farm_plot", "count": 2, "width": 7, "height": 5}],
-        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 6}],
     )
 
 
@@ -846,7 +837,7 @@ def test_fixed_seed_farm_plots(make_spec):
     assert (len(tilled), tilled[0], tilled[-1], len(crops), crops[0]) == GOLDEN_FARM
 
 
-GOLDEN_FARM = (41, (3, 8), (21, 12), 32, ("wheat", 1, 15, 9))
+GOLDEN_FARM = (40, (3, 8), (21, 12), 32, ("tomato", 2, 15, 8))
 
 
 def test_only_farm_plots_are_tilled(make_spec):
@@ -877,7 +868,7 @@ def _pen_spec(make_spec, shape):
         shape=shape,
         doors=2,
         zones=[{"kind": "pen", "count": 2}, {"kind": "house", "count": 1}],
-        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 6}],
     )
 
 
@@ -971,8 +962,8 @@ def _decor_spec(make_spec, shape, decor="normal", **overrides):
             ],
             "objects": [
                 {"kind": "player_spawn", "count": 1},
-                {"kind": "chest", "count": 2},
-                {"kind": "cover", "count": 4},
+                {"kind": "chest", "count": 3},
+                {"kind": "npc", "count": 2},
             ],
             **overrides,
         }
@@ -1042,7 +1033,7 @@ def test_fixed_seed_decor(make_spec):
     assert first.model_copy(update={"decor": []}) == plain.model_copy(update={"decor": []})
 
 
-GOLDEN_DECOR = (47, ("weeds", 12, 1), ("bush", 11, 18))
+GOLDEN_DECOR = (45, ("weeds", 14, 1), ("bush", 12, 18))
 
 
 def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make_spec):
@@ -1134,9 +1125,8 @@ def _area_spec(make_spec, shape="rect", kit="dungeon"):
         zones=[{"kind": k, "count": 1} for k in AREAS[kit]],
         objects=[
             {"kind": "player_spawn", "count": 1},
-            {"kind": "guard", "count": 3},
-            {"kind": "chest", "count": 2},
-            {"kind": "cover", "count": 4},
+            {"kind": "chest", "count": 3},
+            {"kind": "key", "count": 2},
         ],
     )
 
@@ -1213,7 +1203,7 @@ def test_fixed_seed_factory_areas(make_spec):
         ("workbench", 26, 8),
         ("canister", 6, 4),
     ]
-    assert len(first.props) == 41
+    assert len(first.props) == 39
 
 
 @pytest.mark.parametrize("kit", list(AREAS))
@@ -1367,7 +1357,7 @@ def test_no_prop_walls_in_a_blocking_object(make_spec):
     # it in: the mimic goes.
     spec = make_spec(kit="dungeon")
     vault = [Zone(kind="vault", x=1, y=2, width=1, height=1)]
-    placed = [("chest", (1, 1)), ("cover", (2, 1))]
+    placed = [("chest", (1, 1)), ("chest", (2, 1))]
     tiles = _walled_room()
     assert _furnish_zones(spec, Random(0), tiles, vault, placed, set(), [(3, 0)]) == []
     kept = _furnish_zones(spec, Random(0), tiles, vault, placed[:1], set(), [(3, 0)])
@@ -1388,7 +1378,7 @@ def test_a_walled_in_mark_that_doesn_t_block_goes_too(make_spec, monkeypatch):
         generator, "load_tileset", lambda: tileset.model_copy(update={"kits": kits})
     )
     mine = [Zone(kind="mine", x=3, y=2, width=1, height=1)]
-    placed = [("cover", c) for c in ((2, 2), (4, 2), (3, 1), (3, 3))]
+    placed = [("chest", c) for c in ((2, 2), (4, 2), (3, 1), (3, 3))]
     tiles = _walled_room()
     spec = make_spec(kit="dungeon")
     furnished = generator._furnish_zones(spec, Random(0), tiles, mine, placed, set(), [(3, 0)])

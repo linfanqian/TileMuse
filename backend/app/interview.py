@@ -34,6 +34,10 @@ _KITS = ", ".join(f"{name} for {kit.description}" for name, kit in load_tileset(
 _ZONES = "; ".join(
     f"{name}: {', '.join(kit.zone_kinds) or 'none'}" for name, kit in load_tileset().kits.items()
 )
+_OBJECTS = "; ".join(
+    f"{name}: {', '.join(k.value for k in kit.objects)}"
+    for name, kit in load_tileset().kits.items()
+)
 
 
 def _either(items: list[str], last: str) -> str:
@@ -77,7 +81,8 @@ Only the {_DECOR_KITS} kits have decor; use "none" for other kits.
 - doors is 1-8. Doors are the way out, so count any exits the user asks for as doors. At most \
 2 * ((width - 2) // 3) + 2 * ((height - 2) // 3) doors fit, rounding each division down, so a \
 4x4 room has none.
-- objects lists each kind at most once, and the counts must fit in the interior.
+- objects lists each kind at most once, and the counts must fit in the interior. \
+Use only the objects the kit has: {_OBJECTS}.
 - Include one player_spawn.
 - zones are areas of a scene: {_ZONE_ABOUT}. Each kind at most once, with a count; \
 width and height are optional. "zones": [] means none. A zone keeps a \

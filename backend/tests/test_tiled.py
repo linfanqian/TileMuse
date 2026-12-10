@@ -117,16 +117,21 @@ def test_every_kit_draws_each_cell_with_its_tiles(kit_name):
     # Each object is a tile object on its cell. A tile object's y is its bottom edge.
     objects = group(out, "objects")["objects"]
     for obj, kind in zip(objects, ObjectKind, strict=True):
-        assert (obj["type"], obj["gid"]) == (kind.value, gids(kit.objects[kind])[0])
-        assert obj["y"] == (4 + shift + 1) * SIZE
-    assert [obj["x"] for obj in objects] == [(1 + i) * SIZE for i in range(6)]
+        assert obj["type"] == kind.value
+        if kind in kit.objects:
+            assert obj["gid"] in {gids(name)[0] for name in kit.objects[kind]}
+            assert obj["y"] == (4 + shift + 1) * SIZE
+        else:
+            assert "gid" not in obj
+            assert obj["y"] == (4 + shift) * SIZE
+    assert [obj["x"] for obj in objects] == [(1 + i) * SIZE for i in range(len(ObjectKind))]
 
     # Every gid points at a tile on the sheet, and object ids count up from 1.
     last_gid = FIRST_GID + out["tilesets"][0]["tilecount"] - 1
     for name in ("floor", "walls"):
         assert all(0 <= gid <= last_gid for row in layer(out, name) for gid in row)
-    assert all(FIRST_GID <= obj["gid"] <= last_gid for obj in objects)
-    assert [obj["id"] for obj in objects] == list(range(1, 7))
+    assert all(FIRST_GID <= obj["gid"] <= last_gid for obj in objects if "gid" in obj)
+    assert [obj["id"] for obj in objects] == list(range(1, len(ObjectKind) + 1))
 
 
 @pytest.mark.parametrize("kit_name", list(TILESET.kits))
@@ -143,8 +148,9 @@ def test_each_door_that_leads_out_is_marked(kit_name):
         assert (obj["width"], obj["height"]) == (SIZE, SIZE)
         assert "gid" not in obj  # A plain rectangle, so its y is its top edge.
     # Object ids go on from the objects layer's, and stay unique.
-    assert [obj["id"] for obj in doors["objects"]] == list(range(7, 11))
-    assert out["nextobjectid"] == 11
+    first_door = len(ObjectKind) + 1
+    assert [obj["id"] for obj in doors["objects"]] == list(range(first_door, first_door + 4))
+    assert out["nextobjectid"] == first_door + 4
     assert out["nextlayerid"] == 7
 
 
@@ -169,7 +175,10 @@ def test_tiles_that_block_movement_say_so(kit_name):
 
     # Objects block just as they do for the generator and the validator.
     for obj in group(out, "objects")["objects"]:
-        assert (obj["gid"] in blocking) == (ObjectKind(obj["type"]) in BLOCKING_KINDS), obj["type"]
+        if "gid" in obj:
+            assert (obj["gid"] in blocking) == (ObjectKind(obj["type"]) in BLOCKING_KINDS), obj[
+                "type"
+            ]
 
 
 def test_tileset_points_at_the_sheet():
@@ -258,9 +267,15 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
         else:
             door = [drawing.walls[y + shift - len(parts) // 2 + i][x] for i in range(len(parts))]
         assert door == [None if tile == floor_id else tile for tile in parts], side
-    for obj in drawing.objects:
-        assert tools[obj.kind] == [obj.tile]
     kit = TILESET.kits[kit_name]
+    ids = {e.name: e.id for e in TILESET.catalog.entries}
+    for obj in drawing.objects:
+        kind = ObjectKind(obj.kind)
+        if kind in kit.objects:
+            assert obj.tile in {ids[name] for name in kit.objects[kind]}
+            assert tools[obj.kind] == [ids[kit.objects[kind][0]]]
+        else:
+            assert obj.tile is None
     brushes = {
         name
         for name, has in (
@@ -272,7 +287,7 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
         if has
     }
     doors = {"door", "door_bottom", "door_left", "door_right"}
-    assert set(tools) == {"wall", *doors, *(kind.value for kind in ObjectKind), *brushes}
+    assert set(tools) == {"wall", *doors, *(kind.value for kind in kit.objects), *brushes}
 
 
 @pytest.mark.parametrize("kit_name", list(TILESET.kits))
@@ -291,6 +306,7 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
         *(("prop", k) for k in kit.props),
         *(("decor", k) for k in kit.decor),
     ]
+    ids = {e.name: e.id for e in TILESET.catalog.entries}
     floor = [[Tile.FLOOR] * W for _ in range(H)]
     for p in listed:
         x, y = 2, 2
@@ -301,7 +317,8 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
             )
             assert p.blocking == (p.kind in BLOCKING_KINDS)
             drawn = [o.tile for o in draw(game_map, kit_name).objects]
-            assert (p.size, drawn) == ((1, 1), p.tiles), p.kind
+            variants = {ids[name] for name in kit.objects[ObjectKind(p.kind)]}
+            assert p.size == (1, 1) and len(drawn) == 1 and drawn[0] in variants, p.kind
             continue
         if p.layer == "building":
             smallest, largest = BUILDING_SIZES[p.kind]

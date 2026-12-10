@@ -707,7 +707,7 @@ entries:
   themes: [dungeon]
   blocking: false
   tags: [enemy]
-  confidence: medium
+  confidence: high
 - id: 109
   name: cyclops
   kind: character
@@ -735,7 +735,7 @@ entries:
   themes: [dungeon]
   blocking: false
   tags: [npc]
-  confidence: medium
+  confidence: high
 - id: 120
   name: bat
   kind: character
@@ -763,14 +763,14 @@ entries:
   themes: [dungeon]
   blocking: false
   tags: [enemy]
-  confidence: medium
+  confidence: high
 - id: 124
   name: grey_rat
   kind: character
   themes: [dungeon]
   blocking: false
   tags: [enemy]
-  confidence: medium
+  confidence: high
 - id: 101
   name: ring
   kind: item

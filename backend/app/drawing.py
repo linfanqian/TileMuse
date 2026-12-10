@@ -167,7 +167,7 @@ def draw(game_map: GameMap, kit_name: str) -> Drawing:
             kind=obj.kind,
             x=obj.x,
             y=obj.y + shift,
-            tile=_object_tile(kit, entries, obj.kind),
+            tile=_object_tile(kit, entries, obj.kind, obj.x, obj.y),
         )
         for obj in game_map.objects
     ]
@@ -335,7 +335,7 @@ def tool_tiles(kit_name: str, boundary: Boundary = "wall") -> dict[str, list[int
         "wall": [_lowest(entries[edge.walls["bottom"]])],
         "door": door("top"),
         **{f"door_{side}": door(side) for side in ("bottom", "left", "right")},
-        **{kind.value: [entries[name].id] for kind, name in kit.objects.items()},
+        **{kind.value: [entries[names[0]].id] for kind, names in kit.objects.items()},
         **({"grass": [entries[kit.grass[0]].id]} if kit.grass else {}),
         **({"dirt": [entries[kit.dirt].id]} if kit.grass and kit.dirt else {}),
         **({"tilled": [entries[kit.tilled["single"]].id]} if kit.grass and kit.tilled else {}),
@@ -378,11 +378,11 @@ def placeables(
         Placeable(
             kind=kind.value,
             layer="object",
-            tiles=[entries[name].id],
+            tiles=[entries[names[0]].id],
             size=(1, 1),
             blocking=kind in BLOCKING_KINDS,
         )
-        for kind, name in kit.objects.items()
+        for kind, names in kit.objects.items()
     ]
     for kind, (smallest, largest) in BUILDING_SIZES.items():
         name, zone = next(
@@ -630,8 +630,13 @@ def _door_side(tiles: list[list[Tile]], x: int, y: int) -> Side | None:
     return cast(Side, way[0]) if way else None
 
 
-def _object_tile(kit: ThemeKit, entries: dict[str, TileEntry], kind: str) -> int | None:
+def _object_tile(
+    kit: ThemeKit, entries: dict[str, TileEntry], kind: str, x: int, y: int
+) -> int | None:
     try:
-        return entries[kit.objects[ObjectKind(kind)]].id
+        names = kit.objects.get(ObjectKind(kind))
     except ValueError:
         return None  # Not a kind the spec knows, so the kit has no tile for it.
+    if not names:
+        return None
+    return entries[names[_cell_hash(x, y) % len(names)]].id

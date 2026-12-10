@@ -6,41 +6,43 @@ import pytest
 from app.drawing import _wall_piece, draw
 from app.generator import generate
 from app.kits import read_kits
-from app.models import GameMap, Ground, Tile
+from app.models import GameMap, Ground, MapObject, Tile
+from app.spec import ObjectKind
 from app.tileset import load_tileset
 
 # Golden drawings of generated maps, one per kit and size. Update only on an intended change to
 # how maps are drawn.
 GOLDEN: dict[tuple[str, int, int], str] = {
-    ("dungeon", 8, 6): "37d1b61bf2fd4de7f771d4b408a2e18245aa526bd4f1a7790a1ccf13165a3b28",
-    ("dungeon", 16, 12): "b4db9fe9ba8db6870d16190530b43d69697ac4e0f294dce28392e8ee2b79de32",
-    ("dungeon", 5, 9): "7be22a06302336f5df698e08c17a8590a04230fdeeea53496997edf7dac6b1e7",
-    ("factory", 8, 6): "c2c0eed925ffed5bed3ad3498a2cc564160b2d3f882f15f0d1058fa6413e5c5e",
-    ("factory", 16, 12): "d55690724120828060343431ba54e25e0c6796b6c019e74fb2aaa4174ca5fca5",
-    ("factory", 5, 9): "28326dfe565167d75551b0bda76ded81cf6a2ad6fdc6d9e9a74363c917e28317",
-    ("farm", 8, 6): "7c33fbb24c4bb3e2839e0ffbade8a4f0328e56b1ca9eb2fe4a264056b7d6ca9e",
-    ("farm", 16, 12): "dfb04f3374238d0e22626e4d6f5944d444a2ae88cf52855fa10b978fb29e5ad9",
-    ("farm", 5, 9): "e2aad823748befbcabd8efcce393eca4ddbc08a1917e6fdc8dd11abc477ff8b6",
-    ("town", 8, 6): "2bcd1c36fa7442339f6d6b10c83a482277e15311c7c7aea19d8b5e035992d0cb",
-    ("town", 16, 12): "22241e23c29b256df105021ca8f798359c1de640323c251e47938bebf8a7e079",
-    ("town", 5, 9): "01e4d8880466399a929e78f6bef80a219701655ae8cae4c3045c79b5686535b6",
+    ("dungeon", 8, 6): "f7a48bc11ba2595793b19edfc78312817e6dbe34baaecb0fa4b74c550a9dd876",
+    ("dungeon", 16, 12): "75f84027d87d2ecfd497e6f22e9a5d2070656c62c3724d928bbe18d765aed41c",
+    ("dungeon", 5, 9): "97fa10a0dc35c1441d5305be39b2c5070799a860581788bf0f2f2b0b9ad64c43",
+    ("factory", 8, 6): "ffb54f42f1534c14b4d516d6a116b2c2ffa3dff15537f4bb56a63d0c951ecf97",
+    ("factory", 16, 12): "dedb74243d756f39fc8980c782219bf4ff36d892cb99480b1ec75ec684e5d7c2",
+    ("factory", 5, 9): "002a4b3dfbfd74cbf16794bb5e794502c74e8058741354b5ba9b901860bf6ef3",
+    ("farm", 8, 6): "8bf9f9c8c5e277e6bb73ad36828b1787538d573a6ff8bca6dce368c94ae720e8",
+    ("farm", 16, 12): "b80bd90b6f0dcb323675f5b8d466c20fce4d30ec9e40831b1cae18e2a686ad79",
+    ("farm", 5, 9): "aff643a4f302febdc0d329e2100a868494815b33ddf45dcbf10a0249774ba4b5",
+    ("town", 8, 6): "75d96622b19206506bf8e79dfafa2401ac379049a0f7d0a4777d7dd55e4c03ca",
+    ("town", 16, 12): "211160187add6618fcb3c9eb422ff06454160f5f09a07cd0f86af19a44f6f5ed",
+    ("town", 5, 9): "92d309507bdb5a041a023f3601b11a895b6abbccf490a89c56a20d3807cca95f",
 }
 
 
 def digest(kit: str, width: int, height: int, make_spec, edits: bool = False) -> str:
+    kit_objects = load_tileset().kits[kit].objects
+    objects = [
+        {"kind": "player_spawn", "count": 1},
+        {"kind": "chest", "count": 2},
+        {"kind": "key", "count": 1},
+        *([{"kind": "enemy", "count": 2}] if ObjectKind.ENEMY in kit_objects else []),
+        *([{"kind": "npc", "count": 1}] if ObjectKind.NPC in kit_objects else []),
+    ]
     spec = make_spec(
         kit=kit,
         width=width,
         height=height,
         doors=4,
-        objects=[
-            {"kind": "player_spawn", "count": 1},
-            {"kind": "guard", "count": 2},
-            {"kind": "cover", "count": 3},
-            {"kind": "chest", "count": 1},
-            {"kind": "key", "count": 1},
-            {"kind": "light", "count": 1},
-        ],
+        objects=objects,
     )
     game_map = generate(spec, Random(7))
     if edits:
@@ -64,11 +66,24 @@ def test_drawing_matches_golden(kit, size, make_spec):
 
 
 EDITED_GOLDEN: dict[str, str] = {
-    "dungeon": "dd86a87117adbf10e5f3dc48bf1c322057ca498ec1e7c55a1a1523e97aa32e4e",
-    "factory": "e75152f9b55d3b053cc605099077c012dd36e18f7e0ca98964e3e6aa42761787",
-    "farm": "46ca95fc9854696379d2e13d79686d5470483f0fd53c87cd5e4e41f798d4da33",
-    "town": "5d01424329d40a7ae13075b8886114bd4642846f85a265fff580871abd1ca4ef",
+    "dungeon": "68c0cd3fecd4397b1ebcfab6bd3fcd483ede9bb1599ab0882cd4953c4df2236c",
+    "factory": "d6bb5dc58e8cd3a1352b2468710c46ec52314f1d3b616c00854dcf41706de636",
+    "farm": "35b33264df586a6b5f4e731daa44dff5e6a0e0414ee6f643612e16744c061402",
+    "town": "04f3fc693f33962a89d155f25e5f9ca5248539bdea4b765a260766cb87ba74b9",
 }
+
+
+def test_object_variants_pick_deterministically_across_cells():
+    tileset = load_tileset()
+    ids = {e.name: e.id for e in tileset.catalog.entries}
+    expected = {ids[name] for name in tileset.kits["dungeon"].objects[ObjectKind.ENEMY]}
+    tiles = [[Tile.FLOOR] * 8 for _ in range(4)]
+    enemies = [MapObject(kind="enemy", x=x, y=y) for y in range(1, 3) for x in range(1, 7)]
+    game_map = GameMap(width=8, height=4, tiles=tiles, objects=enemies)
+    first = [o.tile for o in draw(game_map, "dungeon").objects]
+    second = [o.tile for o in draw(game_map, "dungeon").objects]
+    assert first == second
+    assert set(first) <= expected and len(set(first)) > 1
 
 
 @pytest.mark.parametrize("kit", sorted(read_kits()))

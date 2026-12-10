@@ -34,10 +34,16 @@ const ROWS: { label: string; fields: Field[] }[] = [
 // Code names like player_spawn, shown as words.
 export const plain = (name: string) => name.replaceAll('_', ' ')
 
+const plural = (word: string) =>
+  word.endsWith('y') && !/[aeiou]y$/.test(word)
+    ? `${word.slice(0, -1)}ies`
+    : `${word}s`
+
 function describeRule(rule: Rule): string {
   if (rule.type === 'max_density')
     return `at most ${Math.round(rule.max * 100)}% of the floor filled`
-  if (rule.a === rule.b) return `${plain(rule.a)}s ≥ ${rule.tiles} tiles apart`
+  if (rule.a === rule.b)
+    return `${plural(plain(rule.a))} ≥ ${rule.tiles} tiles apart`
   return `${plain(rule.a)} ≥ ${rule.tiles} tiles from ${plain(rule.b)}`
 }
 

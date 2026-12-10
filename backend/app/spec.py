@@ -22,10 +22,9 @@ class ObjectKind(StrEnum):
 
     PLAYER_SPAWN = "player_spawn"
     CHEST = "chest"
-    GUARD = "guard"
-    COVER = "cover"
     KEY = "key"
-    LIGHT = "light"
+    ENEMY = "enemy"
+    NPC = "npc"
 
 
 class ObjectRequirement(BaseModel):
@@ -272,6 +271,13 @@ class MapSpec(BaseModel):
         if dupes:
             raise _conflict(
                 "objects", f"each object kind may appear once in objects: {', '.join(dupes)}"
+            )
+        kit_objects = (read_kits().get(self.kit) or {}).get("objects") or {}
+        unsupported = sorted({o.kind.value for o in self.objects} - kit_objects.keys())
+        if unsupported:
+            raise _conflict(
+                "objects",
+                f"{self.kit} kit does not have these objects: {', '.join(unsupported)}",
             )
         door_room = 2 * doors_on_wall(self.width) + 2 * doors_on_wall(self.height)
         if self.doors > door_room:

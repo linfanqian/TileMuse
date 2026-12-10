@@ -17,7 +17,7 @@ const SPEC: MapSpec = {
   decor: 'none',
   zones: [],
   doors: 1,
-  objects: [{ kind: 'guard', count: 2 }],
+  objects: [{ kind: 'enemy', count: 2 }],
   rules: [],
   recipes: [],
 }

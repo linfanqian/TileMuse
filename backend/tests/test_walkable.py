@@ -94,5 +94,6 @@ def test_blocking_kinds_match_the_kit_tiles():
     tileset = load_tileset()
     entries = {entry.name: entry for entry in tileset.catalog.entries}
     for kit in tileset.kits.values():
-        for kind, name in kit.objects.items():
-            assert entries[name].blocking == (kind in BLOCKING_KINDS), name
+        for kind, names in kit.objects.items():
+            for name in names:
+                assert entries[name].blocking == (kind in BLOCKING_KINDS), name

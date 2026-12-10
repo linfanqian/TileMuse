@@ -10,7 +10,7 @@ from app.spec import ObjectKind
 Cell = tuple[int, int]  # x, y
 Size = tuple[int, int]  # width, height
 
-BLOCKING_KINDS = {ObjectKind.COVER, ObjectKind.CHEST, ObjectKind.LIGHT}
+BLOCKING_KINDS = {ObjectKind.CHEST}
 WALKABLE = {Tile.FLOOR, Tile.DOOR}
 # Tilled cells and crops at most this many cells apart, across and down, are one farm plot. A
 # plot's rows have a row of grass between each two, and the generator keeps plots further apart.

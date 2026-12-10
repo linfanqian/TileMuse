@@ -56,7 +56,7 @@ const map: GameMap = {
     [1, 0, 1],
     [1, 1, 1],
   ],
-  objects: [{ kind: 'guard', x: 1, y: 1 }],
+  objects: [{ kind: 'enemy', x: 1, y: 1 }],
 }
 
 test('paints a tile without changing the old map', () => {
@@ -155,7 +155,7 @@ test('paints floor only inside the outline', () => {
 })
 
 test('erase closes a door to wall once nothing else is on its cell', () => {
-  const guarded = { ...map, objects: [{ kind: 'guard' as const, x: 1, y: 0 }] }
+  const guarded = { ...map, objects: [{ kind: 'enemy' as const, x: 1, y: 0 }] }
   const once = eraseObject(guarded, 1, 0)
   expect(once.tiles[0]).toEqual([1, 2, 1])
   expect(eraseObject(once, 1, 0).tiles[0]).toEqual([1, 1, 1])
@@ -262,7 +262,7 @@ test('Shrink cuts a box out of the room, 3 cells wide on a straight edge', () =>
   // A press that couldn't widen doesn't carry the cut it tried into the drag.
   const guards = {
     ...wide,
-    objects: [3, 5].map((x) => ({ kind: 'guard', x, y: 2 })),
+    objects: [3, 5].map((x) => ({ kind: 'enemy', x, y: 2 })),
   }
   expect(stretchBox(guards, from, { x: 4, y: 3 }, 'shrink')).toEqual(
     boxOf(from, { x: 4, y: 3 }),
@@ -285,7 +285,7 @@ test('Shrink cuts a box out of the room, 3 cells wide on a straight edge', () =>
   for (const box of [one(4, 4), boxOf({ x: 3, y: 4 }, { x: 5, y: 4 })])
     expect(reshape(hall, box, 'shrink').blocked?.why).toBe('narrow')
   // Where no 3 cells can go, what's in the way says so.
-  const guarded = { ...wide, objects: [{ kind: 'guard', x: 4, y: 2 }] }
+  const guarded = { ...wide, objects: [{ kind: 'enemy', x: 4, y: 2 }] }
   expect(reshape(guarded, one(4, 2), 'shrink').blocked).toEqual({
     why: 'piece',
     at: { x: 4, y: 2 },
@@ -308,7 +308,7 @@ test("Shrink doesn't cut the room in two, or away", () => {
 test("Shrink doesn't take a cell with anything on it", () => {
   const cut = boxOf({ x: 3, y: 2 }, { x: 5, y: 2 })
   const pieces: [Partial<GameMap>, { x: number; y: number }][] = [
-    [{ objects: [{ kind: 'guard', x: 4, y: 2 }] }, { x: 4, y: 2 }],
+    [{ objects: [{ kind: 'enemy', x: 4, y: 2 }] }, { x: 4, y: 2 }],
     [{ animals: [{ kind: 'sheep', x: 4, y: 2 }] }, { x: 4, y: 2 }],
     [{ decor: [{ kind: 'rocks', x: 4, y: 2 }] }, { x: 4, y: 2 }],
     [{ crops: [{ plant: 'wheat', stage: 1, x: 4, y: 2 }] }, { x: 4, y: 2 }],
@@ -338,7 +338,7 @@ test("Shrink doesn't take a cell with anything on it", () => {
 test('a door with something on it, or leading nowhere, stays as it is', () => {
   const guarded = {
     ...island,
-    objects: [{ kind: 'guard', x: 3, y: 1 }],
+    objects: [{ kind: 'enemy', x: 3, y: 1 }],
   }
   const far = reshape(guarded, one(4, 3), 'shrink')
   expect(far.blocked).toBe(null)
@@ -450,7 +450,7 @@ test('moves an object only to an empty floor cell', () => {
 
   const two = {
     ...yard,
-    objects: [...yard.objects, { kind: 'guard', x: 3, y: 0 }],
+    objects: [...yard.objects, { kind: 'enemy', x: 3, y: 0 }],
   }
   expect(moveObject(two, { x: 4, y: 0 }, 3, 0)).toBe(two)
   expect(moveObject(map, { x: 1, y: 1 }, 1, 0)).toBe(map) // Door, not floor.
@@ -905,7 +905,7 @@ test("doesn't place a decoration where any cell it covers is taken or off the fl
 })
 
 const guard: Placeable = {
-  kind: 'guard',
+  kind: 'enemy',
   layer: 'object',
   tiles: [85],
   size: [1, 1],
@@ -924,7 +924,7 @@ const house: Placeable = {
 test('places an object or a building on free floor, a building at the size given', () => {
   expect(placePiece(hall, guard, 2, 1, SIZES).objects).toEqual([
     ...hall.objects,
-    { kind: 'guard', x: 2, y: 1 },
+    { kind: 'enemy', x: 2, y: 1 },
   ])
   // Not on the chest, the grave, or decor.
   expect(placePiece(hall, guard, 5, 0, SIZES)).toBe(hall)
@@ -953,7 +953,7 @@ test("an object can go in a pen's yard, not on its fence", () => {
   const penned = placePiece(hall, pen, 1, 0, SIZES)
   expect(penned.buildings).toHaveLength(1)
   expect(placePiece(penned, guard, 2, 1, SIZES).objects).toContainEqual({
-    kind: 'guard',
+    kind: 'enemy',
     x: 2,
     y: 1,
   })
@@ -1030,7 +1030,7 @@ test('an animal places on any free floor cell, in a yard or not', () => {
   expect(placePiece(farmyard, sheep, 1, 1)).toBe(farmyard)
   const guarded = {
     ...farmyard,
-    objects: [{ kind: 'guard' as const, x: 2, y: 1 }],
+    objects: [{ kind: 'enemy' as const, x: 2, y: 1 }],
   }
   expect(placePiece(guarded, sheep, 2, 1)).toBe(guarded)
   const rocky = { ...farmyard, decor: [{ kind: 'rocks' as const, x: 4, y: 4 }] }
@@ -1078,11 +1078,11 @@ test('a click on an animal picks it, not its pen, and it moves on its own', () =
 test('an object and an animal move into a yard together, and an object or decor not onto an animal', () => {
   const loose = {
     ...farmyard,
-    objects: [{ kind: 'guard' as const, x: 4, y: 2 }],
+    objects: [{ kind: 'enemy' as const, x: 4, y: 2 }],
     animals: [{ kind: 'sheep' as const, x: 4, y: 1 }],
   }
   const moved = movePieces(loose, { ...NONE, objects: [0], animals: [0] }, 2, 0)
-  expect(moved.objects).toEqual([{ kind: 'guard', x: 6, y: 2 }])
+  expect(moved.objects).toEqual([{ kind: 'enemy', x: 6, y: 2 }])
   expect(moved.animals).toEqual([{ kind: 'sheep', x: 6, y: 1 }])
   expect(moveObject(loose, { x: 4, y: 2 }, 4, 1)).toBe(loose)
   const rocky = { ...loose, decor: [{ kind: 'rocks' as const, x: 4, y: 3 }] }
@@ -1117,7 +1117,7 @@ test("a pen's zone carries everything in its yard, moved alone or with others", 
   const stocked = zonedPens({
     ...farmyard,
     ground,
-    objects: [{ kind: 'guard', x: 2, y: 1 }],
+    objects: [{ kind: 'enemy', x: 2, y: 1 }],
     decor: [{ kind: 'rocks', x: 1, y: 2 }],
     crops: [{ plant: 'corn', stage: 1, x: 2, y: 2 }],
   })
@@ -1126,7 +1126,7 @@ test("a pen's zone carries everything in its yard, moved alone or with others", 
     movePieces(stocked, { ...NONE, buildings: [0] }, 0, 1),
   ]) {
     expect(moved.buildings?.[0]).toMatchObject({ x: 0, y: 1 })
-    expect(moved.objects).toEqual([{ kind: 'guard', x: 2, y: 2, zone: 0 }])
+    expect(moved.objects).toEqual([{ kind: 'enemy', x: 2, y: 2, zone: 0 }])
     expect(moved.animals).toEqual([{ kind: 'sheep', x: 1, y: 2, zone: 0 }])
     expect(moved.decor).toEqual([{ kind: 'rocks', x: 1, y: 3, zone: 0 }])
     expect(moved.crops).toEqual([
@@ -1204,7 +1204,7 @@ test("a new pen can't enclose what's already there", () => {
   const crop = { plant: 'corn' as const, stage: 1, x: 2, y: 2 }
   for (const map of [
     { ...open, crops: [crop] },
-    { ...open, objects: [{ kind: 'guard' as const, x: 2, y: 2 }] },
+    { ...open, objects: [{ kind: 'enemy' as const, x: 2, y: 2 }] },
     { ...open, animals: [{ kind: 'sheep' as const, x: 2, y: 2 }] },
   ])
     expect(placePiece(map, pen, 1, 1)).toBe(map)
