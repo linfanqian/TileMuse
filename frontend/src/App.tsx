@@ -458,7 +458,8 @@ export default function App() {
                     pending={pending}
                     seed={seed ?? 0}
                     zoneKinds={zoneKinds}
-                    busy={busy}
+                    // A spec applied while an interview turn runs would be overwritten by its reply.
+                    busy={busy || interviewPending}
                     error={specError}
                     onApply={(next) =>
                       setConfirming({ action: 'apply', spec: next })

@@ -612,6 +612,22 @@ test('a spec applied in the Spec tab is the one the interview continues from', a
   })
 })
 
+test('the Spec tab applies nothing while an interview turn runs', async () => {
+  await generateMap()
+  vi.mocked(client.interview).mockReturnValueOnce(new Promise(() => {}))
+  fireEvent.click(screen.getByRole('button', { name: '1 · Interview' }))
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'more light' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  fireEvent.click(screen.getByRole('button', { name: '2 · Edit' }))
+  const rail = applyDoors(2)
+  expect(
+    within(rail).getByRole('button', { name: 'Apply and regenerate' }),
+  ).toHaveProperty('disabled', true)
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
 test('a zone size the interview sends as null is no change to apply', async () => {
   const zoned = { ...SPEC, zones: [{ kind: 'library' as const, count: 1 }] }
   vi.mocked(client.interview).mockResolvedValueOnce({
