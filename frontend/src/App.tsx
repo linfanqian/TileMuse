@@ -186,6 +186,30 @@ export default function App() {
     chat,
   ])
 
+  // If a reload happened before the scene's suggested zones arrived, ask for them once.
+  useEffect(() => {
+    const initial = restored.editor?.spec
+    if (!initial || initial.recipes?.length) return
+    const mine = current.current
+    let active = true
+    void suggestRecipes(initial)
+      .catch(() => [])
+      .then(
+        (recipes) =>
+          active &&
+          mine === current.current &&
+          recipes.length &&
+          setSpec((s) =>
+            s && sameScene(s, initial) && !s.recipes?.length
+              ? { ...s, recipes }
+              : s,
+          ),
+      )
+    return () => {
+      active = false
+    }
+  }, [restored])
+
   // From the interview, with its chat and a random seed. The seed dialog passes its seed and
   // no chat, so the old chat stays. The Spec tab passes the seed too, and `fromSpec` shows its
   // errors there, next to the fields.
@@ -219,11 +243,17 @@ export default function App() {
       latest.current += 1
       setChecking(false) // The old map's check no longer holds up edits.
       setSpec(target)
-      // Only onto this map's spec: a later map, or Start over, has moved on.
+      // Attach to the current spec if it is still the same scene and has no recipes yet, so a
+      // regenerate or size tweak while /api/recipes is in flight doesn't drop them.
       void suggested?.then(
         (recipes) =>
+          mine === current.current &&
           recipes.length &&
-          setSpec((s) => (s === target ? { ...target, recipes } : s)),
+          setSpec((s) =>
+            s && sameScene(s, target) && !s.recipes?.length
+              ? { ...s, recipes }
+              : s,
+          ),
       )
       if (fromSpec) {
         // Ahead of the interview's own report, so the Spec tab doesn't take the old spec as

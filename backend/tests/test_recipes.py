@@ -32,3 +32,16 @@ def test_retries_a_recipe_of_another_kit_s_props(fake_llm, make_spec):
     fake_llm.reply(json.dumps({"recipes": [FORGE]}))
     assert asyncio.run(suggest(make_spec())) == [Recipe.model_validate(FORGE)]
     assert "archery_target" in fake_llm.requests[1]["messages"][-1]["content"]
+
+
+def test_skips_invalid_recipes_instead_of_dropping_the_whole_batch(fake_llm, make_spec):
+    colliding = {**FORGE, "name": "farm_plot"}  # Reserved in another kit (farm).
+    bad_scatter = {
+        **FORGE,
+        "name": "messy_corner",
+        "pieces": [{"kinds": ["barrel"], "place": "scatter"}],
+    }
+    fake_llm.reply(json.dumps({"recipes": [colliding, FORGE, bad_scatter]}))
+    assert asyncio.run(suggest(make_spec())) == [Recipe.model_validate(FORGE)]
+    assert len(fake_llm.requests) == 1
+    assert "farm_plot" in fake_llm.requests[0]["messages"][0]["content"]
