@@ -116,7 +116,24 @@ export function doorSide(map: GameMap, x: number, y: number): Side | null {
 export const atEdge = (map: GameMap, x: number, y: number) =>
   doorSide(map, x, y) !== null
 
-// Paints a tile. A door goes only where it leads out.
+// Off the map, or void.
+const outside = (map: GameMap, x: number, y: number) =>
+  (map.tiles[y]?.[x] ?? 3) === 3
+
+// Whether any of the eight cells around a cell is outside the map. Such a cell is on the
+// outline, where the map's walls go.
+export function touchesOutside(map: GameMap, x: number, y: number): boolean {
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++)
+      if ((dx || dy) && outside(map, x + dx, y + dy)) return true
+  return false
+}
+
+// Whether floor can go on a cell: inside the outline, so it doesn't open it.
+export const inOutline = (map: GameMap, x: number, y: number) =>
+  !outside(map, x, y) && !touchesOutside(map, x, y)
+
+// Paints a tile. A door goes only where it leads out, and floor only inside the outline.
 export function paintTile(
   map: GameMap,
   x: number,
@@ -125,6 +142,7 @@ export function paintTile(
 ): GameMap {
   if (map.tiles[y][x] === tile) return map
   if (tile === 2 && !atEdge(map, x, y)) return map
+  if (tile === 0 && !inOutline(map, x, y)) return map
   const tiles = map.tiles.map((row) => [...row])
   tiles[y][x] = tile
   if (tile === 0 || map.decor === undefined) return { ...map, tiles }
@@ -151,7 +169,8 @@ export function placeObject(
 }
 
 // Erases the object on a cell, or else its animal, or else the prop covering it, or else its
-// decor, or else its crop, or else the whole building covering it. Maps saved before animals,
+// decor, or else its crop, or else the whole building covering it, or else its door, which
+// closes to wall. Maps saved before animals,
 // decor, crops, or props existed have none.
 export function eraseObject(
   map: GameMap,
@@ -178,6 +197,8 @@ export function eraseObject(
   if (c !== -1 && (b === -1 || inYard(map.buildings![b], x, y)))
     return { ...map, crops: crops.toSpliced(c, 1) }
   if (b !== -1) return erasePieces(map, { ...NONE, buildings: [b] })
+  // A door closes to wall.
+  if (map.tiles[y][x] === 2) return paintTile(map, x, y, 1)
   return map
 }
 
@@ -224,8 +245,9 @@ export function moveDecor(
   return { ...map, decor: decor.with(i, { ...decor[i], x, y }) }
 }
 
-// Paints a cell's ground. A wall or void cell turns to floor, so a brush clears a wall; a door
-// stays a door. A map without ground is grass everywhere.
+// Paints a cell's ground. A wall inside the outline turns to floor, so a brush clears it; a
+// door stays a door, and the outline's walls and the outside stay as they are. A map without
+// ground is grass everywhere.
 export function paintGround(
   map: GameMap,
   x: number,
@@ -233,10 +255,119 @@ export function paintGround(
   ground: Ground,
 ): GameMap {
   const open = map.tiles[y][x] === 0 || map.tiles[y][x] === 2
+  if (!open && !inOutline(map, x, y)) return map
   if ((map.ground?.[y][x] ?? 0) === ground && open) return map
   const rows = map.ground ?? map.tiles.map((row) => row.map((): Ground => 0))
   const next = open ? map : paintTile(map, x, y, 0)
   return { ...next, ground: rows.with(y, rows[y].with(x, ground)) }
+}
+
+export type Reshape = 'grow' | 'shrink'
+
+// What a Grow or Shrink made, or why it did nothing and where: the cell isn't one it changes
+// (`spot`), something is on a cell it would change (`piece`), or a door would lead nowhere
+// (`door`).
+export type Reshaped = {
+  map: GameMap
+  blocked: { why: 'spot' | 'piece' | 'door'; at: Cell } | null
+}
+
+const OUT: Record<Side, [number, number]> = {
+  top: [0, -1],
+  bottom: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+}
+
+// Whether anything stands on a cell: an object, animal, building, prop, decor, or crop.
+function occupied(map: GameMap, x: number, y: number, sizes: PropSizes) {
+  const at = (c: Cell) => c.x === x && c.y === y
+  return (
+    objectAt(map, x, y) !== -1 ||
+    animalAt(map, x, y) !== -1 ||
+    buildingAt(map, x, y) !== -1 ||
+    propAt(map, x, y, sizes) !== -1 ||
+    map.decor.some(at) ||
+    map.crops.some(at)
+  )
+}
+
+// Grows the map by a cell of the outside next to it, or shrinks it by a cell on its outline.
+// Walls then follow the outline, as the generator draws one: a cell next to the outside,
+// diagonally too, is wall, and the others are floor. Only cells whose side of that rule
+// changed are repainted, so walls inside the outline, in older maps, stay. A door follows its
+// edge: grown in front of, it moves out to the new cell; shrunk, it moves in a cell. Only the
+// outside grows, so the map never gets past its rectangle.
+export function reshape(
+  given: GameMap,
+  x: number,
+  y: number,
+  how: Reshape,
+  sizes: PropSizes = {},
+): Reshaped {
+  const map = full(given)
+  const spot = { map: given, blocked: { why: 'spot' as const, at: { x, y } } }
+  const tile = map.tiles[y]?.[x]
+  if (tile === undefined) return spot
+  if (how === 'grow') {
+    const sides = Object.values(OUT)
+    if (tile !== 3 || sides.every(([dx, dy]) => outside(map, x + dx, y + dy)))
+      return spot
+  } else if (tile === 3 || !touchesOutside(map, x, y)) return spot
+
+  // The door that moves, from where to where.
+  let door: { from: Cell; to: Cell } | null = null
+  if (how === 'shrink' && tile === 2) {
+    const side = doorSide(map, x, y)
+    const [dx, dy] = side ? OUT[side] : [0, 0]
+    const inward = map.tiles[y - dy]?.[x - dx]
+    // A door that leads nowhere, or with nothing inside, goes with its cell.
+    if (side && inward !== undefined && inward !== 3)
+      door = { from: { x, y }, to: { x: x - dx, y: y - dy } }
+  }
+  if (how === 'grow')
+    for (let dy = 0; dy < map.height; dy++)
+      for (let dx = 0; dx < map.width; dx++) {
+        const side = map.tiles[dy][dx] === 2 && doorSide(map, dx, dy)
+        if (!side) continue
+        const [ox, oy] = OUT[side]
+        const k = ox ? (x - dx) * ox : (y - dy) * oy
+        // The new cell is on the door's way out, across the void.
+        if (k <= 0 || dx + k * ox !== x || dy + k * oy !== y) continue
+        if (k > 1)
+          return { map: given, blocked: { why: 'door', at: { x: dx, y: dy } } }
+        door = { from: { x: dx, y: dy }, to: { x, y } }
+      }
+
+  const tiles = map.tiles.map((row) => [...row])
+  const next: GameMap = { ...map, tiles }
+  tiles[y][x] = how === 'grow' ? 1 : 3
+  const changed: Cell[] = []
+  for (let cy = y - 1; cy <= y + 1; cy++)
+    for (let cx = x - 1; cx <= x + 1; cx++) {
+      const was = map.tiles[cy]?.[cx]
+      if (was === undefined || was === 3 || was === 2) continue
+      if (touchesOutside(map, cx, cy) === touchesOutside(next, cx, cy)) continue
+      tiles[cy][cx] = touchesOutside(next, cx, cy) ? 1 : 0
+    }
+  if (how === 'grow') tiles[y][x] = touchesOutside(next, x, y) ? 1 : 0
+  if (door) {
+    const { from, to } = door
+    if (how === 'grow')
+      tiles[from.y][from.x] = touchesOutside(next, from.x, from.y) ? 1 : 0
+    tiles[to.y][to.x] = 2
+  }
+  for (let cy = y - 1; cy <= y + 1; cy++)
+    for (let cx = x - 1; cx <= x + 1; cx++) {
+      const was = map.tiles[cy]?.[cx]
+      if (was !== undefined && was !== tiles[cy][cx])
+        changed.push({ x: cx, y: cy })
+    }
+  const at = changed.find(
+    (c) => map.tiles[c.y][c.x] !== 1 && occupied(map, c.x, c.y, sizes),
+  )
+  if (at) return { map: given, blocked: { why: 'piece', at } }
+  return { map: { ...given, tiles }, blocked: null }
 }
 
 // Moves the object on one cell to an empty cell. Does nothing if the target has an object or

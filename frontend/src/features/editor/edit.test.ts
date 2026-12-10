@@ -28,6 +28,7 @@ import {
   paintGround,
   paintTile,
   placeObject,
+  reshape,
   propAt,
   placePiece,
   placing,
@@ -86,6 +87,140 @@ test('paints a door only where it leads out', () => {
     tiles: bay.tiles.map((row, y) => (y === 1 ? [3, 0, 1] : row)),
   }
   expect(doorSide(corner, 1, 1)).toBe('left')
+})
+
+test('paints floor only inside the outline', () => {
+  // On the edge, it would open the outline.
+  expect(paintTile(map, 0, 1, 0)).toBe(map)
+  expect(paintTile(map, 1, 0, 0)).toBe(map)
+  const room: GameMap = {
+    ...map,
+    width: 5,
+    height: 4,
+    tiles: [
+      [1, 1, 1, 1, 1],
+      [1, 0, 1, 0, 1],
+      [1, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1],
+    ],
+  }
+  expect(paintTile(room, 2, 1, 0).tiles[1]).toEqual([1, 0, 0, 0, 1])
+  expect(paintTile(room, 2, 0, 0)).toBe(room)
+})
+
+test('erase closes a door to wall once nothing else is on its cell', () => {
+  const guarded = { ...map, objects: [{ kind: 'guard' as const, x: 1, y: 0 }] }
+  const once = eraseObject(guarded, 1, 0)
+  expect(once.tiles[0]).toEqual([1, 2, 1])
+  expect(eraseObject(once, 1, 0).tiles[0]).toEqual([1, 1, 1])
+})
+
+// A room in the middle of its rectangle, the outside around it, and a door on top.
+const island: GameMap = {
+  ...map,
+  width: 7,
+  height: 6,
+  tiles: [
+    [3, 3, 3, 3, 3, 3, 3],
+    [3, 1, 1, 2, 1, 1, 3],
+    [3, 1, 0, 0, 0, 1, 3],
+    [3, 1, 0, 0, 0, 1, 3],
+    [3, 1, 1, 1, 1, 1, 3],
+    [3, 3, 3, 3, 3, 3, 3],
+  ],
+  objects: [],
+}
+
+test('Grow takes in the outside next to the map, and walls follow the outline', () => {
+  const one = reshape(island, 3, 5, 'grow')
+  expect(one.blocked).toBe(null)
+  expect(one.map.tiles.slice(4)).toEqual([
+    island.tiles[4],
+    [3, 3, 3, 1, 3, 3, 3],
+  ])
+  // Once the outside around it is in, the wall above is inside, and turns to floor.
+  const two = reshape(reshape(one.map, 2, 5, 'grow').map, 4, 5, 'grow').map
+  expect(two.tiles.slice(4)).toEqual([
+    [3, 1, 1, 0, 1, 1, 3],
+    [3, 3, 1, 1, 1, 3, 3],
+  ])
+  // Only the outside beside the map grows, so the map stays in its rectangle.
+  for (const [x, y] of [
+    [0, 0],
+    [3, 2],
+    [-1, 2],
+    [7, 2],
+  ])
+    expect(reshape(island, x, y, 'grow')).toEqual({
+      map: island,
+      blocked: { why: 'spot', at: { x, y } },
+    })
+})
+
+test('Shrink takes a cell off the outline, and walls follow it in', () => {
+  const { map: next, blocked } = reshape(island, 3, 4, 'shrink')
+  expect(blocked).toBe(null)
+  expect(next.tiles.slice(2, 5)).toEqual([
+    [3, 1, 0, 0, 0, 1, 3],
+    [3, 1, 1, 1, 1, 1, 3],
+    [3, 1, 1, 3, 1, 1, 3],
+  ])
+  // Inside the outline, or outside the map, there is nothing to shrink.
+  expect(reshape(island, 3, 2, 'shrink').blocked?.why).toBe('spot')
+  expect(reshape(island, 0, 2, 'shrink').blocked?.why).toBe('spot')
+})
+
+test("Shrink doesn't take or wall a cell with anything on it", () => {
+  const pieces: Partial<GameMap>[] = [
+    { objects: [{ kind: 'guard', x: 3, y: 3 }] },
+    { animals: [{ kind: 'sheep', x: 3, y: 3 }] },
+    { decor: [{ kind: 'rocks', x: 3, y: 3 }] },
+    { crops: [{ plant: 'wheat', stage: 1, x: 3, y: 3 }] },
+    { props: [{ kind: 'grave', x: 3, y: 2 }] },
+    {
+      buildings: [{ kind: 'house', x: 2, y: 2, width: 3, height: 2, door: 1 }],
+    },
+  ]
+  // The first cell the shrink would change with something on it.
+  for (const [i, piece] of pieces.entries()) {
+    const held = { ...island, ...piece }
+    expect(reshape(held, 3, 4, 'shrink', { grave: [1, 2] }).blocked).toEqual({
+      why: 'piece',
+      at: { x: i === 5 ? 2 : 3, y: 3 },
+    })
+  }
+})
+
+test('a door follows its edge, or the map keeps its shape', () => {
+  // Grown in front of, the door moves out a cell.
+  const out = reshape(island, 3, 0, 'grow').map
+  expect(out.tiles.slice(0, 2)).toEqual([
+    [3, 3, 3, 2, 3, 3, 3],
+    [3, 1, 1, 1, 1, 1, 3],
+  ])
+  // Shrunk, it moves in a cell.
+  const shrunk = reshape(island, 3, 1, 'shrink').map
+  expect(shrunk.tiles.slice(1, 3)).toEqual([
+    [3, 1, 1, 3, 1, 1, 3],
+    [3, 1, 1, 2, 1, 1, 3],
+  ])
+  // Grown farther out, across the outside, the door would lead nowhere.
+  const bay: GameMap = {
+    ...island,
+    width: 7,
+    height: 5,
+    tiles: [
+      [3, 3, 3, 1, 1, 1, 1],
+      [3, 3, 3, 1, 0, 0, 1],
+      [1, 1, 2, 1, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1, 1, 1],
+    ],
+  }
+  expect(reshape(bay, 2, 0, 'grow')).toEqual({
+    map: bay,
+    blocked: { why: 'door', at: { x: 2, y: 2 } },
+  })
 })
 
 test('places an object, replacing the one on the cell', () => {
@@ -224,11 +359,14 @@ const plot: GameMap = {
   props: [],
 }
 
-test('paintGround lays ground, turning walls and void to floor but keeping doors', () => {
-  const map = paintGround(plot, 5, 0, 1)
-  expect(map.tiles[0]).toEqual([0, 0, 0, 0, 0, 0])
-  expect(map.ground![0]).toEqual([0, 0, 0, 0, 0, 1])
-  expect(paintGround(map, 5, 0, 1)).toBe(map)
+test('paintGround lays ground, turning walls inside the outline to floor but keeping doors', () => {
+  const walled = { ...plot, tiles: plot.tiles.with(1, [0, 0, 1, 0, 0, 1]) }
+  const map = paintGround(walled, 2, 1, 1)
+  expect(map.tiles[1]).toEqual([0, 0, 0, 0, 0, 1])
+  expect(map.ground![1]).toEqual([0, 2, 1, 0, 0, 0])
+  expect(paintGround(map, 2, 1, 1)).toBe(map)
+  // The outline's walls stay.
+  expect(paintGround(plot, 5, 0, 1)).toBe(plot)
   // A map without ground is grass everywhere.
   const bare = { ...plot, ground: null }
   expect(paintGround(bare, 0, 0, 0)).toBe(bare)
