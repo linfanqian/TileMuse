@@ -1281,7 +1281,7 @@ export default function MapEditor({
         <button
           type="button"
           aria-label="Ungroup"
-          title="Ungroup: the selected set's props stand on their own"
+          title="Ungroup"
           disabled={!holdsSet(map, chosen)}
           onClick={() => edit(ungroup(map, chosen))}
         >
