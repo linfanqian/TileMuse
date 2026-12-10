@@ -28,14 +28,19 @@ export default function SideRail({
           </button>
         ))}
       </div>
-      <div
-        role="tabpanel"
-        id={`rail-panel-${open}`}
-        aria-labelledby={`rail-tab-${open}`}
-        className="rail-panel"
-      >
-        {tabs[open].content}
-      </div>
+      {/* Hidden, not unmounted, so a tab keeps what was typed in it. */}
+      {tabs.map((tab, i) => (
+        <div
+          key={tab.name}
+          role="tabpanel"
+          id={`rail-panel-${i}`}
+          aria-labelledby={`rail-tab-${i}`}
+          className="rail-panel"
+          hidden={i !== open}
+        >
+          {tab.content}
+        </div>
+      ))}
     </aside>
   )
 }

@@ -81,6 +81,19 @@ test('a map saved with animals in their pens loads with them on the same cells',
   })
 })
 
+test('a spec saved before shape, boundary, decor, and zones loads with their defaults', () => {
+  const { shape, boundary, decor, zones, ...old } = SPEC
+  expect([shape, boundary, decor, zones]).toEqual(['rect', 'wall', 'none', []])
+  store({
+    ...SESSION,
+    interview: { ...SESSION.interview, spec: old },
+    editor: { ...SESSION.editor, spec: old },
+  })
+  const loaded = loadSession()
+  expect(loaded.interview.spec).toEqual(SPEC)
+  expect(loaded.editor?.spec).toEqual(SPEC)
+})
+
 test('nothing saved loads an empty session', () => {
   expect(loadSession()).toEqual(EMPTY_SESSION)
 })

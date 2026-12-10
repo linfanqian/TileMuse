@@ -19,6 +19,7 @@ export type Decoration = Placeable & {
 // Each prop kind's width and height in cells, in a kit. A kind missing here covers one cell.
 export type PropSizes = Drawing['prop_sizes']
 export type ObjectKind = Schemas['ObjectKind']
+export type ZoneKind = Schemas['ZoneRequirement']['kind']
 export type Tile = Schemas['Tile']
 export type Ground = Schemas['Ground']
 export type Violation = Schemas['Violation']
@@ -51,6 +52,9 @@ type Body<P extends PostPath> =
 type Result<P extends PostPath> =
   PostOp<P>['responses'][200]['content']['application/json']
 
+// A failed JSON request. `detail` is FastAPI's error detail: for a 422, what it rejected.
+export type RequestError = Error & { status: number; detail?: unknown }
+
 async function post<P extends PostPath>(
   path: P,
   body: Body<P>,
@@ -60,8 +64,17 @@ async function post<P extends PostPath>(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!res.ok)
-    throw new Error(`${path} failed: ${res.status} ${await res.text()}`)
+  if (!res.ok) {
+    const text = await res.text()
+    let detail: unknown
+    try {
+      detail = (JSON.parse(text) as { detail?: unknown }).detail
+    } catch {
+      // Not JSON, so the message alone says what failed.
+    }
+    const error = new Error(`${path} failed: ${res.status} ${text}`)
+    throw Object.assign(error, { status: res.status, detail })
+  }
   return res.json() as Promise<Result<P>>
 }
 

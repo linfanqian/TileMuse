@@ -116,6 +116,7 @@ def test_draw_returns_the_tiles_the_export_uses(make_spec):
     # So the editor can offer what the kit places.
     listed = [p.model_dump(mode="json") for p in placeables("dungeon")]
     assert drawing["placeables"] == listed
+    assert drawing["zones"] == load_tileset().kits["dungeon"].zone_kinds
     grave = next(p for p in drawing["placeables"] if p["kind"] == "grave")
     assert (grave["layer"], grave["size"], len(grave["tiles"])) == ("prop", [1, 2], 2)
 
@@ -218,6 +219,18 @@ def test_generate_rejects_invalid_spec(make_spec):
     spec["objects"] = [{"kind": "dragon", "count": 1}]
     res = client.post("/api/generate", json={"spec": spec, "seed": 1})
     assert res.status_code == 422
+
+
+def test_generate_tags_a_spec_conflict_with_its_field(make_spec):
+    spec = make_spec().model_dump(mode="json")
+    spec["doors"] = 8
+    spec["width"] = spec["height"] = 6
+    res = client.post("/api/generate", json={"spec": spec, "seed": 1})
+    assert res.status_code == 422
+    [error] = res.json()["detail"]
+    assert error["loc"] == ["body", "spec"]
+    assert error["ctx"] == {"field": "doors"}
+    assert "doors do not fit" in error["msg"]
 
 
 IDEA = {"role": "user", "content": "a creepy library where the player sneaks past guards"}

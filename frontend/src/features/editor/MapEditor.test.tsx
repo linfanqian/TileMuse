@@ -388,6 +388,7 @@ function drawingOf(map: GameMap): Drawing {
     },
     prop_sizes: {},
     placeables: [],
+    zones: [],
   }
 }
 

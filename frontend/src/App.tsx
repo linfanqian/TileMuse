@@ -7,10 +7,11 @@ import {
   type GameMap,
   type MapSpec,
   type Violation,
+  type ZoneKind,
 } from './api/client'
 import ConfirmDialog from './features/confirm/ConfirmDialog'
 import Interview, { type InterviewState } from './features/interview/Interview'
-import SpecView from './features/interview/SpecView'
+import SpecEditor from './features/interview/SpecEditor'
 import Transcript, { type Turn } from './features/interview/Transcript'
 import MapEditor from './features/editor/MapEditor'
 import SideRail from './features/rail/SideRail'
@@ -32,6 +33,7 @@ type Screen = Session['screen']
 type Confirming =
   | { action: 'start-over' }
   | { action: 'generate'; spec: MapSpec; turns: Turn[] }
+  | { action: 'apply'; spec: MapSpec }
 
 const REVOKE_AFTER_MS = 60_000
 
@@ -59,6 +61,8 @@ export default function App() {
   )
   const [map, setMap] = useState<GameMap | null>(restored.editor?.map ?? null)
   const [seed, setSeed] = useState<number | null>(restored.editor?.seed ?? null)
+  // The zone kinds the kit fills in, as the editor's drawing lists them.
+  const [zoneKinds, setZoneKinds] = useState<ZoneKind[]>([])
   // True once an edit to the map on screen is kept. A new map from the interview asks first.
   const [edited, setEdited] = useState(restored.editor?.edited ?? false)
   // True while the seed dialog is open, to regenerate the map with a chosen seed.
@@ -83,6 +87,8 @@ export default function App() {
   // the map on screen. An action error belongs to the last Generate or export.
   const [validateError, setValidateError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  // Why the last change to the spec failed, shown in the Spec tab.
+  const [specError, setSpecError] = useState<unknown>(null)
   // True while a map is being made. Edits and a second Generate are ignored until it's done.
   const [busy, setBusy] = useState(false)
   // True while an edit is being checked. Edits wait for it, so each one is checked against a
@@ -128,15 +134,21 @@ export default function App() {
   ])
 
   // From the interview, with its chat and a random seed. The seed dialog passes its seed and
-  // no chat, so the old chat stays.
+  // no chat, so the old chat stays. The Spec tab passes the seed too, and `fromSpec` shows its
+  // errors there, next to the fields.
   async function handleGenerate(
     nextSpec: MapSpec,
-    { turns, seed: chosen }: { turns?: Turn[]; seed?: number } = {},
+    {
+      turns,
+      seed: chosen,
+      fromSpec = false,
+    }: { turns?: Turn[]; seed?: number; fromSpec?: boolean } = {},
   ) {
     if (busy) return
     const mine = current.current
     setBusy(true)
     setActionError(null)
+    setSpecError(null)
     try {
       const nextSeed = chosen ?? randomSeed()
       const result = await generate(nextSpec, nextSeed)
@@ -159,7 +171,9 @@ export default function App() {
       setValidateError(null)
       setScreen('editor')
     } catch (e) {
-      if (mine === current.current) setActionError(String(e))
+      if (mine !== current.current) return
+      if (fromSpec) setSpecError(e)
+      else setActionError(String(e))
     } finally {
       if (mine === current.current) setBusy(false)
     }
@@ -211,6 +225,7 @@ export default function App() {
     setUndone(null)
     setValidateError(null)
     setActionError(null)
+    setSpecError(null)
     setBusy(false)
   }
 
@@ -337,7 +352,23 @@ export default function App() {
             label="Map details"
             tabs={[
               { name: 'Chat', content: <Transcript turns={chat} /> },
-              { name: 'Spec', content: <SpecView spec={spec} /> },
+              {
+                name: 'Spec',
+                content: (
+                  <SpecEditor
+                    // Starts over only when the spec changes, so a new seed keeps unapplied edits.
+                    key={JSON.stringify(spec)}
+                    spec={spec}
+                    seed={seed ?? 0}
+                    zoneKinds={zoneKinds}
+                    busy={busy}
+                    error={specError}
+                    onApply={(next) =>
+                      setConfirming({ action: 'apply', spec: next })
+                    }
+                  />
+                ),
+              },
             ]}
           />
           <section className="workspace" aria-label="Map">
@@ -346,6 +377,7 @@ export default function App() {
               map={map}
               kit={spec.kit}
               onChange={handleEdit}
+              onZoneKinds={setZoneKinds}
               highlight={shown}
             />
             {undone && (
@@ -381,6 +413,21 @@ export default function App() {
           onConfirm={() => {
             setConfirming(null)
             void handleGenerate(confirming.spec, { turns: confirming.turns })
+          }}
+        />
+      )}
+      {confirming?.action === 'apply' && (
+        <ConfirmDialog
+          title="Regenerate the map?"
+          message="A new map is made from the changed spec with the same seed. Your edits to this map will be lost."
+          confirm="Regenerate"
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            setConfirming(null)
+            void handleGenerate(confirming.spec, {
+              seed: seed ?? undefined,
+              fromSpec: true,
+            })
           }}
         />
       )}

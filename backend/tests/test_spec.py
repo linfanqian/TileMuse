@@ -240,3 +240,27 @@ def test_zones_and_objects_share_the_interior(make_spec):
 def test_zone_size_defaults_by_kind(make_spec):
     spec = make_spec(zones=[{"kind": "house", "count": 1}, {"kind": "pen", "count": 1, "width": 3}])
     assert [z.size(spec.kit) for z in spec.zones] == [(5, 4), (3, 4)]
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"objects": [{"kind": "guard", "count": 1}, {"kind": "guard", "count": 2}]}, "objects"),
+        ({"width": 6, "height": 6, "doors": 8}, "doors"),
+        (
+            {"objects": [{"kind": "cover", "count": 20}], "width": 6, "height": 6, "doors": 1},
+            "objects",
+        ),
+        ({"zones": [{"kind": "house", "count": 1}], "width": 8, "height": 8}, "zones"),
+        ({"rules": [{"type": "max_density", "max": 0.2}] * 2}, "rules"),
+        ({"rules": [{"type": "max_density", "max": 0.01}]}, "rules"),
+        ({"rules": [{"type": "min_distance", "a": "key", "b": "guard", "tiles": 2}]}, "rules"),
+        ({"rules": [{"type": "min_distance", "a": "guard", "b": "guard", "tiles": 99}]}, "rules"),
+    ],
+)
+def test_a_conflict_names_the_field_to_change(change, field):
+    with pytest.raises(ValidationError) as e:
+        MapSpec.model_validate(FULL_SPEC | change)
+    [error] = e.value.errors()
+    assert error["type"] == "spec_conflict"
+    assert error["ctx"] == {"field": field}

@@ -20,7 +20,7 @@ from app.interview import ChatMessage, InterviewResult, interview
 from app.kits import ASSETS
 from app.llm import LLMError, LLMUnavailable, TextDelta
 from app.models import Explanation, GameMap, Violation
-from app.spec import Kit, MapSpec, SpecDraft
+from app.spec import Kit, MapSpec, SpecDraft, ZoneKind
 from app.tiled import to_tiled
 from app.tileset import load_tileset
 from app.validator import validate
@@ -125,6 +125,8 @@ class DrawResult(Drawing):
     prop_sizes: dict[str, tuple[int, int]]
     # What the editor can place in this kit, and how each looks.
     placeables: list[Placeable]
+    # The zone kinds this kit fills in, which the Spec tab offers to add.
+    zones: list[ZoneKind]
 
 
 class ValidationResult(BaseModel):
@@ -194,6 +196,7 @@ def draw_map(req: DrawRequest) -> DrawResult:
         tools=tool_tiles(req.kit, req.map.boundary),
         prop_sizes=load_tileset().prop_sizes(req.kit),
         placeables=placeables(req.kit),
+        zones=load_tileset().kits[req.kit].zone_kinds,
     )
 
 
