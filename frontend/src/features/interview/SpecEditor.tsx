@@ -10,11 +10,10 @@ type MinDistance = Extract<Rule, { type: 'min_distance' }>
 // kind is missing.
 const KINDS = Object.keys({
   player_spawn: 0,
-  guard: 0,
-  cover: 0,
   chest: 0,
   key: 0,
-  light: 0,
+  enemy: 0,
+  npc: 0,
 } satisfies Record<ObjectKind, 0>) as ObjectKind[]
 
 type Shape = MapSpec['shape']
@@ -40,6 +39,8 @@ type Props = {
   seed: number
   // The zone kinds the map's kit fills in, which Add zone offers.
   zoneKinds: ZoneKind[]
+  // The object kinds the map's kit supports, which Add object offers.
+  objectKinds?: ObjectKind[]
   busy: boolean
   // Why the last Apply failed, if it did.
   error: unknown
@@ -58,6 +59,7 @@ export default function SpecEditor({
   pending = null,
   seed,
   zoneKinds,
+  objectKinds,
   busy,
   error,
   onApply,
@@ -83,8 +85,19 @@ export default function SpecEditor({
     )
 
   const objects = draft.objects
-  const unused = KINDS.filter((k) => !objects.some((o) => o.kind === k))
-  const first = objects[0]?.kind ?? KINDS[0]
+  // The kinds are the map's kit's, so a kit changed in the interview offers none until applied.
+  const allowedObjects =
+    draft.kit === spec.kit
+      ? objectKinds && objectKinds.length > 0
+        ? objectKinds
+        : KINDS
+      : []
+  const ruleKinds =
+    allowedObjects.length > 0 ? allowedObjects : objects.map((o) => o.kind)
+  const unused = allowedObjects.filter(
+    (k) => !objects.some((o) => o.kind === k),
+  )
+  const first = objects[0]?.kind ?? allowedObjects[0] ?? KINDS[0]
   const zones = draft.zones
   // The kinds are the map's kit's, so a kit changed in the interview offers none until applied.
   const unusedZones = (draft.kit === spec.kit ? zoneKinds : []).filter(
@@ -297,6 +310,7 @@ export default function SpecEditor({
                   <KindSelect
                     label={`Rule ${i + 1} first kind`}
                     value={r.a}
+                    kinds={ruleKinds}
                     onChange={(a) => setDistance(i, { a })}
                   />
                   ≥
@@ -312,6 +326,7 @@ export default function SpecEditor({
                   <KindSelect
                     label={`Rule ${i + 1} second kind`}
                     value={r.b}
+                    kinds={ruleKinds}
                     onChange={(b) => setDistance(i, { b })}
                   />
                 </div>
@@ -470,12 +485,15 @@ function Choice<T extends string>({
 function KindSelect({
   label,
   value,
+  kinds,
   onChange,
 }: {
   label: string
   value: ObjectKind
+  kinds: ObjectKind[]
   onChange: (kind: ObjectKind) => void
 }) {
+  const options = kinds.includes(value) ? kinds : [...kinds, value]
   return (
     <select
       className="spec-select"
@@ -483,7 +501,7 @@ function KindSelect({
       value={value}
       onChange={(e) => onChange(e.target.value as ObjectKind)}
     >
-      {KINDS.map((k) => (
+      {options.map((k) => (
         <option key={k} value={k}>
           {plain(k)}
         </option>

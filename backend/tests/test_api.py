@@ -127,7 +127,7 @@ def test_zone_lays_a_zone_out_at_a_size_it_may_take():
 
 
 def test_draw_returns_the_tiles_the_export_uses(make_spec):
-    spec = make_spec(kit="dungeon", objects=[{"kind": "guard", "count": 1}])
+    spec = make_spec(kit="dungeon", objects=[{"kind": "enemy", "count": 1}])
     game_map = client.post(
         "/api/generate", json={"spec": spec.model_dump(mode="json"), "seed": 1}
     ).json()["map"]

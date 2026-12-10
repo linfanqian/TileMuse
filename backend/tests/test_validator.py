@@ -59,9 +59,9 @@ def test_map_without_a_spawn_is_walked_from_its_doors(make_spec):
     # Cover and light close off (6, 1), the only way to the second door at (7, 1).
     doors = [(3, 0), (7, 1)]
     spec = make_spec(doors=2)
-    assert validate(room(doors=doors, objects=[("guard", 2, 2)]), spec) == []
+    assert validate(room(doors=doors, objects=[("enemy", 2, 2)]), spec) == []
 
-    cut = room(doors=doors, objects=[("cover", 5, 1), ("light", 6, 2), ("key", 6, 1)])
+    cut = room(doors=doors, objects=[("chest", 5, 1), ("chest", 6, 2), ("key", 6, 1)])
     assert [(v.code, v.x, v.y) for v in validate(cut, spec)] == [
         ("door_unreachable", 7, 1),
         ("object_unreachable", 6, 1),
@@ -78,35 +78,35 @@ def test_missing_object(make_spec):
     spec = make_spec(
         objects=[
             {"kind": "player_spawn", "count": 1},
-            {"kind": "guard", "count": 2},
+            {"kind": "enemy", "count": 2},
             {"kind": "key", "count": 1},
         ]
     )
-    enough = room(objects=[SPAWN, ("guard", 3, 3), ("guard", 5, 3), ("key", 4, 4)])
+    enough = room(objects=[SPAWN, ("enemy", 3, 3), ("enemy", 5, 3), ("key", 4, 4)])
     assert validate(enough, spec) == []
 
-    (violation,) = validate(room(objects=[SPAWN, ("guard", 3, 3), ("key", 4, 4)]), spec)
+    (violation,) = validate(room(objects=[SPAWN, ("enemy", 3, 3), ("key", 4, 4)]), spec)
     assert violation.code == "missing_object"
-    assert violation.details == {"kind": "guard", "expected": 2, "found": 1}
+    assert violation.details == {"kind": "enemy", "expected": 2, "found": 1}
 
 
 def test_extra_object(make_spec):
-    spec = make_spec(objects=[{"kind": "player_spawn", "count": 1}, {"kind": "guard", "count": 1}])
+    spec = make_spec(objects=[{"kind": "player_spawn", "count": 1}, {"kind": "enemy", "count": 1}])
     # A kind the spec doesn't list is never too many.
     assert (
-        validate(room(objects=[SPAWN, ("guard", 3, 3), ("key", 4, 4), ("key", 2, 4)]), spec) == []
+        validate(room(objects=[SPAWN, ("enemy", 3, 3), ("key", 4, 4), ("key", 2, 4)]), spec) == []
     )
 
-    (violation,) = validate(room(objects=[SPAWN, ("guard", 3, 3), ("guard", 5, 3)]), spec)
+    (violation,) = validate(room(objects=[SPAWN, ("enemy", 3, 3), ("enemy", 5, 3)]), spec)
     assert violation.code == "extra_object"
-    assert violation.details == {"kind": "guard", "expected": 1, "found": 2}
+    assert violation.details == {"kind": "enemy", "expected": 1, "found": 2}
     assert not violation.blocking
 
 
 def test_door_unreachable(make_spec):
     # Cover and light close off (6, 1), the only way to the door at (7, 1).
-    walls_off = [SPAWN, ("cover", 5, 1), ("light", 6, 2)]
-    open_side = [SPAWN, ("cover", 5, 1)]
+    walls_off = [SPAWN, ("chest", 5, 1), ("chest", 6, 2)]
+    open_side = [SPAWN, ("chest", 5, 1)]
     spec = make_spec()
     assert validate(room(doors=[(7, 1)], objects=open_side), spec) == []
 
@@ -114,12 +114,10 @@ def test_door_unreachable(make_spec):
     assert (violation.code, violation.x, violation.y) == ("door_unreachable", 7, 1)
 
 
-@pytest.mark.parametrize("kind", ["guard", "key", "player_spawn"])
+@pytest.mark.parametrize("kind", ["enemy", "npc", "key", "player_spawn"])
 def test_walking_object_unreachable(make_spec, kind):
-    # Chests box in the cell (6, 1). The cover there is never reported: it blocks anyway.
+    # Chests box in the cell (6, 1).
     box = [("chest", 5, 1), ("chest", 6, 2)]
-    assert validate(room(objects=[SPAWN, *box, ("cover", 6, 1)]), make_spec()) == []
-
     (violation,) = validate(room(objects=[SPAWN, *box, (kind, 6, 1)]), make_spec())
     assert (violation.code, violation.x, violation.y) == ("object_unreachable", 6, 1)
     assert violation.details == {"kind": kind}
@@ -134,7 +132,7 @@ def test_door_count(make_spec):
         assert violation.details == {"expected": 2, "found": len(doors)}
 
 
-@pytest.mark.parametrize("kind", ["player_spawn", "chest", "cover"])
+@pytest.mark.parametrize("kind", ["player_spawn", "chest", "enemy"])
 def test_object_on_a_wall(make_spec, kind):
     assert validate(room(objects=[SPAWN, (kind, 2, 1)]), make_spec()) == []
 
@@ -155,7 +153,7 @@ def test_spawn_on_a_wall_is_reported_alone(make_spec, wall):
 
 def test_map_with_nowhere_to_start_reports_only_the_doors(make_spec):
     # No spawn and no doors: objects can't be judged, so only door_count is reported.
-    objects = [("key", 2, 2), ("guard", 3, 3), ("chest", 4, 4)]
+    objects = [("key", 2, 2), ("enemy", 3, 3), ("chest", 4, 4)]
     assert codes(room(doors=[], objects=objects), make_spec()) == ["door_count"]
 
 
@@ -187,10 +185,10 @@ def test_void_cells_cut_off_the_room(make_spec):
 def test_max_density_counts_only_the_tiles_inside_the_outline(make_spec):
     # 8x6 has 24 interior tiles. A void cell in the middle makes it and its 4 sides edge tiles.
     spec = make_spec(
-        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 4}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 4}],
         rules=[{"type": "max_density", "max": 0.25}],
     )
-    covers = [("cover", x, 4) for x in range(2, 6)]
+    covers = [("chest", x, 4) for x in range(2, 6)]
     assert validate(room(objects=[SPAWN, *covers]), spec) == []
     (violation,) = validate(room(objects=[SPAWN, *covers], void=[(3, 2)]), spec)
     assert violation.code == "max_density"
@@ -201,7 +199,7 @@ def test_door_inside_the_room_does_not_count(make_spec):
 
 
 def test_blocked_door_is_reported_when_there_is_no_spawn(make_spec):
-    objects = [("cover", 3, 0), ("key", 4, 4)]
+    objects = [("chest", 3, 0), ("key", 4, 4)]
     assert [(v.code, v.x, v.y) for v in validate(room(objects=objects), make_spec())] == [
         ("door_unreachable", 3, 0)
     ]
@@ -221,13 +219,13 @@ def test_door_walled_off_from_the_room_is_reported_when_there_is_no_spawn(make_s
 
 
 def test_spawn_on_a_blocking_object_is_reported_alone(make_spec):
-    (violation,) = validate(room(objects=[SPAWN, ("cover", 1, 1), ("key", 4, 4)]), make_spec())
+    (violation,) = validate(room(objects=[SPAWN, ("chest", 1, 1), ("key", 4, 4)]), make_spec())
     assert (violation.code, violation.details) == ("object_unreachable", {"kind": "player_spawn"})
 
 
 def test_boxed_in_spawn_is_reported_whatever_the_order(make_spec):
     # Covers box in the spawn at (6, 1). The spawn at (1, 1) reaches the door.
-    boxed = [("player_spawn", 6, 1), ("cover", 5, 1), ("cover", 6, 2)]
+    boxed = [("player_spawn", 6, 1), ("chest", 5, 1), ("chest", 6, 2)]
     for objects in ([SPAWN, *boxed], [*boxed, SPAWN]):
         (violation,) = validate(room(objects=objects), make_spec())
         assert (violation.code, violation.x, violation.y) == ("object_unreachable", 6, 1)
@@ -235,10 +233,10 @@ def test_boxed_in_spawn_is_reported_whatever_the_order(make_spec):
 
 def test_chest_needs_a_reachable_side(make_spec):
     # The chest at (6, 1) sits in the corner behind the cover at (5, 1) and the light at (6, 2).
-    beside = room(objects=[SPAWN, ("chest", 6, 1), ("cover", 5, 1)])
+    beside = room(objects=[SPAWN, ("chest", 6, 1), ("chest", 5, 1)])
     assert validate(beside, make_spec()) == []
 
-    boxed = room(objects=[SPAWN, ("chest", 6, 1), ("cover", 5, 1), ("light", 6, 2)])
+    boxed = room(objects=[SPAWN, ("chest", 6, 1), ("chest", 5, 1), ("chest", 6, 2)])
     (violation,) = validate(boxed, make_spec())
     assert (violation.code, violation.details) == ("object_unreachable", {"kind": "chest"})
 
@@ -248,10 +246,10 @@ def test_max_density_matches_the_spec_at_the_limit(make_spec):
     spec = make_spec(
         width=8,
         height=6,
-        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 5}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 5}],
         rules=[{"type": "max_density", "max": 0.25}],
     )
-    covers = [("cover", x, 4) for x in range(2, 7)]
+    covers = [("chest", x, 4) for x in range(2, 7)]
     assert validate(room(objects=[SPAWN, *covers]), spec) == []
 
     # A key, which the spec doesn't list, so it isn't one too many.
@@ -270,16 +268,16 @@ def test_max_density_on_a_map_with_no_interior(make_spec):
 
 @pytest.mark.parametrize(
     ("a", "b", "first", "second"),
-    [("guard", "guard", "guard", "guard"), ("guard", "player_spawn", "player_spawn", "guard")],
+    [("enemy", "enemy", "enemy", "enemy"), ("enemy", "player_spawn", "player_spawn", "enemy")],
 )
 def test_min_distance(make_spec, a, b, first, second):
     spec = make_spec(
-        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "guard", "count": 2}],
+        objects=[{"kind": "player_spawn", "count": 1}, {"kind": "enemy", "count": 2}],
         rules=[{"type": "min_distance", "a": a, "b": b, "tiles": 4}],
     )
     # The spawn is far from both guards unless it is one of the pair.
     far_spawn = [] if "player_spawn" in (first, second) else [("player_spawn", 1, 4)]
-    far_guard = [("guard", 6, 4)] if "player_spawn" in (first, second) else []
+    far_guard = [("enemy", 6, 4)] if "player_spawn" in (first, second) else []
     exactly_4 = [*far_spawn, (first, 1, 1), (second, 3, 3), *far_guard]
     assert validate(room(objects=exactly_4), spec) == []
 
@@ -305,7 +303,7 @@ def test_a_house_with_an_open_door_passes(make_spec):
 
 
 def test_a_house_door_shut_in_by_a_cover_is_unreachable(make_spec):
-    game_map = room(objects=[SPAWN, ("cover", 5, 3)], buildings=[HOUSE])
+    game_map = room(objects=[SPAWN, ("chest", 5, 3)], buildings=[HOUSE])
     violations = validate(game_map, make_spec())
     assert [(v.code, v.x, v.y, v.blocking) for v in violations] == [
         ("house_door_unreachable", 5, 2, True)
@@ -340,7 +338,7 @@ def test_a_pen_with_an_open_gate_passes_and_its_yard_is_reachable(make_spec):
 
 
 def test_a_pen_gate_shut_in_by_a_cover_is_unreachable(make_spec):
-    game_map = room(objects=[SPAWN, ("cover", 5, 4)], buildings=[PEN], doors=[(1, 0)])
+    game_map = room(objects=[SPAWN, ("chest", 5, 4)], buildings=[PEN], doors=[(1, 0)])
     violations = validate(game_map, make_spec())
     assert [(v.code, v.x, v.y, v.details) for v in violations] == [
         ("house_door_unreachable", 5, 3, {"kind": "pen"})
@@ -363,11 +361,11 @@ def every_violation(make_spec):
     """Maps that between them break every rule, checked against one spec."""
     spec = make_spec(
         kit="town",
-        objects=[{"kind": "player_spawn", "count": 2}, {"kind": "guard", "count": 2}],
+        objects=[{"kind": "player_spawn", "count": 2}, {"kind": "enemy", "count": 2}],
         zones=[{"kind": "plaza", "count": 1, "width": 2, "height": 2}],
         rules=[
             {"type": "max_density", "max": 0.05},
-            {"type": "min_distance", "a": "guard", "b": "guard", "tiles": 4},
+            {"type": "min_distance", "a": "enemy", "b": "enemy", "tiles": 4},
         ],
     )
     broken = [
@@ -375,13 +373,13 @@ def every_violation(make_spec):
         room(doors=[], objects=[("key", 0, 2)]),
         room(
             doors=[(7, 1)],
-            objects=[SPAWN, ("cover", 5, 1), ("light", 6, 2), ("guard", 6, 1), ("guard", 5, 2)],
+            objects=[SPAWN, ("chest", 5, 1), ("chest", 6, 2), ("enemy", 6, 1), ("enemy", 5, 2)],
         ),
         # Nowhere to start: the spawn is under a cover and the door is walled in.
-        room(objects=[SPAWN, ("cover", 1, 1), ("cover", 3, 1)]),
+        room(objects=[SPAWN, ("chest", 1, 1), ("chest", 3, 1)]),
         room(objects=[SPAWN, ("key", 2, 2)], void=[(2, 2)]),
         zoned(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), ("plaza", [(5, 3)], ISLAND_REACH)),
-        room(objects=[SPAWN, ("cover", 5, 3)], buildings=[HOUSE]),
+        room(objects=[SPAWN, ("chest", 5, 3)], buildings=[HOUSE]),
         zoned(
             room(objects=[SPAWN, ("player_spawn", 2, 1), ("player_spawn", 3, 1)]),
             ("plaza", [(4, 3)], []),
@@ -421,16 +419,15 @@ def test_only_hard_rules_are_blocking(make_spec):
 @pytest.mark.parametrize("spawns", [2, 0])
 def test_generated_maps_pass(make_spec, spawns):
     objects = [
-        {"kind": "guard", "count": 3},
-        {"kind": "cover", "count": 12},
-        {"kind": "chest", "count": 2},
+        {"kind": "enemy", "count": 3},
+        {"kind": "chest", "count": 4},
         {"kind": "key", "count": 1},
-        {"kind": "light", "count": 2},
+        {"kind": "npc", "count": 2},
     ]
     rules = [{"type": "max_density", "max": 0.3}]
     if spawns:
         objects.append({"kind": "player_spawn", "count": spawns})
-        rules.append({"type": "min_distance", "a": "guard", "b": "player_spawn", "tiles": 5})
+        rules.append({"type": "min_distance", "a": "enemy", "b": "player_spawn", "tiles": 5})
     spec = make_spec(width=14, height=10, doors=3, objects=objects, rules=rules)
     for seed in range(40):
         assert validate(generate(spec, Random(seed)), spec) == []
@@ -439,20 +436,20 @@ def test_generated_maps_pass(make_spec, spawns):
 @pytest.mark.parametrize(
     "fields",
     [
-        {"width": 5, "height": 5, "objects": [SPAWN_SPEC, {"kind": "cover", "count": 8}]},
+        {"width": 5, "height": 5, "objects": [SPAWN_SPEC, {"kind": "chest", "count": 4}]},
         {
             "width": 8,
             "height": 8,
             "doors": 2,
-            "objects": [SPAWN_SPEC, {"kind": "cover", "count": 30}],
+            "objects": [SPAWN_SPEC, {"kind": "chest", "count": 12}],
         },
         {
             "width": 10,
             "height": 10,
             "objects": [
                 SPAWN_SPEC,
-                {"kind": "cover", "count": 60},
-                {"kind": "chest", "count": 2},
+                {"kind": "chest", "count": 20},
+                {"kind": "enemy", "count": 2},
                 {"kind": "key", "count": 1},
             ],
         },
@@ -460,8 +457,8 @@ def test_generated_maps_pass(make_spec, spawns):
             "width": 8,
             "height": 8,
             "doors": 3,
-            "objects": [{"kind": "guard", "count": 6}],
-            "rules": [{"type": "min_distance", "a": "guard", "b": "guard", "tiles": 10}],
+            "objects": [{"kind": "enemy", "count": 6}],
+            "rules": [{"type": "min_distance", "a": "enemy", "b": "enemy", "tiles": 10}],
         },
     ],
     ids=["full room", "tight doors", "packed", "spacing that can't hold"],
@@ -584,7 +581,7 @@ def test_generated_zones_pass(make_spec):
         {"kind": "plaza", "count": 1},
         {"kind": "grove", "count": 1},
     ]
-    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "cover", "count": 6}]
+    objects = [{"kind": "player_spawn", "count": 1}, {"kind": "chest", "count": 6}]
     for shape in ("rect", "organic"):
         spec = make_spec(
             kit="town", width=30, height=20, shape=shape, doors=2, objects=objects, zones=zones
@@ -629,7 +626,7 @@ def test_blocking_decor_can_cut_off_a_door_and_flat_or_hidden_decor_cannot(make_
     flowers = [Decor(kind="sunflower", x=5, y=1), Decor(kind="weeds", x=6, y=2)]
     assert validate(walled.model_copy(update={"decor": flowers}), spec) == []
     # Decor under an object doesn't show, so it doesn't block either.
-    covered = room(doors=[(7, 1)], objects=[SPAWN, ("guard", 5, 1)])
+    covered = room(doors=[(7, 1)], objects=[SPAWN, ("enemy", 5, 1)])
     assert validate(covered.model_copy(update={"decor": trees}), spec) == []
 
 

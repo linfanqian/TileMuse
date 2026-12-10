@@ -26,13 +26,13 @@ FULL_SPEC = {
     "doors": 2,
     "objects": [
         {"kind": "player_spawn", "count": 1},
-        {"kind": "guard", "count": 2},
-        {"kind": "cover", "count": 6},
+        {"kind": "enemy", "count": 2},
+        {"kind": "chest", "count": 6},
     ],
     "zones": [],
     "rules": [
         {"type": "max_density", "max": 0.2},
-        {"type": "min_distance", "a": "guard", "b": "player_spawn", "tiles": 5},
+        {"type": "min_distance", "a": "enemy", "b": "player_spawn", "tiles": 5},
     ],
 }
 
@@ -47,7 +47,7 @@ def test_rules_parse_by_type():
     assert spec.rules == [
         MaxDensityRule(type="max_density", max=0.2),
         MinDistanceRule(
-            type="min_distance", a=ObjectKind.GUARD, b=ObjectKind.PLAYER_SPAWN, tiles=5
+            type="min_distance", a=ObjectKind.ENEMY, b=ObjectKind.PLAYER_SPAWN, tiles=5
         ),
     ]
 
@@ -120,14 +120,22 @@ def test_rejects_too_many_objects_for_room(make_spec):
 
 
 def test_rejects_min_distance_with_missing_kind():
-    rules = [{"type": "min_distance", "a": "guard", "b": "key", "tiles": 3}]
+    rules = [{"type": "min_distance", "a": "enemy", "b": "key", "tiles": 3}]
     with pytest.raises(ValidationError, match="not in objects: key"):
         MapSpec.model_validate({**FULL_SPEC, "rules": rules})
 
 
+def test_rejects_objects_not_in_kit(make_spec):
+    for kind in ("enemy", "npc"):
+        with pytest.raises(
+            ValidationError, match=f"factory kit does not have these objects: {kind}"
+        ):
+            make_spec(kit="factory", objects=[{"kind": kind, "count": 1}])
+
+
 def test_rejects_density_below_required_objects(make_spec):
     # 6x6 room: 16 interior tiles, so 4 objects need max >= 0.25.
-    objects = [{"kind": "cover", "count": 4}]
+    objects = [{"kind": "chest", "count": 4}]
     make_spec(width=6, height=6, objects=objects, rules=[{"type": "max_density", "max": 0.25}])
     with pytest.raises(ValidationError, match="max_density"):
         make_spec(width=6, height=6, objects=objects, rules=[{"type": "max_density", "max": 0.2}])
@@ -135,21 +143,21 @@ def test_rejects_density_below_required_objects(make_spec):
 
 def test_density_boundary_is_not_rejected_by_rounding(make_spec):
     # 0.29 * 100 is 28.999999999999996 in floating point; 29 / 100 <= 0.29 must still pass.
-    objects = [{"kind": "cover", "count": 29}]
+    objects = [{"kind": "chest", "count": 29}]
     make_spec(width=12, height=12, objects=objects, rules=[{"type": "max_density", "max": 0.29}])
 
 
 def test_rejects_same_kind_min_distance_with_one_object(make_spec):
-    rule = {"type": "min_distance", "a": "guard", "b": "guard", "tiles": 3}
-    make_spec(objects=[{"kind": "guard", "count": 2}], rules=[rule])
+    rule = {"type": "min_distance", "a": "enemy", "b": "enemy", "tiles": 3}
+    make_spec(objects=[{"kind": "enemy", "count": 2}], rules=[rule])
     with pytest.raises(ValidationError, match="at least 2"):
-        make_spec(objects=[{"kind": "guard", "count": 1}], rules=[rule])
+        make_spec(objects=[{"kind": "enemy", "count": 1}], rules=[rule])
 
 
 def test_rejects_min_distance_beyond_room(make_spec):
     # 6x6 room: interior corners are (1, 1) and (4, 4), 6 tiles apart.
-    objects = [{"kind": "guard", "count": 2}]
-    rule = {"type": "min_distance", "a": "guard", "b": "guard"}
+    objects = [{"kind": "enemy", "count": 2}]
+    rule = {"type": "min_distance", "a": "enemy", "b": "enemy"}
     make_spec(width=6, height=6, objects=objects, rules=[{**rule, "tiles": 6}])
     with pytest.raises(ValidationError, match="exceeds"):
         make_spec(width=6, height=6, objects=objects, rules=[{**rule, "tiles": 7}])
@@ -160,13 +168,13 @@ def test_rejects_min_distance_beyond_room(make_spec):
     [
         [{"type": "max_density", "max": 0.5}, {"type": "max_density", "max": 0.4}],
         [
-            {"type": "min_distance", "a": "guard", "b": "chest", "tiles": 2},
-            {"type": "min_distance", "a": "chest", "b": "guard", "tiles": 3},
+            {"type": "min_distance", "a": "enemy", "b": "chest", "tiles": 2},
+            {"type": "min_distance", "a": "chest", "b": "enemy", "tiles": 3},
         ],
     ],
 )
 def test_rejects_repeated_rules(make_spec, rules):
-    objects = [{"kind": "guard", "count": 1}, {"kind": "chest", "count": 1}]
+    objects = [{"kind": "enemy", "count": 1}, {"kind": "chest", "count": 1}]
     with pytest.raises(ValidationError, match="may not repeat"):
         make_spec(objects=objects, rules=rules)
 
@@ -255,17 +263,17 @@ def test_zone_size_defaults_by_kind(make_spec):
 @pytest.mark.parametrize(
     ("change", "field"),
     [
-        ({"objects": [{"kind": "guard", "count": 1}, {"kind": "guard", "count": 2}]}, "objects"),
+        ({"objects": [{"kind": "enemy", "count": 1}, {"kind": "enemy", "count": 2}]}, "objects"),
         ({"width": 6, "height": 6, "doors": 8}, "doors"),
         (
-            {"objects": [{"kind": "cover", "count": 20}], "width": 6, "height": 6, "doors": 1},
+            {"objects": [{"kind": "chest", "count": 20}], "width": 6, "height": 6, "doors": 1},
             "objects",
         ),
         ({"zones": [{"kind": "house", "count": 1}], "width": 8, "height": 8}, "zones"),
         ({"rules": [{"type": "max_density", "max": 0.2}] * 2}, "rules"),
         ({"rules": [{"type": "max_density", "max": 0.01}]}, "rules"),
-        ({"rules": [{"type": "min_distance", "a": "key", "b": "guard", "tiles": 2}]}, "rules"),
-        ({"rules": [{"type": "min_distance", "a": "guard", "b": "guard", "tiles": 99}]}, "rules"),
+        ({"rules": [{"type": "min_distance", "a": "key", "b": "enemy", "tiles": 2}]}, "rules"),
+        ({"rules": [{"type": "min_distance", "a": "enemy", "b": "enemy", "tiles": 99}]}, "rules"),
     ],
 )
 def test_a_conflict_names_the_field_to_change(change, field):

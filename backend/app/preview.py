@@ -25,7 +25,7 @@ OUTPUT = Path(__file__).resolve().parent.parent / "output" / "previews"
 OBJECTS = [
     {"kind": "player_spawn", "count": 1},
     {"kind": "chest", "count": 2},
-    {"kind": "cover", "count": 8},
+    {"kind": "key", "count": 2},
 ]
 BACKGROUND = (40, 40, 40, 255)
 GAP = 8

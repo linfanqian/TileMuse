@@ -376,7 +376,6 @@ def _furnish(
 
     counts = {o.kind: o.count for o in spec.objects}
     gaps = _min_distances(spec)
-    walkers = sum(n for kind, n in counts.items() if kind not in BLOCKING_KINDS)
     room = len(interior) - blockers  # The most cells the network can take.
 
     # Insertion-ordered, so ties never depend on how a set hashes.
@@ -405,8 +404,6 @@ def _furnish(
     def steps_to_add(kind: ObjectKind, cell: Cell) -> list[Cell] | None:
         """The network cells this spot needs, or None if the object can't go there."""
         if kind not in (ObjectKind.PLAYER_SPAWN, ObjectKind.CHEST):
-            if kind in BLOCKING_KINDS:
-                return None if cell in network else []
             return [] if cell in walkable else None
         if cell in network:
             return [] if kind == ObjectKind.PLAYER_SPAWN else None
@@ -451,11 +448,6 @@ def _furnish(
 
     place(ObjectKind.PLAYER_SPAWN)
     place(ObjectKind.CHEST)
-    # So every walking object has a reachable cell, which can't be in a zone.
-    _grow(network, walkers, interior, blocked, rng, zone_cells)
-    for kind in ObjectKind:
-        if kind in BLOCKING_KINDS and kind != ObjectKind.CHEST:
-            place(kind)
     if entrance is not None:
         walkable.update(reachable(tiles, blocked | walls, entrance))
     for kind in ObjectKind:
@@ -1027,26 +1019,6 @@ def _shortest_path(cell: Cell, network: dict[Cell, None], interior: set[Cell]) -
                 came[step] = current
                 queue.append(step)
     return []
-
-
-def _grow(
-    network: dict[Cell, None],
-    size: int,
-    interior: set[Cell],
-    blocked: set[Cell],
-    rng: Random,
-    uncounted: set[Cell] | frozenset[Cell] = frozenset(),
-) -> None:
-    """Add cells next to the network, at random, until it has `size` cells outside
-    `uncounted`."""
-    frontier = list(network)
-    counted = sum(cell not in uncounted for cell in network)
-    while counted < size and frontier:
-        for cell in neighbors(frontier.pop(rng.randrange(len(frontier)))):
-            if counted < size and cell in interior and cell not in blocked and cell not in network:
-                network[cell] = None
-                frontier.append(cell)
-                counted += cell not in uncounted
 
 
 def _min_distances(spec: MapSpec) -> dict[ObjectKind, dict[ObjectKind, int]]:

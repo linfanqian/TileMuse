@@ -15,12 +15,12 @@ const SPEC: MapSpec = {
   doors: 2,
   objects: [
     { kind: 'player_spawn', count: 1 },
-    { kind: 'guard', count: 2 },
+    { kind: 'enemy', count: 2 },
   ],
   zones: [],
   rules: [
     { type: 'max_density', max: 0.2 },
-    { type: 'min_distance', a: 'guard', b: 'player_spawn', tiles: 5 },
+    { type: 'min_distance', a: 'enemy', b: 'player_spawn', tiles: 5 },
   ],
   recipes: [],
 }
@@ -50,7 +50,7 @@ test('Apply sends the edited size, doors, objects, and rules', () => {
   expect(apply).toHaveProperty('disabled', true)
   change('Width', '24')
   change('Number of doors', '3')
-  change('guard count', '4')
+  change('enemy count', '4')
   fireEvent.click(screen.getByRole('button', { name: 'Remove player spawn' }))
   change('Add an object', 'chest')
   change('Max density, in percent', '15')
@@ -63,13 +63,13 @@ test('Apply sends the edited size, doors, objects, and rules', () => {
     width: 24,
     doors: 3,
     objects: [
-      { kind: 'guard', count: 4 },
+      { kind: 'enemy', count: 4 },
       { kind: 'chest', count: 1 },
     ],
     rules: [
       { type: 'max_density', max: 0.15 },
-      { type: 'min_distance', a: 'guard', b: 'chest', tiles: 6 },
-      { type: 'min_distance', a: 'guard', b: 'guard', tiles: 2 },
+      { type: 'min_distance', a: 'enemy', b: 'chest', tiles: 6 },
+      { type: 'min_distance', a: 'enemy', b: 'enemy', tiles: 2 },
     ],
   })
 })
@@ -191,9 +191,10 @@ test("the interview's changed spec shows as changes to apply, and Reset goes bac
   expect(onApply).not.toHaveBeenCalled()
 })
 
-test('a kit changed in the interview offers no zones of the old kit', () => {
+test('a kit changed in the interview offers no zones or objects of the old kit', () => {
   editor(null, { ...SPEC, kit: 'town' })
   expect(screen.queryByLabelText('Add a zone')).toBeNull()
+  expect(screen.queryByLabelText('Add an object')).toBeNull()
 })
 
 test('zones suggested after the tab opened are no change to apply', () => {

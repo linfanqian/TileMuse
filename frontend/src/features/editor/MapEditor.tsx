@@ -160,11 +160,10 @@ const REDO_KEYS = MAC ? '⇧⌘Z' : 'Ctrl+Shift+Z'
 // Every object kind needs a marker; `satisfies` fails typecheck if a kind is missing.
 const MARKERS = {
   player_spawn: { label: 'P', color: '#2f7de1' },
-  guard: { label: 'G', color: '#d64545' },
-  cover: { label: 'C', color: '#7a7a7a' },
   chest: { label: 'Ch', color: '#c9a227' },
   key: { label: 'K', color: '#9b59b6' },
-  light: { label: 'L', color: '#f0a020' },
+  enemy: { label: 'E', color: '#d64545' },
+  npc: { label: 'N', color: '#2e8b57' },
 } satisfies Record<ObjectKind, { label: string; color: string }>
 
 // How the panel titles each catalog kind it groups props and decor by.
@@ -242,6 +241,8 @@ type Props = {
   canRedo?: boolean
   // Told the zone kinds the kit fills in, once a drawing says.
   onZoneKinds?: (kinds: ZoneKind[]) => void
+  // Told the object kinds the kit provides, once a drawing says.
+  onObjectKinds?: (kinds: ObjectKind[]) => void
   // Zones suggested for the scene, which place as the kit's do.
   recipes?: Recipe[]
   // A cell to point out, such as an issue's place. Drawn with a red outline.
@@ -257,6 +258,7 @@ export default function MapEditor({
   onRedo,
   canRedo = false,
   onZoneKinds,
+  onObjectKinds,
   recipes = NO_RECIPES,
   highlight = null,
 }: Props) {
@@ -349,6 +351,19 @@ export default function MapEditor({
     if (zoneKinds != null)
       onZoneKinds?.(zoneKinds ? (zoneKinds.split(' ') as ZoneKind[]) : [])
   }, [zoneKinds, onZoneKinds])
+  const objectKinds =
+    drawn &&
+    (drawn.drawing.placeables
+      ?.filter((p) => p.layer === 'object')
+      .map((p) => p.kind)
+      .join(' ') ??
+      '')
+  useEffect(() => {
+    if (objectKinds != null)
+      onObjectKinds?.(
+        objectKinds ? (objectKinds.split(' ') as ObjectKind[]) : [],
+      )
+  }, [objectKinds, onObjectKinds])
   // How many cells each prop kind covers in the kit, from the newest drawing.
   const sizes = drawn?.drawing.prop_sizes ?? NO_SIZES
   // What the kit can place. `?.` too, for a backend from before they were listed.

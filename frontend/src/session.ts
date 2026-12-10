@@ -10,7 +10,7 @@ import type { InterviewState } from './features/interview/Interview'
 import type { Turn } from './features/interview/Transcript'
 
 // Bump the version when the saved shape changes. An older save is then dropped, not misread.
-export const STORAGE_KEY = 'tilemuse.session.v1'
+export const STORAGE_KEY = 'tilemuse.session.v2'
 
 // The map on the editor screen and what it was made from.
 export type EditorState = {

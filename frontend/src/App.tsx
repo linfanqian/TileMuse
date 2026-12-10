@@ -7,6 +7,7 @@ import {
   type Explanation,
   type GameMap,
   type MapSpec,
+  type ObjectKind,
   type Violation,
   type ZoneKind,
 } from './api/client'
@@ -105,6 +106,8 @@ export default function App() {
   const [seed, setSeed] = useState<number | null>(restored.editor?.seed ?? null)
   // The zone kinds the kit fills in, as the editor's drawing lists them.
   const [zoneKinds, setZoneKinds] = useState<ZoneKind[]>([])
+  // The object kinds the kit supports, as the editor's drawing lists them.
+  const [objectKinds, setObjectKinds] = useState<ObjectKind[]>([])
   // True while the seed dialog is open, to regenerate the map with a chosen seed.
   const [seedOpen, setSeedOpen] = useState(false)
   const [confirming, setConfirming] = useState<Confirming | null>(null)
@@ -527,6 +530,7 @@ export default function App() {
                     pending={pending}
                     seed={seed ?? 0}
                     zoneKinds={zoneKinds}
+                    objectKinds={objectKinds}
                     // A spec applied while an interview turn runs would be overwritten by its reply.
                     busy={busy || interviewPending}
                     error={specError}
@@ -549,6 +553,7 @@ export default function App() {
               onRedo={redo}
               canRedo={canRedo}
               onZoneKinds={setZoneKinds}
+              onObjectKinds={setObjectKinds}
               recipes={spec.recipes}
               highlight={shown}
             />

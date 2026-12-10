@@ -40,11 +40,16 @@ WallPiece = Literal[
 OBJECT_TILE_KINDS: dict[ObjectKind, Kind] = {
     ObjectKind.PLAYER_SPAWN: "character",
     ObjectKind.CHEST: "object",
-    ObjectKind.GUARD: "character",
-    ObjectKind.COVER: "object",
     ObjectKind.KEY: "item",
-    ObjectKind.LIGHT: "object",
+    ObjectKind.ENEMY: "character",
+    ObjectKind.NPC: "character",
 }
+# Object kinds every kit must supply; actor kinds (enemy, npc) are optional per tileset.
+CORE_OBJECTS: tuple[ObjectKind, ...] = (
+    ObjectKind.PLAYER_SPAWN,
+    ObjectKind.CHEST,
+    ObjectKind.KEY,
+)
 
 
 class TileEntry(BaseModel):
@@ -215,7 +220,8 @@ class ThemeKit(BaseModel):
     inner_face_left: str | None = None
     inner_face_right: str | None = None
     doors: dict[Side, str]
-    objects: dict[ObjectKind, str]
+    # Each object kind maps to one or more catalog tile names (visual variants, picked per cell).
+    objects: dict[ObjectKind, list[str]]
 
     @field_validator("walls")
     @classmethod
@@ -294,10 +300,21 @@ class ThemeKit(BaseModel):
     def check_doors(cls, doors: dict[Side, str]) -> dict[Side, str]:
         return _require_all(doors, get_args(Side), "door side")
 
+    @field_validator("objects", mode="before")
+    @classmethod
+    def normalize_objects(cls, objects: object) -> object:
+        if not isinstance(objects, dict):
+            return objects
+        return {k: [v] if isinstance(v, str) else v for k, v in objects.items()}
+
     @field_validator("objects")
     @classmethod
-    def check_objects(cls, objects: dict[ObjectKind, str]) -> dict[ObjectKind, str]:
-        return _require_all(objects, OBJECT_TILE_KINDS, "object kind")
+    def check_objects(cls, objects: dict[ObjectKind, list[str]]) -> dict[ObjectKind, list[str]]:
+        _require_all(objects, CORE_OBJECTS, "object kind")
+        for kind, names in objects.items():
+            if not names:
+                raise ValueError(f"object kind {kind} needs at least one tile")
+        return objects
 
     def bounded(self, boundary: Boundary) -> "ThemeKit":
         """The kit as a map's edge draws with it. A forest, in a kit with forest pieces, draws
@@ -339,7 +356,11 @@ class ThemeKit(BaseModel):
             *((name, "character") for name in self.animals.values()),
             *((name, None) for name in self.decor.values()),
             *((name, None) for name in self.props.values()),
-            *((name, OBJECT_TILE_KINDS[kind]) for kind, name in self.objects.items()),
+            *(
+                (name, OBJECT_TILE_KINDS[kind])
+                for kind, names in self.objects.items()
+                for name in names
+            ),
         ]
         return [(name, kind) for name, kind in slots if name is not None]
 
@@ -376,8 +397,9 @@ class Tileset(BaseModel):
             # A MapObject fills one cell, so a larger tile would cover cells that look free. Only
             # props cover as many cells as their tiles do.
             crops = [(plant, name) for plant, stages in kit.crops.items() for name in stages]
+            obj_tiles = [(kind, name) for kind, names in kit.objects.items() for name in names]
             pieces = (
-                *kit.objects.items(),
+                *obj_tiles,
                 *kit.house.items(),
                 *kit.tilled.items(),
                 *crops,
@@ -460,7 +482,8 @@ def _tile_use(kit: ThemeKit, entries: dict[str, TileEntry]) -> tuple[set[int], s
         middle = len(parts) // 2  # The part drawn on the door's own cell.
         walkable.add(parts[middle])
         blocking.update(part for i, part in enumerate(parts) if i != middle)
-    for name in (*kit.objects.values(), *kit.decor.values(), *kit.props.values()):
+    obj_names = (name for names in kit.objects.values() for name in names)
+    for name in (*obj_names, *kit.decor.values(), *kit.props.values()):
         (blocking if entries[name].blocking else walkable).update(tiles(name))
     for piece, name in kit.house.items():  # A house blocks, except at its door.
         (walkable if piece == "door" else blocking).update(tiles(name))
@@ -490,10 +513,11 @@ def _check_blocking(theme: str, kit: ThemeKit, entries: dict[str, TileEntry]) ->
             raise ValueError(
                 f"{theme} kit: house {piece} {name} must have blocking {piece != 'door'}"
             )
-    for kind, name in kit.objects.items():
+    for kind, names in kit.objects.items():
         blocks = kind in BLOCKING_KINDS
-        if entries[name].blocking != blocks:
-            raise ValueError(f"{theme} kit: {kind} tile {name} must have blocking {blocks}")
+        for name in names:
+            if entries[name].blocking != blocks:
+                raise ValueError(f"{theme} kit: {kind} tile {name} must have blocking {blocks}")
     blocking, walkable = _tile_use(kit, entries)
     if both := blocking & walkable:
         raise ValueError(f"{theme} kit: tiles {sorted(both)} both block and can be walked on")

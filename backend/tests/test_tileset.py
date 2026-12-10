@@ -155,7 +155,7 @@ def test_tileset_rejects_unreviewed_tile():
         ({"doors": {**kit()["doors"], "top": "wall"}}, "wall is wall, not door"),
         ({"objects": {**kit()["objects"], ObjectKind.KEY: "object"}}, "object is object, not item"),
         (
-            {"objects": {**kit()["objects"], ObjectKind.GUARD: "item"}},
+            {"objects": {**kit()["objects"], ObjectKind.ENEMY: "item"}},
             "item is item, not character",
         ),
     ],
@@ -167,7 +167,7 @@ def test_tileset_rejects_tile_of_wrong_kind(slot, message):
 
 def test_tileset_allows_tile_from_another_pack():
     knight = entry("knight", kind="character", themes=["dungeon"])
-    objects = {**kit()["objects"], ObjectKind.GUARD: "knight"}
+    objects = {**kit()["objects"], ObjectKind.NPC: "knight"}
     Tileset(catalog=catalog(*tiles(), knight), kits={"town": kit(objects=objects)})
 
 
@@ -180,7 +180,7 @@ def test_tileset_rejects_multi_cell_object():
 
 @pytest.mark.parametrize(
     ("name", "blocking"),
-    [("object", False), ("item", True)],  # Chest and cover use "object"; key uses "item".
+    [("object", False), ("item", True)],  # Chest uses "object"; key uses "item".
 )
 def test_tileset_rejects_object_tile_that_disagrees_with_the_game(name, blocking):
     # The generator and validator decide what blocks by object kind, so the tile must agree.

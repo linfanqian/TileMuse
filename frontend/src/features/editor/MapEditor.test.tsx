@@ -409,7 +409,7 @@ test('an erase drag takes one thing off each cell it crosses', () => {
   const { onChange, cell, tool } = setup({
     ...wide,
     objects: [
-      { kind: 'guard', x: 1, y: 1 },
+      { kind: 'enemy', x: 1, y: 1 },
       { kind: 'chest', x: 3, y: 1 },
       { kind: 'key', x: 4, y: 2 },
     ],
@@ -450,7 +450,7 @@ test('a drag released outside the window ends when the pointer comes back', () =
 // The kit's gameplay objects, as the place panel lists them.
 const OBJECTS: Placeable[] = [
   {
-    kind: 'guard',
+    kind: 'enemy',
     layer: 'object',
     tiles: [85],
     size: [1, 1],
@@ -484,16 +484,16 @@ test('places, moves, and erases objects, one per cell', async () => {
     placeables: OBJECTS,
   })
   const { onChange, cell, tool } = setup(room)
-  await choose('guard')
+  await choose('enemy')
   fireEvent.click(cell(2, 1))
-  expect(cell(2, 1).textContent).toBe('G')
+  expect(cell(2, 1).textContent).toBe('E')
 
   // A taken cell takes no other object.
   await choose('key')
   fireEvent.click(cell(2, 1))
   expect(onChange).toHaveBeenCalledTimes(1)
   expect(screen.getByRole('alert').textContent).toBe(
-    "Can't place there: (2, 1) · floor · guard is in the way.",
+    "Can't place there: (2, 1) · floor · enemy is in the way.",
   )
 
   // A move onto a taken cell selects that object instead.
@@ -503,7 +503,7 @@ test('places, moves, and erases objects, one per cell', async () => {
   fireEvent.click(cell(2, 1))
   expect(cell(2, 1).getAttribute('aria-selected')).toBe('true')
   fireEvent.click(cell(3, 1))
-  expect(cell(3, 1).textContent).toBe('G')
+  expect(cell(3, 1).textContent).toBe('E')
   expect(cell(2, 1).textContent).toBe('')
 
   tool('erase')
@@ -2105,7 +2105,7 @@ test('the place panel groups everything the kit can place and searches it by nam
   vi.mocked(client.drawMap).mockResolvedValue(decorated)
   setup(hall)
   // No per-object buttons: objects are placed from the panel.
-  expect(screen.queryByRole('button', { name: 'guard' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'enemy' })).toBeNull()
   fireEvent.click(await screen.findByRole('button', { name: 'place' }))
   const panel = screen.getByRole('dialog', { name: 'Place' })
   const headings = () =>
@@ -2128,6 +2128,7 @@ test('the place panel groups everything the kit can place and searches it by nam
   expect(search.getAttribute('placeholder')).toBe('Search…')
   fireEvent.change(search, { target: { value: 'e' } })
   expect(headings()).toEqual([
+    'Gameplay · 1',
     'Buildings · 2',
     'Animals · 1',
     'Scenery · 1',
