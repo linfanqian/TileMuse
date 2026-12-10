@@ -68,6 +68,29 @@ class _ClaudeTileEntry(BaseModel):
     tags: list[str]
 
 
+class _ClaudeWallSlot(BaseModel):
+    slot: Literal[
+        "top",
+        "bottom",
+        "left",
+        "right",
+        "corner_tl",
+        "corner_tr",
+        "corner_bl",
+        "corner_br",
+        "inner_tl",
+        "inner_tr",
+        "inner_bl",
+        "inner_br",
+    ]
+    tile_id: int
+
+
+class _ClaudeDoorSlot(BaseModel):
+    slot: Literal["top", "bottom", "left", "right"]
+    tile_id: int
+
+
 class _ClaudeNamedTile(BaseModel):
     kind: str
     tile_id: int
@@ -75,8 +98,8 @@ class _ClaudeNamedTile(BaseModel):
 
 class _ClaudeKitDraft(BaseModel):
     floor: int | None
-    walls: list[_ClaudeNamedTile]
-    doors: list[_ClaudeNamedTile]
+    walls: list[_ClaudeWallSlot]
+    doors: list[_ClaudeDoorSlot]
     player_spawn: int | None
     chest: int | None
     key: int | None
@@ -204,14 +227,14 @@ def propose_with_claude(
         return None
 
     walls = {
-        item["kind"]: n
+        item["slot"]: n
         for item in (kit_raw.get("walls") or [])
-        if item.get("kind") in WALL_SLOTS and (n := ref(item.get("tile_id"))) is not None
+        if item.get("slot") in WALL_SLOTS and (n := ref(item.get("tile_id"))) is not None
     }
     doors = {
-        item["kind"]: n
+        item["slot"]: n
         for item in (kit_raw.get("doors") or [])
-        if item.get("kind") in DOOR_SLOTS and (n := ref(item.get("tile_id"))) is not None
+        if item.get("slot") in DOOR_SLOTS and (n := ref(item.get("tile_id"))) is not None
     }
     objects: dict[str, list[str]] = {}
     for role in ("player_spawn", "chest", "key"):
