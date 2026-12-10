@@ -607,10 +607,14 @@ def test_find_pack_references_ignores_prop_category_and_zone_names(tmp_path: Pat
 
     work = _copy_tileset(tmp_path)
 
-    # `_kit_tile_names` must match `ThemeKit.slots()` for every built-in kit.
+    # `_kit_tile_names` must match `ThemeKit.slots()` plus `paving` for every built-in kit.
     for kit_name, raw in existing_kit_definitions(work).items():
-        expected = {name for name, _ in ThemeKit.model_validate(raw).slots()}
+        kit = ThemeKit.model_validate(raw)
+        expected = {name for name, _ in kit.slots()}
+        if kit.paving:
+            expected.add(kit.paving)
         assert _kit_tile_names(raw) == expected, f"mismatch in kit {kit_name}"
+    assert "cobble_paving" in _kit_tile_names({"paving": "cobble_paving"})
 
     # Installing a pack with a tile named `barrel` (which appears as a prop/zone kind in
     # dungeon/factory/farm, NOT as a catalog tile name) must NOT block uninstall.

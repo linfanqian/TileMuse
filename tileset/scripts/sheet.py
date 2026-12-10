@@ -279,6 +279,7 @@ _KIT_SCALAR_TILE_FIELDS = (
     "floor",
     "floor_shadow_top",
     "dirt",
+    "paving",
     "face_end_left",
     "face_end_right",
     "inner_face_left",
