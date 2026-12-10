@@ -203,15 +203,8 @@ def _layout(spec: MapSpec, rng: Random) -> Layout:
         picked = _organic_outline(spec, rng)
         if picked is not None:
             unfit.append((picked[0], picked[1]))
-    most_doors = max(len(doors) for _, doors in unfit)
-    for tiles, doors in unfit:
-        if len(doors) < most_doors:
-            continue
-        layout = _furnish(spec, rng, tiles, doors, fits=False)
-        if best is None or layout[2] < best[2]:
-            best = layout
-    assert best is not None
-    return best
+    tiles, doors = max(unfit, key=lambda pair: (len(pair[1]), interior(pair[0])))
+    return _furnish(spec, rng, tiles, doors, fits=False)
 
 
 def _decorate(spec: MapSpec, rng: Random, game_map: GameMap, zones: list[Zone]) -> list[Decor]:
