@@ -370,10 +370,11 @@ def uninstall_pack(
 
     owned_kits = set(pack.kits)
     refs = find_pack_references(root, pack_name, exclude_kits=owned_kits)
-    if refs and not force:
+    if refs:
         summary = "; ".join(f"{k} ({', '.join(tiles)})" for k, tiles in refs.items())
         raise ValueError(
-            f"Cannot uninstall {pack_name!r}: other kits still reference its tiles: {summary}"
+            f"Cannot uninstall {pack_name!r}: other kits still reference its tiles: {summary}. "
+            "Uninstall or update those kits first."
         )
 
     if len(packs) <= 1:
