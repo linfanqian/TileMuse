@@ -37,6 +37,26 @@ type Confirming =
 
 const REVOKE_AFTER_MS = 60_000
 
+// The most kept edits Undo can step back through.
+const MAX_UNDO = 100
+
+// A map as it stood before a kept edit, with what App knew of it then, for Undo to go back to.
+type Step = {
+  map: GameMap
+  violations: Violation[]
+  explanations: Explanation[]
+  edited: boolean
+}
+
+// True while the user types in a field, where Ctrl+Z is the field's own undo. A checkbox
+// or a menu has no text to undo.
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    !!target.closest(
+      'textarea, input:not([type=checkbox], [type=radio], [type=button])',
+    ))
+
 // Names a violation by its rule, place, and object kind, but not its counts, so a hard-rule
 // problem the map already had still matches after an edit changes how many objects are missing.
 const sameProblem = (v: Violation) =>
@@ -81,6 +101,9 @@ export default function App() {
   const [explanations, setExplanations] = useState<Explanation[]>(
     restored.editor?.explanations ?? [],
   )
+  // The maps before each kept edit, oldest first, for Undo. Cleared by a new map, and not
+  // saved. Redo (#128) will keep the steps Undo goes back from in a second list.
+  const [past, setPast] = useState<Step[]>([])
   // Why the last edit was undone. Cleared by the next edit or a new map.
   const [undone, setUndone] = useState<string | null>(null)
   // Two kinds of error, so neither can hide or clear the other. A validation error belongs to
@@ -163,6 +186,7 @@ export default function App() {
       if (turns) setChat(turns)
       setShown(null)
       setGeneration((n) => n + 1)
+      setPast([])
       // A new map has no earlier map to go back to, so any hard-rule problem is listed here.
       // The generator keeps the hard rules unless the room is too full to join every door.
       setViolations(result.violations)
@@ -222,6 +246,7 @@ export default function App() {
     setShown(null)
     setViolations([])
     setExplanations([])
+    setPast([])
     setUndone(null)
     setValidateError(null)
     setActionError(null)
@@ -252,6 +277,11 @@ export default function App() {
         setMap(before)
         setUndone(result.explanations[broken].text)
       } else {
+        setPast((steps) =>
+          [...steps, { map: before, violations, explanations, edited }].slice(
+            -MAX_UNDO,
+          ),
+        )
         setViolations(result.violations)
         setExplanations(result.explanations)
         setEdited(true)
@@ -269,6 +299,35 @@ export default function App() {
       if (request === latest.current) setChecking(false)
     }
   }
+
+  // Back to the map before the last kept edit. Its issues were found then, so it isn't checked
+  // again. Waits, like an edit, while an edit is checked or a map is made.
+  const canUndo = past.length > 0 && !busy && !checking
+  function undo() {
+    if (!canUndo) return
+    const step = past[past.length - 1]
+    setPast(past.slice(0, -1))
+    setMap(step.map)
+    setViolations(step.violations)
+    setExplanations(step.explanations)
+    setEdited(step.edited)
+    setShown(null)
+    setUndone(null)
+    setValidateError(null)
+  }
+
+  // Ctrl+Z, or Cmd+Z on a Mac, undoes on the editor, unless a field or a dialog has the keys.
+  useEffect(() => {
+    if (screen !== 'editor' || confirming || seedOpen) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey)) return
+      if (e.shiftKey || e.altKey || typing(e.target)) return
+      e.preventDefault()
+      undo()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
 
   async function handleExport() {
     if (!map || !spec || checking) return
@@ -377,6 +436,8 @@ export default function App() {
               map={map}
               kit={spec.kit}
               onChange={handleEdit}
+              onUndo={undo}
+              canUndo={canUndo}
               onZoneKinds={setZoneKinds}
               highlight={shown}
             />

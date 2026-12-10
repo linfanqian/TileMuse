@@ -69,12 +69,46 @@ test('shows each object on its cell', () => {
   expect(cell(1, 1).textContent).toBe('P')
 })
 
-test('the palette has select, erase, four tiles, and every object kind', () => {
+test('the palette has select, erase, Undo, four tiles, and every object kind', () => {
   setup()
   const names = within(screen.getByRole('toolbar'))
     .getAllByRole('button')
     .map((b) => b.getAttribute('aria-label'))
-  expect(names).toEqual(['select', 'erase', 'floor', 'wall', 'door', 'void'])
+  expect(names).toEqual([
+    'select',
+    'erase',
+    'Undo',
+    'floor',
+    'wall',
+    'door',
+    'void',
+  ])
+})
+
+test('Undo next to erase undoes when it can, and keeps the tool', () => {
+  const onUndo = vi.fn()
+  const show = (canUndo: boolean) => (
+    <MapEditor
+      map={start}
+      kit="dungeon"
+      onChange={() => {}}
+      onUndo={onUndo}
+      canUndo={canUndo}
+    />
+  )
+  const { rerender } = render(show(false))
+  const undo = screen.getByRole('button', { name: 'Undo' })
+  expect(undo.title).toBe('Undo (Ctrl+Z)')
+  expect(undo.querySelector('svg')).not.toBeNull()
+  expect(undo).toHaveProperty('disabled', true)
+
+  rerender(show(true))
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(undo)
+  expect(onUndo).toHaveBeenCalledTimes(1)
+  expect(
+    screen.getByRole('button', { name: 'wall' }).getAttribute('aria-pressed'),
+  ).toBe('true')
 })
 
 test('select and erase show icons, not text', () => {

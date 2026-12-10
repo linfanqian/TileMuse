@@ -60,7 +60,7 @@ import {
   sizedBox,
   placing,
 } from './edit'
-import { ArmchairIcon, EraserIcon, PointerIcon } from './icons'
+import { ArmchairIcon, EraserIcon, PointerIcon, UndoIcon } from './icons'
 import { sprites, type Layers } from './sprites'
 import './MapEditor.css'
 
@@ -120,6 +120,9 @@ const PROP_COLOR = '#8b7d6b'
 // No prop sizes until a drawing gives them, so each prop covers one cell.
 const NO_SIZES: PropSizes = {}
 const WAITING = "Can't edit yet: the kit's piece sizes haven't loaded."
+// Undo's keys, as a Mac or another system names them.
+const MAC = /Mac|iPhone|iPad/.test(navigator.userAgent)
+const UNDO_KEYS = MAC ? '⌘Z' : 'Ctrl+Z'
 
 // Every object kind needs a marker; `satisfies` fails typecheck if a kind is missing.
 const MARKERS = {
@@ -193,6 +196,9 @@ type Props = {
   map: GameMap
   kit: Kit
   onChange: (map: GameMap) => void
+  // Undoes the last kept edit, from the Undo button next to Erase.
+  onUndo?: () => void
+  canUndo?: boolean
   // Told the zone kinds the kit fills in, once a drawing says.
   onZoneKinds?: (kinds: ZoneKind[]) => void
   // A cell to point out, such as an issue's place. Drawn with a red outline.
@@ -203,6 +209,8 @@ export default function MapEditor({
   map: saved,
   kit,
   onChange,
+  onUndo,
+  canUndo = false,
   onZoneKinds,
   highlight = null,
 }: Props) {
@@ -1034,6 +1042,16 @@ export default function MapEditor({
       <div role="toolbar" aria-label="Tools" className="tool-strip">
         {toolButton('select', <PointerIcon />)}
         {toolButton('erase', <EraserIcon />)}
+        <button
+          type="button"
+          aria-label="Undo"
+          title={`Undo (${UNDO_KEYS})`}
+          aria-keyshortcuts={MAC ? 'Meta+Z' : 'Control+Z'}
+          disabled={!canUndo}
+          onClick={onUndo}
+        >
+          <UndoIcon />
+        </button>
         <span className="tool-gap" aria-hidden />
         {(Object.keys(TILE_TOOLS) as TileTool[]).map((name) =>
           toolButton(

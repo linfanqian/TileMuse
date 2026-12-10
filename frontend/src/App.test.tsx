@@ -732,11 +732,137 @@ test('Show on map outlines the issue cell until the issues change', async () => 
   expect(cells[1].style.boxShadow).toBe('')
 })
 
+const cellsOf = (cells: HTMLElement[]) =>
+  cells.map((c) => c.getAttribute('aria-label')?.split(' · ')[1])
+
+test('Undo steps back through kept edits one at a time, with their issues', async () => {
+  vi.mocked(client.validate)
+    .mockResolvedValueOnce(issues('First.'))
+    .mockResolvedValueOnce(blocked(true)) // Undone at once, so not a step.
+    .mockResolvedValueOnce(issues('Second.'))
+  const cells = await generateMap()
+  const undo = screen.getByRole('button', { name: 'Undo' })
+  expect(undo).toHaveProperty('disabled', true)
+  const fresh = cellsOf(cells)
+
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(cells[5])
+  await screen.findByText('First.')
+  const first = cellsOf(cells)
+  fireEvent.click(cells[6])
+  await screen.findByText(/Edit undone/)
+  fireEvent.click(cells[9])
+  await screen.findByText('Second.')
+
+  fireEvent.click(undo)
+  expect(cellsOf(cells)).toEqual(first)
+  screen.getByText('First.')
+  fireEvent.click(undo)
+  expect(cellsOf(cells)).toEqual(fresh)
+  screen.getByText('No issues found.')
+  expect(undo).toHaveProperty('disabled', true)
+  expect(client.validate).toHaveBeenCalledTimes(3)
+
+  // Back to the map as made, so a new map no longer asks first.
+  regenerate()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('Ctrl+Z and Cmd+Z undo, but not while typing in a field', async () => {
+  vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
+  const cells = await generateMap()
+  const fresh = cellsOf(cells)
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  for (const i of [5, 6]) {
+    fireEvent.click(cells[i])
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Undo' })).toHaveProperty(
+        'disabled',
+        false,
+      ),
+    )
+  }
+  const edited = cellsOf(cells)
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Spec' }))
+  fireEvent.keyDown(screen.getByLabelText('Number of doors'), {
+    key: 'z',
+    ctrlKey: true,
+  })
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true })
+  expect(cellsOf(cells)).toEqual(edited)
+
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
+  // A checkbox has no text of its own to undo.
+  fireEvent.keyDown(screen.getByRole('checkbox', { name: 'ground' }), {
+    key: 'Z',
+    metaKey: true,
+  })
+  expect(cellsOf(cells)).toEqual(fresh)
+})
+
+test('a new map clears what Undo can go back to', async () => {
+  vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
+  const cells = await generateMap()
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(cells[5])
+  await screen.findByText('Fine.')
+  regenerate()
+  fireEvent.click(screen.getByRole('button', { name: 'Replace map' }))
+  await waitFor(() => expect(client.generate).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(screen.queryByText('Fine.')).toBeNull())
+  expect(screen.getByRole('button', { name: 'Undo' })).toHaveProperty(
+    'disabled',
+    true,
+  )
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+  const after = await screen.findAllByRole('gridcell')
+  expect(after[5].getAttribute('aria-label')).toBe('(1, 1) · floor')
+})
+
+test('Undo waits while an edit is checked', async () => {
+  const second = later<ValidationResult>()
+  vi.mocked(client.validate)
+    .mockResolvedValueOnce(issues('First.'))
+    .mockReturnValueOnce(second.promise)
+  const cells = await generateMap()
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(cells[5])
+  await screen.findByText('First.')
+  fireEvent.click(cells[6])
+  expect(screen.getByRole('button', { name: 'Undo' })).toHaveProperty(
+    'disabled',
+    true,
+  )
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
+  await act(async () => second.resolve(issues('Second.')))
+  fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
+  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
+})
+
 // Closes the page and opens it again, as a reload does. Only localStorage carries over.
 function reload() {
   cleanup()
   render(<App />)
 }
+
+test('a reload keeps the map but not what Undo can go back to', async () => {
+  vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
+  const cells = await generateMap()
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(cells[5])
+  await screen.findByText('Fine.')
+  reload()
+  const after = await screen.findAllByRole('gridcell')
+  expect(screen.getByRole('button', { name: 'Undo' })).toHaveProperty(
+    'disabled',
+    true,
+  )
+  expect(after[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
+})
 
 test('a reload keeps the chat, the spec, and the edited map', async () => {
   vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
