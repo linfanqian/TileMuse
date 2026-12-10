@@ -49,6 +49,8 @@ class LabelProposal:
     description: str = ""
     floor: str | None = None
     walls: dict[str, str] = field(default_factory=dict)
+    wall_set_coherent: bool = True
+    uniform_wall: str | None = None
     doors: dict[str, str] = field(default_factory=dict)
     objects: dict[str, list[str]] = field(default_factory=dict)
     props: dict[str, str] = field(default_factory=dict)
@@ -98,7 +100,9 @@ class _ClaudeNamedTile(BaseModel):
 
 class _ClaudeKitDraft(BaseModel):
     floor: int | None
+    wall_set_coherent: bool
     walls: list[_ClaudeWallSlot]
+    uniform_wall: int | None
     doors: list[_ClaudeDoorSlot]
     player_spawn: int | None
     chest: int | None
@@ -163,7 +167,14 @@ def propose_with_claude(
         "You label numbered 16x16 pixel-art tiles for a 2D top-down map editor (TileMuse). "
         "Use concise snake_case names unique within the pack. For props/decor, tiles that block "
         "movement must have kind='object' and blocking=true; non-blocking tiles must have "
-        "kind='decor' or 'item' and blocking=false."
+        "kind='decor' or 'item' and blocking=false. "
+        "CRITICAL wall rule: all 12 wall pieces (4 edges, 4 outer corners, 4 inner corners) MUST "
+        "come from ONE single matching, mutually connecting wall/fence/cliff set of the same "
+        "material and thickness. NEVER mix unrelated fragments (e.g. a cabin wall + railing + post "
+        "+ ship hull). If the tileset does not contain a complete coherent 12-tile wall set, set "
+        "wall_set_coherent=false, leave walls=[], and pick ONE solid uniform blocking tile for "
+        "uniform_wall (e.g. a solid block, rock, crate, or water edge) that looks clean when "
+        "repeated around a room border (or null if none fits)."
     )
     messages: list[Any] = [
         {
@@ -178,10 +189,12 @@ def propose_with_claude(
                     "text": (
                         f"Label the numbered 16x16 pixel-art tiles (0..{tile_count - 1}) "
                         f"from the '{pack_name}' tileset.\n"
-                        "Choose the best local tile IDs for floor, 12 wall pieces "
-                        "(top, bottom, left, right, corner_tl/tr/bl/br, inner_tl/tr/bl/br), "
-                        "4 door sides, player_spawn, chest, key (omit if none fits), optional "
-                        "enemy/npc character lists, and useful props/decor."
+                        "Choose the best local tile IDs for floor, a single coherent 12-piece wall "
+                        "set (top, bottom, left, right, corner_tl/tr/bl/br, inner_tl/tr/bl/br) — "
+                        "or set wall_set_coherent=false with a single uniform_wall if no complete "
+                        "matching wall set exists — plus 4 door sides, player_spawn, chest, key "
+                        "(null if none fits), optional enemy/npc character lists, and useful "
+                        "props/decor."
                     ),
                 },
             ],
@@ -231,6 +244,12 @@ def propose_with_claude(
         for item in (kit_raw.get("walls") or [])
         if item.get("slot") in WALL_SLOTS and (n := ref(item.get("tile_id"))) is not None
     }
+    wall_set_coherent = bool(kit_raw.get("wall_set_coherent", True)) and len(walls) == len(
+        WALL_SLOTS
+    )
+    uniform_wall = ref(kit_raw.get("uniform_wall"))
+    if not wall_set_coherent:
+        walls = {}
     doors = {
         item["slot"]: n
         for item in (kit_raw.get("doors") or [])
@@ -261,6 +280,8 @@ def propose_with_claude(
         description=str(payload.get("description") or f"{prefix.replace('_', ' ')} maps"),
         floor=ref(kit_raw.get("floor")),
         walls=walls,
+        wall_set_coherent=wall_set_coherent,
+        uniform_wall=uniform_wall,
         doors=doors,
         objects=objects,
         props=props,
@@ -329,6 +350,7 @@ def interactive_configure_kit(
     kit_name: str,
     tile_count: int,
     existing_catalog: dict[str, dict[str, Any]],
+    existing_kits: dict[str, dict[str, Any]] | None = None,
     interactive: bool = True,
     input_fn: Callable[[str], str] = input,
     print_fn: Callable[[str], None] = print,
@@ -429,16 +451,39 @@ def interactive_configure_kit(
     print_fn("\nCore tiles (enter a local tile ID from the numbered grid, or an existing name):")
     floor = ask_tile("  floor", proposal.floor, required_kind="floor", blocking=False)
 
-    # Walls: allow a single default wall tile to fill all 12 slots quickly, or per-side.
-    default_wall = proposal.walls.get("top") or next(iter(proposal.walls.values()), None)
+    # Walls: allow a single uniform wall tile or `copy:<kit>` to fill all 12 slots, or per-side.
+    default_wall = (
+        proposal.walls.get("top")
+        or next(iter(proposal.walls.values()), None)
+        or proposal.uniform_wall
+    )
     walls: dict[str, str] = {}
+    kits_map = existing_kits or {}
+    if not proposal.wall_set_coherent:
+        copy_hint = f" or 'copy:<kit>' ({', '.join(sorted(kits_map))})" if kits_map else ""
+        print_fn(
+            "  Note: no complete matching 12-tile wall set was detected in this pack. "
+            f"Pick one uniform border tile{copy_hint} to avoid mismatched wall fragments."
+        )
     if interactive and not proposal.walls:
+        copy_opt = f", 'copy:<kit>' ({'/'.join(sorted(kits_map))})" if kits_map else ""
         while True:
             shared_wall = ask(
-                "  wall tile for all 12 sides/corners (or leave blank to set each separately)", ""
+                f"  uniform wall tile for all 12 sides/corners{copy_opt}, "
+                "or 'custom' to set each side separately",
+                proposal.uniform_wall or "",
             )
-            if not shared_wall:
+            if not shared_wall or shared_wall.lower() == "custom":
                 break
+            if shared_wall.lower().startswith("copy:"):
+                src_kit = shared_wall.split(":", 1)[1].strip()
+                src_walls = (kits_map.get(src_kit) or {}).get("walls")
+                if isinstance(src_walls, dict) and all(s in src_walls for s in WALL_SLOTS):
+                    walls = {slot: str(src_walls[slot]) for slot in WALL_SLOTS}
+                    break
+                avail = ", ".join(sorted(kits_map)) or "none"
+                print_fn(f"  Unknown kit {src_kit!r} (available: {avail}).")
+                continue
             if shared_wall.isdigit() and not (0 <= int(shared_wall) < tile_count):
                 print_fn(f"  Tile ID must be between 0 and {tile_count - 1}.")
                 continue

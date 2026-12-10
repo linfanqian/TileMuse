@@ -348,6 +348,106 @@ def test_claude_label_output_schema_compatible_with_anthropic():
     assert optional <= 24
 
 
+def test_incoherent_wall_set_uses_uniform_wall_or_copy_kit(tmp_path: Path):
+    from tileset.scripts.label import WALL_SLOTS, LabelProposal, interactive_configure_kit
+    from tileset.scripts.sheet import existing_catalog_entries, existing_kit_definitions
+
+    work = _copy_tileset(tmp_path)
+    proposal = LabelProposal(
+        entries=[
+            {
+                "id": 0,
+                "name": "p_sand",
+                "kind": "floor",
+                "themes": ["p"],
+                "blocking": False,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 1,
+                "name": "p_rock",
+                "kind": "wall",
+                "themes": ["p"],
+                "blocking": True,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 2,
+                "name": "p_door",
+                "kind": "door",
+                "themes": ["p"],
+                "blocking": False,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 3,
+                "name": "p_pirate",
+                "kind": "character",
+                "themes": ["p"],
+                "blocking": False,
+                "tags": [],
+                "confidence": "medium",
+            },
+        ],
+        description="pirate cove",
+        floor="p_sand",
+        walls={},
+        wall_set_coherent=False,
+        uniform_wall="p_rock",
+        doors={"top": "p_door", "bottom": "p_door", "left": "p_door", "right": "p_door"},
+        objects={"player_spawn": ["p_pirate"], "chest": ["chest_closed"], "key": ["key"]},
+    )
+
+    # Non-interactive falls back cleanly to uniform_wall across all 12 slots.
+    logs: list[str] = []
+    _, _, kit_uniform = interactive_configure_kit(
+        proposal,
+        pack_name="p",
+        kit_name="p",
+        tile_count=4,
+        existing_catalog=existing_catalog_entries(work),
+        existing_kits=existing_kit_definitions(work),
+        interactive=False,
+        print_fn=logs.append,
+    )
+    assert any("no complete matching 12-tile wall set" in line for line in logs)
+    assert kit_uniform["walls"] == {slot: "p_rock" for slot in WALL_SLOTS}
+
+    # Interactive supports `copy:dungeon` to borrow a coherent 12-tile wall set.
+    answers = iter(
+        [
+            "p",
+            "pirate cove",
+            "p_sand",
+            "copy:dungeon",
+            "p_door",
+            "p_door",
+            "p_door",
+            "p_door",
+            "p_pirate",
+            "chest_closed",
+            "key",
+            "none",
+            "none",
+        ]
+    )
+    _, _, kit_copied = interactive_configure_kit(
+        proposal,
+        pack_name="p",
+        kit_name="p",
+        tile_count=4,
+        existing_catalog=existing_catalog_entries(work),
+        existing_kits=existing_kit_definitions(work),
+        interactive=True,
+        input_fn=lambda _p: next(answers),
+        print_fn=lambda _m: None,
+    )
+    assert kit_copied["walls"] == existing_kit_definitions(work)["dungeon"]["walls"]
+
+
 def test_install_pack_rolls_back_on_validation_failure(tmp_path: Path):
     work = _copy_tileset(tmp_path)
     before_packs = [p.name for p in load_packs(work)]

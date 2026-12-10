@@ -251,6 +251,16 @@ def existing_catalog_entries(root: Path = TILESET_ROOT) -> dict[str, dict[str, A
     return entries
 
 
+def existing_kit_definitions(root: Path = TILESET_ROOT) -> dict[str, dict[str, Any]]:
+    """Return `{kit_name: kit_dict}` for all kits currently under `root/kits/`."""
+    kits: dict[str, dict[str, Any]] = {}
+    for kit_file in sorted((root / "kits").glob("*.yaml")):
+        data = yaml.safe_load(kit_file.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            kits[kit_file.stem] = data
+    return kits
+
+
 def _collect_strings(obj: Any) -> set[str]:
     if isinstance(obj, str):
         return {obj}
