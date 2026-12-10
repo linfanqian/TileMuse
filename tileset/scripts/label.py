@@ -537,9 +537,24 @@ def interactive_configure_kit(
 
     # Promote proposed props and decor, keeping `kind` consistent with `blocking` as required by
     # backend/app/tileset.py: blocking -> "object", non-blocking -> "decor" or "item".
+    # Never mutate `kind` on tiles already claimed by core slots (floor, walls, doors, objects).
+    core_tiles: set[str] = {floor, *walls.values(), *doors.values()}
+    for val in objects.values():
+        if isinstance(val, list):
+            core_tiles.update(val)
+        elif isinstance(val, str):
+            core_tiles.add(val)
+
+    def _flexible_compatible(entry: dict[str, Any]) -> bool:
+        blocks = bool(entry.get("blocking"))
+        wants = ("object",) if blocks else ("decor", "item")
+        return entry.get("kind") in wants
+
     def promote_flexible(tile_name: str) -> str | None:
         if tile_name in entries_by_name:
             entry = entries_by_name[tile_name]
+            if tile_name in core_tiles:
+                return tile_name if _flexible_compatible(entry) else None
             entry["confidence"] = "high"
             if entry.get("blocking"):
                 entry["kind"] = "object"
@@ -548,9 +563,7 @@ def interactive_configure_kit(
             return tile_name
         if tile_name in existing_catalog:
             ref = existing_catalog[tile_name]
-            blocks = bool(ref.get("blocking"))
-            wants = ("object",) if blocks else ("decor", "item")
-            if ref.get("confidence") == "high" and ref.get("kind") in wants:
+            if ref.get("confidence") == "high" and _flexible_compatible(ref):
                 return tile_name
         return None
 

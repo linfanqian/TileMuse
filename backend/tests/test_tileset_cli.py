@@ -280,8 +280,8 @@ def test_props_and_decor_align_kind_with_blocking(tmp_path: Path):
         walls={s: "p_wall" for s in WALL_SLOTS},
         doors={"top": "p_door", "bottom": "p_door", "left": "p_door", "right": "p_door"},
         objects={"player_spawn": ["p_hero"], "chest": ["chest_closed"], "key": ["key"]},
-        props={"rug": "p_rug"},
-        decor={"tree": "p_tree"},
+        props={"rug": "p_rug", "pillar": "p_wall"},
+        decor={"tree": "p_tree", "hero_statue": "p_hero"},
     )
     work = _copy_tileset(tmp_path)
     from tileset.scripts.sheet import existing_catalog_entries
@@ -297,6 +297,10 @@ def test_props_and_decor_align_kind_with_blocking(tmp_path: Path):
     by_name = {e["name"]: e for e in entries}
     assert by_name["p_rug"]["kind"] == "decor"
     assert by_name["p_tree"]["kind"] == "object"
+    assert by_name["p_wall"]["kind"] == "wall"
+    assert by_name["p_hero"]["kind"] == "character"
+    assert "pillar" not in kit_dict.get("props", {})
+    assert "hero_statue" not in kit_dict.get("decor", {})
 
     sheet = Image.new("RGBA", (12 * 16, 16), (10, 20, 30, 255))
     install_pack(
