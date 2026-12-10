@@ -92,3 +92,14 @@ button.primary:disabled {
   border-radius: 8px;
   background: var(--surface);
 }
+
+/* A message that fades out over 300ms, after the delay its style sets, as it goes away. */
+.fades {
+  animation: fade-out 300ms ease-in forwards;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}

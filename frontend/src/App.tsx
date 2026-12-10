@@ -39,6 +39,10 @@ const REVOKE_AFTER_MS = 60_000
 
 // The most kept edits Undo can step back through.
 const MAX_UNDO = 100
+// How long the "Edit undone." toast shows if nothing clears it first.
+export const TOAST_MS = 6_000
+// How long the toast takes to fade out, at the end of TOAST_MS. As .fades in index.css.
+const FADE_MS = 300
 
 // A map as it stood on either side of a kept edit, with what App knew of it then, for Undo
 // or Redo to go back to.
@@ -115,8 +119,17 @@ export default function App() {
   // saved.
   const [past, setPast] = useState<Step[]>([])
   const [future, setFuture] = useState<Step[]>([])
-  // Why the last edit was undone. Cleared by the next edit or a new map.
-  const [undone, setUndone] = useState<string | null>(null)
+  // Why the last edit was undone. Cleared by the next edit, a new map, or TOAST_MS later. Each
+  // has its own id, so the same reason again shows afresh.
+  const [undone, setUndone] = useState<{ text: string; id: number } | null>(
+    null,
+  )
+  const undos = useRef(0)
+  useEffect(() => {
+    if (!undone) return
+    const timer = setTimeout(() => setUndone(null), TOAST_MS)
+    return () => clearTimeout(timer)
+  }, [undone])
   // Two kinds of error, so neither can hide or clear the other. A validation error belongs to
   // the map on screen. An action error belongs to the last Generate or export.
   const [validateError, setValidateError] = useState<string | null>(null)
@@ -290,7 +303,10 @@ export default function App() {
       if (broken !== -1) {
         // Back to the map before the edit, whose issues are still the ones shown.
         setMap(before)
-        setUndone(result.explanations[broken].text)
+        setUndone({
+          text: result.explanations[broken].text,
+          id: (undos.current += 1),
+        })
       } else {
         setPast((steps) =>
           [...steps, { map: before, violations, explanations }].slice(
@@ -483,8 +499,13 @@ export default function App() {
               highlight={shown}
             />
             {undone && (
-              <p role="alert" className="toast">
-                <strong>Edit undone.</strong> {undone}
+              <p
+                key={undone.id}
+                role="alert"
+                className="toast fades"
+                style={{ animationDelay: `${TOAST_MS - FADE_MS}ms` }}
+              >
+                <strong>Edit undone.</strong> {undone.text}
               </p>
             )}
           </section>

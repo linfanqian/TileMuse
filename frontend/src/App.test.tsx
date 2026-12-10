@@ -8,7 +8,7 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import App from './App'
+import App, { TOAST_MS } from './App'
 import * as client from './api/client'
 import type { ValidationResult } from './api/client'
 
@@ -1257,4 +1257,21 @@ test('a new seed keeps the changes not yet applied in the Spec tab', async () =>
     'value',
     '2',
   )
+})
+
+test('the toast goes away on its own', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.mocked(client.validate)
+    .mockResolvedValueOnce(blocked(true))
+    .mockResolvedValueOnce(issues('Fine.'))
+  const cells = await generateMap()
+  fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
+  fireEvent.click(cells[6])
+  await screen.findByText(/Edit undone/)
+  await act(async () => {}) // Lets the toast start its wait.
+  act(() => vi.advanceTimersByTime(TOAST_MS - 1))
+  expect(screen.queryByText(/Edit undone/)).not.toBeNull()
+  act(() => vi.advanceTimersByTime(1))
+  expect(screen.queryByText(/Edit undone/)).toBeNull()
+  vi.useRealTimers()
 })
