@@ -13,6 +13,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 from tileset.scripts.sheet import SHEET_COLUMNS, TILE_SIZE
 
+MAX_ENTRY_BYTES = 50 * 1024 * 1024  # 50 MiB cap per archive entry
+
 
 @dataclass(frozen=True)
 class VariantSource:
@@ -25,7 +27,7 @@ class VariantSource:
     tiles_dir: str | None = None
     tilesheet_txt: str | None = None
     tile_size: int | None = None
-    spacing: int = 0
+    spacing: int | None = None
 
 
 @dataclass(frozen=True)
@@ -42,31 +44,51 @@ class IngestResult:
     source_indices: list[int]  # original tile index for each kept local ID
 
 
-def _parse_tilesheet_txt(text: str) -> tuple[int | None, int]:
+def _parse_tilesheet_txt(text: str) -> tuple[int | None, int | None]:
     """Parse Kenney's Tilesheet.txt for (tile_size, spacing)."""
     size_match = re.search(r"Tile size\s*[•:\-]\s*(\d+)\s*px", text, re.IGNORECASE)
     space_match = re.search(r"Space between tiles\s*[•:\-]\s*(\d+)\s*px", text, re.IGNORECASE)
     tile_size = int(size_match.group(1)) if size_match else None
-    spacing = int(space_match.group(1)) if space_match else 0
+    spacing = int(space_match.group(1)) if space_match else None
     return tile_size, spacing
+
+
+def _read_bounded(stream: io.BufferedIOBase, limit: int, label: str) -> bytes:
+    data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"Archive entry {label!r} exceeds size limit ({limit} bytes)")
+    return data
 
 
 def _iter_entries(source: Path) -> tuple[list[str], callable]:
     """Return (posix_file_paths, read_bytes_fn) for a .zip file or directory."""
     if source.is_file() and source.suffix.lower() == ".zip":
-        zf = zipfile.ZipFile(source)
-        files = [n for n in zf.namelist() if not n.endswith("/") and "__MACOSX" not in n]
+        with zipfile.ZipFile(source) as zf:
+            files = [n for n in zf.namelist() if not n.endswith("/") and "__MACOSX" not in n]
 
         def reader(rel: str) -> bytes:
             with zipfile.ZipFile(source) as handle:
-                return handle.read(rel)
+                info = handle.getinfo(rel)
+                if info.file_size > MAX_ENTRY_BYTES:
+                    raise ValueError(
+                        f"Archive entry {rel!r} is {info.file_size} bytes "
+                        f"(limit: {MAX_ENTRY_BYTES} bytes)"
+                    )
+                with handle.open(info) as stream:
+                    return _read_bounded(stream, MAX_ENTRY_BYTES, rel)
 
-        zf.close()
         return sorted(files), reader
 
     if source.is_dir():
         files = sorted(p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file())
-        return files, lambda rel: (source / rel).read_bytes()
+
+        def dir_reader(rel: str) -> bytes:
+            path = source / rel
+            if path.stat().st_size > MAX_ENTRY_BYTES:
+                raise ValueError(f"File {rel!r} exceeds size limit ({MAX_ENTRY_BYTES} bytes)")
+            return path.read_bytes()
+
+        return files, dir_reader
 
     raise FileNotFoundError(f"Tileset source must be a .zip file or directory: {source}")
 
@@ -118,7 +140,7 @@ def discover_variants(source: Path) -> list[VariantSource]:
         if not (info["tilemap_packed"] or info["tilemap_spaced"] or info["tiles_dir"]):
             continue
         tile_size: int | None = None
-        spacing = 0
+        spacing: int | None = None
         if info["tilesheet_txt"]:
             txt = reader(str(info["tilesheet_txt"])).decode("utf-8", errors="replace")
             tile_size, spacing = _parse_tilesheet_txt(txt)
@@ -182,7 +204,11 @@ def extract_tiles(
         raw_tiles = _slice_sheet(img, tile_size=tile_size, spacing=0)
     elif variant.tilemap_spaced:
         img = Image.open(io.BytesIO(reader(variant.tilemap_spaced)))
-        spacing = variant.spacing or (1 if (img.width + 1) % (tile_size + 1) == 0 else 0)
+        spacing = (
+            variant.spacing
+            if variant.spacing is not None
+            else (1 if (img.width + 1) % (tile_size + 1) == 0 else 0)
+        )
         raw_tiles = _slice_sheet(img, tile_size=tile_size, spacing=spacing)
     elif variant.tiles_dir:
         prefix = variant.tiles_dir.rstrip("/") + "/"
