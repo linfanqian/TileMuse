@@ -469,12 +469,21 @@ async function choose(name: string) {
 
 test('places, moves, and erases objects, one per cell', async () => {
   // So the sheet the panel's icons load is one that loads.
+  const room: GameMap = {
+    ...start,
+    width: 5,
+    tiles: [
+      [1, 2, 1, 1, 1],
+      [1, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1],
+    ],
+  }
   stubCanvas(null)
   vi.mocked(client.drawMap).mockResolvedValue({
-    ...drawingOf(start),
+    ...drawingOf(room),
     placeables: OBJECTS,
   })
-  const { onChange, cell, tool } = setup()
+  const { onChange, cell, tool } = setup(room)
   await choose('guard')
   fireEvent.click(cell(2, 1))
   expect(cell(2, 1).textContent).toBe('G')
@@ -493,12 +502,12 @@ test('places, moves, and erases objects, one per cell', async () => {
   expect(cell(1, 1).getAttribute('aria-selected')).toBe('true')
   fireEvent.click(cell(2, 1))
   expect(cell(2, 1).getAttribute('aria-selected')).toBe('true')
-  fireEvent.click(cell(1, 0))
-  expect(cell(1, 0).textContent).toBe('G')
+  fireEvent.click(cell(3, 1))
+  expect(cell(3, 1).textContent).toBe('G')
   expect(cell(2, 1).textContent).toBe('')
 
   tool('erase')
-  fireEvent.click(cell(1, 0))
+  fireEvent.click(cell(3, 1))
   expect(onChange.mock.lastCall?.[0].objects).toEqual([
     { kind: 'player_spawn', x: 1, y: 1 },
   ])
@@ -709,9 +718,9 @@ test('edits still work over the kit tiles, and each edit is drawn again', async 
 
   tool('select')
   fireEvent.click(cell(1, 1))
-  fireEvent.click(cell(2, 2))
+  fireEvent.click(cell(2, 1))
   expect(onChange.mock.lastCall![0].objects).toEqual([
-    { kind: 'player_spawn', x: 2, y: 2 },
+    { kind: 'player_spawn', x: 2, y: 1 },
   ])
 })
 
@@ -757,13 +766,13 @@ test('an edit shows at once, in color, until its drawing arrives', async () => {
 
   tool('select')
   fireEvent.click(cell(1, 1))
-  fireEvent.click(cell(2, 2))
-  expect(cell(2, 2).textContent).toBe('P') // The moved spawn, as a marker.
+  fireEvent.click(cell(2, 1))
+  expect(cell(2, 1).textContent).toBe('P') // The moved spawn, as a marker.
   expect(cell(1, 1).style.background).not.toBe('') // Covers the old spawn tile.
 
   release()
-  await painted(cell(2, 2))
-  expect(cell(2, 2).textContent).toBe('')
+  await painted(cell(2, 1))
+  expect(cell(2, 1).textContent).toBe('')
 })
 
 test('a door inside the room stays visible, since the kit draws it as floor', async () => {
@@ -1055,18 +1064,16 @@ test('a blocked move of one thing says why, and keeps it selected', () => {
   )
 })
 
-test('decor moves onto open floor only, and a house can land on it', () => {
+test('decor moves onto open floor only, and a house cannot land on it', () => {
   const { onChange, cell } = setup(farm)
   // Clicking the house with decor selected selects the house instead.
   fireEvent.click(cell(5, 4))
   fireEvent.click(cell(1, 1))
   expect(onChange).not.toHaveBeenCalled()
   expect(cell(1, 1).ariaSelected).toBe('true')
-  // The house can cover the flower, which then doesn't show.
+  // The house cannot cover the flower.
   fireEvent.click(cell(3, 3))
-  const moved = onChange.mock.lastCall?.[0]
-  expect(moved.buildings[0]).toMatchObject({ x: 3, y: 3 })
-  expect(moved.decor).toEqual(farm.decor)
+  expect(onChange).not.toHaveBeenCalled()
 })
 
 test('erase takes decor away, and does nothing on a bare cell', () => {
@@ -1456,15 +1463,13 @@ test('picking erase erases the whole selection as one edit', () => {
   expect(erased.ground[0]).toEqual([0, 0, 0, 0, 0, 0])
 })
 
-test('a group with an object can move onto decor, which it covers', () => {
+test('a group with an object cannot move onto decor', () => {
   const { onChange, cell } = setup(field)
   drag(cell, [3, 0], [4, 1])
   expect(selectedCells()).toEqual(['(3, 0)'])
   fireEvent.click(cell(3, 0))
   fireEvent.click(cell(2, 0))
-  expect(onChange.mock.lastCall?.[0].objects).toEqual([
-    { kind: 'chest', x: 2, y: 0 },
-  ])
+  expect(onChange).not.toHaveBeenCalled()
 })
 
 test('a Shift box released outside the window still adds to the selection', () => {

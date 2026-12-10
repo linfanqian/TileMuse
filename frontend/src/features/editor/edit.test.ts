@@ -30,7 +30,6 @@ import {
   objectAt,
   paintGround,
   paintTile,
-  placeObject,
   reshape,
   propAt,
   placePiece,
@@ -425,17 +424,6 @@ test('a door follows its edge, or the map keeps its shape', () => {
   })
 })
 
-test('places an object, replacing the one on the cell', () => {
-  expect(placeObject(map, 1, 0, 'key').objects).toEqual([
-    { kind: 'guard', x: 1, y: 1 },
-    { kind: 'key', x: 1, y: 0 },
-  ])
-  expect(placeObject(map, 1, 1, 'chest').objects).toEqual([
-    { kind: 'chest', x: 1, y: 1 },
-  ])
-  expect(placeObject(map, 1, 1, 'guard')).toBe(map)
-})
-
 test('erases the object on a cell', () => {
   expect(eraseObject(map, 1, 1).objects).toEqual([])
   expect(eraseObject(map, 0, 0)).toBe(map)
@@ -455,14 +443,20 @@ test('erases the decor on a cell once no object is on it', () => {
   expect(eraseObject(saved, 1, 1)).toBe(saved)
 })
 
-test('moves an object only to an empty cell', () => {
-  const moved = moveObject(map, { x: 1, y: 1 }, 1, 0)
-  expect(moved.objects).toEqual([{ kind: 'guard', x: 1, y: 0 }])
-  expect(objectAt(moved, 1, 1)).toBe(-1)
+test('moves an object only to an empty floor cell', () => {
+  const moved = moveObject(yard, { x: 4, y: 0 }, 3, 0)
+  expect(moved.objects).toEqual([{ kind: 'key', x: 3, y: 0 }])
+  expect(objectAt(moved, 4, 0)).toBe(-1)
 
-  const two = placeObject(map, 1, 0, 'key')
-  expect(moveObject(two, { x: 1, y: 1 }, 1, 0)).toBe(two)
-  expect(moveObject(map, { x: 0, y: 0 }, 1, 0)).toBe(map)
+  const two = {
+    ...yard,
+    objects: [...yard.objects, { kind: 'guard', x: 3, y: 0 }],
+  }
+  expect(moveObject(two, { x: 4, y: 0 }, 3, 0)).toBe(two)
+  expect(moveObject(map, { x: 1, y: 1 }, 1, 0)).toBe(map) // Door, not floor.
+  expect(moveObject(yard, { x: 0, y: 0 }, 3, 0)).toBe(yard)
+  const leafy = { ...yard, decor: [{ kind: 'pine' as const, x: 3, y: 0 }] }
+  expect(moveObject(leafy, { x: 4, y: 0 }, 3, 0)).toBe(leafy)
 })
 
 test('the first object wins when a cell holds more than one', () => {
@@ -532,7 +526,10 @@ test('erasing says what a click with Erase removes, and the cells it covers', ()
 
 test('erasing any cell of a building erases all of it, but an object first', () => {
   expect(eraseObject(yard, 2, 2).buildings).toEqual([])
-  const keyed = placeObject(yard, 1, 1, 'key')
+  const keyed = {
+    ...yard,
+    objects: [...yard.objects, { kind: 'key', x: 1, y: 1 }],
+  }
   expect(eraseObject(keyed, 1, 1).buildings).toEqual(yard.buildings)
 })
 
@@ -633,8 +630,11 @@ test('decorAt finds decor that shows, not decor under an object or building', ()
 test('moveDecor moves one piece of decor to open floor', () => {
   const map = moveDecor(plot, { x: 3, y: 2 }, 4, 0)
   expect(map.decor).toEqual([{ kind: 'rocks', x: 4, y: 0 }])
-  // Onto tilled ground or a path is fine; the ground stays.
-  expect(moveDecor(plot, { x: 3, y: 2 }, 1, 1).ground).toBe(plot.ground)
+  // Onto a dirt path is fine; the ground stays. Onto a crop or tilled ground is blocked.
+  expect(moveDecor(plot, { x: 3, y: 2 }, 3, 1).ground).toBe(plot.ground)
+  expect(moveDecor(plot, { x: 3, y: 2 }, 1, 1)).toBe(plot)
+  // Ground brushes can still paint under decor.
+  expect(paintGround(plot, 3, 2, 3).ground![2][3]).toBe(3)
 })
 
 test('moveDecor does nothing onto a wall, an object, a building, or other decor', () => {
@@ -737,10 +737,9 @@ test('a selection moves only if every piece lands on free floor', () => {
   // The tilled cells onto the chest, which isn't selected.
   const tilled = piecesIn(row, boxOf({ x: 0, y: 0 }, { x: 1, y: 0 }))
   expect(movePieces(row, tilled, 2, 0)).toBe(row)
-  // The crop onto the flower, which isn't selected; the chest can cover it.
+  // Neither a crop nor a chest can land on the flower, which isn't selected.
   expect(movePieces(row, pieceAt(row, 0, 0), 2, 0)).toBe(row)
-  const chest = movePieces(row, pieceAt(row, 3, 0), -1, 0)
-  expect(chest.objects).toEqual([{ kind: 'chest', x: 2, y: 0 }])
+  expect(movePieces(row, pieceAt(row, 3, 0), -1, 0)).toBe(row)
 })
 
 test('erases everything in a selection, and tilled cells turn to grass', () => {
@@ -828,11 +827,8 @@ test('a prop moves whole, only if every cell lands on free floor', () => {
     x: 1,
     y: 2,
   })
-  // It can cover decor, as a building can.
-  expect(movePieces(hall, grave, 4, 1, SIZES).props[0]).toMatchObject({
-    x: 4,
-    y: 1,
-  })
+  // It cannot cover decor.
+  expect(movePieces(hall, grave, 4, 1, SIZES)).toBe(hall)
   // Its last cell would land on the wall, or on the chest, or off the map.
   expect(movePieces(hall, table, 2, 0, SIZES)).toBe(hall)
   expect(blockedCell(hall, table, 2, 0, SIZES)).toEqual({ x: 5, y: 3 })
@@ -846,7 +842,6 @@ test('a prop moves whole, only if every cell lands on free floor', () => {
   // Nothing else lands on any of its cells.
   expect(moveObject(hall, { x: 5, y: 0 }, 0, 1, SIZES)).toBe(hall)
   expect(moveDecor(hall, { x: 4, y: 2 }, 3, 3, SIZES)).toBe(hall)
-  expect(placeObject(hall, 2, 3, 'key', SIZES)).toBe(hall)
   expect(movePieces(hall, pieceAt(hall, 5, 0), -5, 1, SIZES)).toBe(hall)
 })
 
@@ -885,8 +880,8 @@ test('places a decoration on free floor, a prop whole', () => {
     ...hall.decor,
     { kind: 'weeds', x: 3, y: 1 },
   ])
-  // A prop can cover decor, as when it moves.
-  expect(placePiece(hall, shelf, 4, 1, SIZES)).not.toBe(hall)
+  // A prop cannot cover decor.
+  expect(placePiece(hall, shelf, 4, 1, SIZES)).toBe(hall)
   // Its size comes with it, even where `sizes` doesn't list it.
   expect(placing(hall, shelf, 2, 0).cells).toEqual([
     { x: 2, y: 0, blocked: false },
@@ -931,9 +926,10 @@ test('places an object or a building on free floor, a building at the size given
     ...hall.objects,
     { kind: 'guard', x: 2, y: 1 },
   ])
-  // Not on the chest or the grave.
+  // Not on the chest, the grave, or decor.
   expect(placePiece(hall, guard, 5, 0, SIZES)).toBe(hall)
   expect(placePiece(hall, guard, 0, 1, SIZES)).toBe(hall)
+  expect(placePiece(hall, guard, 4, 2, SIZES)).toBe(hall)
   expect(placePiece(hall, house, 1, 0, SIZES).buildings).toEqual([
     { kind: 'house', x: 1, y: 0, width: 3, height: 2, door: 1 },
   ])
@@ -947,8 +943,8 @@ test('places an object or a building on free floor, a building at the size given
     height: 2,
     door: 2,
   })
-  // A building can cover decor, as when it moves; not off the map.
-  expect(placePiece(hall, house, 2, 1, SIZES)).not.toBe(hall)
+  // A building cannot cover decor or land off the map.
+  expect(placePiece(hall, house, 2, 1, SIZES)).toBe(hall)
   expect(placePiece(hall, house, 4, 0, SIZES)).toBe(hall)
 })
 

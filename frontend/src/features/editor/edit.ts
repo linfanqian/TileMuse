@@ -163,21 +163,6 @@ export function paintTile(
   }
 }
 
-// Places an object, replacing any object already on the cell. Does nothing on a prop.
-export function placeObject(
-  map: GameMap,
-  x: number,
-  y: number,
-  kind: ObjectKind,
-  sizes: PropSizes = {},
-): GameMap {
-  if (propAt(map, x, y, sizes) !== -1) return map
-  const i = objectAt(map, x, y)
-  if (i === -1) return { ...map, objects: [...map.objects, { kind, x, y }] }
-  if (map.objects[i].kind === kind) return map
-  return { ...map, objects: map.objects.with(i, { kind, x, y }) }
-}
-
 // Erases the innermost zone covering a cell, with everything in it, or else the object on it, or
 // else its animal, or else the prop covering it, or else its decor, or else its crop, or else
 // the whole building covering it, or else its door, which closes to wall. Maps saved before
@@ -264,8 +249,7 @@ export function decorAt(
   return (map.decor ?? []).findIndex((d) => d.x === x && d.y === y)
 }
 
-// Moves the decor on one cell to an open floor cell, a pen's yard too. Does nothing if the
-// target has an object, an animal, a building, a prop, or decor of its own.
+// Moves the decor on one cell to an open floor cell, a pen's yard too, as movePieces does.
 export function moveDecor(
   map: GameMap,
   from: { x: number; y: number },
@@ -274,23 +258,8 @@ export function moveDecor(
   sizes: PropSizes = {},
 ): GameMap {
   const i = decorAt(map, from.x, from.y, sizes)
-  const decor = map.decor ?? []
-  const b = buildingAt(map, x, y)
-  if (
-    i === -1 ||
-    map.tiles[y]?.[x] !== 0 ||
-    objectAt(map, x, y) !== -1 ||
-    animalAt(map, x, y) !== -1 ||
-    (b !== -1 && !inYard(map.buildings![b], x, y)) ||
-    propAt(map, x, y, sizes) !== -1 ||
-    decor.some((d) => d.x === x && d.y === y)
-  )
-    return map
-  return joined(
-    { ...map, decor: decor.with(i, { ...decor[i], x, y }) },
-    { ...NONE, decor: [i] },
-    sizes,
-  )
+  if (i === -1) return map
+  return movePieces(map, { ...NONE, decor: [i] }, x - from.x, y - from.y, sizes)
 }
 
 // Paints a cell's ground. A wall inside the outline turns to floor, so a brush clears it; a
@@ -567,8 +536,7 @@ function reshapeBox(
   return { map: { ...given, tiles }, blocked: null }
 }
 
-// Moves the object on one cell to an empty cell. Does nothing if the target has an object or
-// a prop.
+// Moves the object on one cell to an open floor cell, a pen's yard too, as movePieces does.
 export function moveObject(
   map: GameMap,
   from: { x: number; y: number },
@@ -577,12 +545,12 @@ export function moveObject(
   sizes: PropSizes = {},
 ): GameMap {
   const i = objectAt(map, from.x, from.y)
-  if (i === -1 || objectAt(map, x, y) !== -1 || animalAt(map, x, y) !== -1)
-    return map
-  if (propAt(map, x, y, sizes) !== -1) return map
-  return joined(
-    { ...map, objects: map.objects.with(i, { ...map.objects[i], x, y }) },
+  if (i === -1) return map
+  return movePieces(
+    map,
     { ...NONE, objects: [i] },
+    x - from.x,
+    y - from.y,
     sizes,
   )
 }
@@ -899,6 +867,7 @@ export function landing(
     ...others(map.objects, p.objects),
     ...others(map.animals, p.animals),
     ...others(map.props, p.props).flatMap((q) => propCells(q, sizes)),
+    ...others(map.decor, p.decor),
     ...others(map.crops, p.crops),
   ])
   for (let y = 0; y < map.height; y++)
@@ -912,7 +881,6 @@ export function landing(
   )
   const blocked = new Set([...taken, ...keys(built)])
   const fenced = new Set([...taken, ...walls])
-  const covered = keys(others(map.decor, p.decor))
   const still = map.zones.flatMap((_, i) => (p.zones.includes(i) ? [] : [i]))
   const stillKeys = new Map(still.map((i) => [i, zoneKeys(map.zones[i])]))
   // The innermost zone not moving that covers a cell, or -1.
@@ -926,7 +894,7 @@ export function landing(
           : best,
       -1,
     )
-  const land = (cells: Cell[], onDecor: boolean, inYards = false) =>
+  const land = (cells: Cell[], inYards = false) =>
     cells.map(({ x: fromX, y: fromY }) => {
       const x = fromX + dx
       const y = fromY + dy
@@ -935,9 +903,7 @@ export function landing(
         x,
         y,
         blocked:
-          map.tiles[y]?.[x] !== 0 ||
-          (inYards ? fenced : blocked).has(key) ||
-          (!onDecor && covered.has(key)),
+          map.tiles[y]?.[x] !== 0 || (inYards ? fenced : blocked).has(key),
       }
     })
   // A thing in no zone, or in one not moving, lands in one zone or none, else its cells in any
@@ -977,7 +943,6 @@ export function landing(
           map.tiles[y]?.[x] !== 0 ||
           walls.has(key) ||
           taken.has(key) ||
-          covered.has(key) ||
           still.some((i) => !nests.includes(i) && stillKeys.get(i)!.has(key)),
       }
     })
@@ -987,28 +952,17 @@ export function landing(
       [
         ...p.objects.map((i) => map.objects[i]),
         ...p.props.flatMap((i) => propCells(map.props[i], sizes)),
-      ],
-      true,
-      true,
-    ),
-    ...land(
-      p.buildings.flatMap((i) => cellsOf(map.buildings[i])),
-      true,
-    ),
-    ...land(
-      [
         ...p.animals.map((i) => map.animals[i]),
         ...p.decor.map((i) => map.decor[i]),
         ...p.crops.map((i) => map.crops[i]),
       ],
-      false,
       true,
     ),
-    // Tilled ground can't go in a pen's yard. Other ground moves with its zone's cells.
-    ...land(
-      p.tilled.map(parse).filter((c) => isTilled(map, c.x, c.y)),
-      false,
-    ),
+    ...land([
+      ...p.buildings.flatMap((i) => cellsOf(map.buildings[i])),
+      // Tilled ground can't go in a pen's yard. Other ground moves with its zone's cells.
+      ...p.tilled.map(parse).filter((c) => isTilled(map, c.x, c.y)),
+    ]),
     ...footprint,
     ...astray(map.objects, p.objects, one),
     ...astray(map.buildings, p.buildings, cellsOf),

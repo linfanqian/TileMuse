@@ -918,8 +918,7 @@ export default function MapEditor({
       animalAt(map, x, y) !== -1 ||
       (house !== -1 && house !== selectedHouse && !intoYard) ||
       (propOn(x, y) !== -1 && !selectedProps.includes(propOn(x, y))) ||
-      ((selected === null || selectedDecor !== -1) &&
-        decorAt(map, x, y, sizes) !== -1) ||
+      decorAt(map, x, y, sizes) !== -1 ||
       (selected === null && zoneAt(map, x, y) !== -1)
     const same = selected?.x === x && selected.y === y
     if (selected && !here && !same) {
@@ -1236,9 +1235,6 @@ export default function MapEditor({
     if (selectedHouse !== -1) return moveBuilding(map, selected, x, y, sizes)
     if (selectedProp !== -1) return moveProp(dx, dy)
     if (selectedDecor !== -1) return moveDecor(map, selected, x, y, sizes)
-    // An object moves onto a building only into a pen's yard, as with a click.
-    const house = buildingOn(x, y)
-    if (house !== -1 && !inYard(map.buildings[house], x, y)) return map
     return moveObject(map, selected, x, y, sizes)
   }
 
