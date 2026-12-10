@@ -266,9 +266,17 @@ test('a right click with any tool but select picks select, and edits nothing', (
   expect(pressed('select')).toBe('true')
   // With select on, the browser's menu opens as before.
   expect(fireEvent.contextMenu(cell(3, 0))).toBe(true)
-  // A menu coming with no press first, as a Control-click on a Mac, picks select too.
+  // A menu coming with no press first, as a Control-click on a Mac, picks select too,
+  // and leaves the next right-click menu in select untouched.
   tool('grow')
   expect(fireEvent.contextMenu(cell(3, 3), { ctrlKey: true })).toBe(false)
+  expect(pressed('select')).toBe('true')
+  expect(fireEvent.contextMenu(cell(3, 0))).toBe(true)
+  // Right-clicking the frame above the grid (an upper wall row) cancels too.
+  tool('door')
+  const frame = screen.getByRole('grid').parentElement!
+  fireEvent.mouseDown(frame, { button: 2 })
+  expect(fireEvent.contextMenu(frame)).toBe(false)
   expect(pressed('select')).toBe('true')
   expect(onChange).not.toHaveBeenCalled()
 })
