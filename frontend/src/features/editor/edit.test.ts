@@ -131,111 +131,140 @@ const island: GameMap = {
   objects: [],
 }
 
-test('Grow takes in the outside next to the map, and walls follow the outline', () => {
-  const one = reshape(island, 3, 5, 'grow')
-  expect(one.blocked).toBe(null)
-  expect(one.map.tiles.slice(4)).toEqual([
-    island.tiles[4],
-    [3, 3, 3, 1, 3, 3, 3],
+test('Grow opens a wall next to the room, and walls in the outside around it', () => {
+  const { map: grown, blocked } = reshape(island, 5, 2, 'grow')
+  expect(blocked).toBe(null)
+  expect(grown.tiles.slice(1, 4)).toEqual([
+    [3, 1, 1, 2, 1, 1, 1],
+    [3, 1, 0, 0, 0, 0, 1],
+    [3, 1, 0, 0, 0, 1, 1],
   ])
-  // Once the outside around it is in, the wall above is inside, and turns to floor.
-  const two = reshape(reshape(one.map, 2, 5, 'grow').map, 4, 5, 'grow').map
-  expect(two.tiles.slice(4)).toEqual([
-    [3, 1, 1, 0, 1, 1, 3],
-    [3, 3, 1, 1, 1, 3, 3],
+  // A wall that is no longer on the outline opens too, so the room stays inside one ring.
+  const step: GameMap = {
+    ...island,
+    tiles: [
+      [3, 3, 3, 3, 3, 3, 3],
+      [3, 3, 3, 1, 1, 1, 3],
+      [3, 1, 1, 1, 0, 1, 3],
+      [3, 1, 0, 0, 0, 1, 3],
+      [3, 1, 1, 1, 1, 1, 3],
+      [3, 3, 3, 3, 3, 3, 3],
+    ],
+  }
+  expect(reshape(step, 2, 2, 'grow').map.tiles.slice(1, 3)).toEqual([
+    [3, 1, 1, 1, 1, 1, 3],
+    [3, 1, 0, 0, 0, 1, 3],
   ])
-  // Only the outside beside the map grows, so the map stays in its rectangle.
-  for (const [x, y] of [
-    [0, 0],
-    [3, 2],
-    [-1, 2],
-    [7, 2],
-  ])
-    expect(reshape(island, x, y, 'grow')).toEqual({
-      map: island,
-      blocked: { why: 'spot', at: { x, y } },
+  // Only a wall next to the room grows, and only where the map has space past it, so the
+  // map stays in its rectangle.
+  for (const [m, cx, cy] of [
+    [island, 1, 1],
+    [island, 3, 2],
+    [island, 0, 2],
+    [island, -1, 2],
+    [grown, 6, 2],
+  ] as const)
+    expect(reshape(m, cx, cy, 'grow')).toEqual({
+      map: m,
+      blocked: { why: 'spot', at: { x: cx, y: cy } },
     })
 })
 
-test('Shrink takes a cell off the outline, and walls follow it in', () => {
-  const { map: next, blocked } = reshape(island, 3, 4, 'shrink')
+test('Shrink walls floor next to the wall, and a wall with no floor left goes outside', () => {
+  const { map: shrunk, blocked } = reshape(island, 2, 2, 'shrink')
   expect(blocked).toBe(null)
-  expect(next.tiles.slice(2, 5)).toEqual([
-    [3, 1, 0, 0, 0, 1, 3],
-    [3, 1, 1, 1, 1, 1, 3],
-    [3, 1, 1, 3, 1, 1, 3],
+  expect(shrunk.tiles.slice(1, 3)).toEqual([
+    [3, 3, 1, 2, 1, 1, 3],
+    [3, 1, 1, 0, 0, 1, 3],
   ])
-  // Inside the outline, or outside the map, there is nothing to shrink.
-  expect(reshape(island, 3, 2, 'shrink').blocked?.why).toBe('spot')
-  expect(reshape(island, 0, 2, 'shrink').blocked?.why).toBe('spot')
+  // Shrink undoes Grow.
+  const grown = reshape(island, 5, 2, 'grow').map
+  expect(reshape(grown, 5, 2, 'shrink').map.tiles).toEqual(island.tiles)
+  // Only floor next to the wall shrinks, and never the room's last cell.
+  expect(reshape(island, 1, 2, 'shrink').blocked?.why).toBe('spot')
+  const cell: GameMap = {
+    ...island,
+    tiles: [
+      [3, 3, 3, 3, 3, 3, 3],
+      [3, 1, 1, 1, 3, 3, 3],
+      [3, 1, 0, 1, 3, 3, 3],
+      [3, 1, 1, 1, 3, 3, 3],
+      [3, 3, 3, 3, 3, 3, 3],
+      [3, 3, 3, 3, 3, 3, 3],
+    ],
+  }
+  expect(reshape(cell, 2, 2, 'shrink').blocked?.why).toBe('spot')
 })
 
-test("Shrink doesn't take or wall a cell with anything on it", () => {
+test("Shrink doesn't cut the room in two", () => {
+  const hall = {
+    ...island,
+    tiles: island.tiles
+      .with(1, [3, 1, 1, 1, 1, 1, 3])
+      .with(3, [3, 1, 0, 0, 0, 1, 3]),
+  }
+  hall.tiles = hall.tiles.with(2, [3, 1, 0, 1, 0, 1, 3])
+  expect(reshape(hall, 2, 2, 'shrink').blocked).toBe(null)
+  expect(reshape(hall, 3, 3, 'shrink').blocked).toEqual({
+    why: 'split',
+    at: { x: 3, y: 3 },
+  })
+})
+
+test("Shrink doesn't wall a cell with anything on it", () => {
   const pieces: Partial<GameMap>[] = [
-    { objects: [{ kind: 'guard', x: 3, y: 3 }] },
-    { animals: [{ kind: 'sheep', x: 3, y: 3 }] },
-    { decor: [{ kind: 'rocks', x: 3, y: 3 }] },
-    { crops: [{ plant: 'wheat', stage: 1, x: 3, y: 3 }] },
-    { props: [{ kind: 'grave', x: 3, y: 2 }] },
+    { objects: [{ kind: 'guard', x: 2, y: 3 }] },
+    { animals: [{ kind: 'sheep', x: 2, y: 3 }] },
+    { decor: [{ kind: 'rocks', x: 2, y: 3 }] },
+    { crops: [{ plant: 'wheat', stage: 1, x: 2, y: 3 }] },
+    { props: [{ kind: 'grave', x: 2, y: 2 }] },
     {
       buildings: [{ kind: 'house', x: 2, y: 2, width: 3, height: 2, door: 1 }],
     },
   ]
-  // The first cell the shrink would change with something on it.
-  for (const [i, piece] of pieces.entries()) {
+  for (const piece of pieces) {
     const held = { ...island, ...piece }
-    expect(reshape(held, 3, 4, 'shrink', { grave: [1, 2] }).blocked).toEqual({
+    expect(reshape(held, 2, 3, 'shrink', { grave: [1, 2] }).blocked).toEqual({
       why: 'piece',
-      at: { x: i === 5 ? 2 : 3, y: 3 },
+      at: { x: 2, y: 3 },
     })
   }
 })
 
 test('a door follows its edge, or the map keeps its shape', () => {
-  // Grown in front of alone, the door would be walled in.
-  expect(reshape(island, 3, 0, 'grow')).toEqual({
-    map: island,
-    blocked: { why: 'door', at: { x: 3, y: 1 } },
-  })
-  // With the cells beside it grown first, it moves out a cell, and its old cell opens.
-  const sides = reshape(reshape(island, 2, 0, 'grow').map, 4, 0, 'grow').map
-  expect(reshape(sides, 3, 0, 'grow').map.tiles.slice(0, 2)).toEqual([
+  // Grown, the door opens its cell and moves out a cell.
+  expect(reshape(island, 3, 1, 'grow').map.tiles.slice(0, 2)).toEqual([
     [3, 3, 1, 2, 1, 3, 3],
     [3, 1, 1, 0, 1, 1, 3],
   ])
-  // Shrunk, it moves in a cell.
-  const shrunk = reshape(island, 3, 1, 'shrink').map
-  expect(shrunk.tiles.slice(1, 3)).toEqual([
-    [3, 1, 1, 3, 1, 1, 3],
-    [3, 1, 1, 2, 1, 1, 3],
+  // A growth beside it that walls in its way out takes it along.
+  expect(reshape(island, 2, 1, 'grow').map.tiles.slice(0, 3)).toEqual([
+    [3, 1, 1, 2, 1, 3, 3],
+    [3, 1, 0, 0, 1, 1, 3],
+    [3, 1, 0, 0, 0, 1, 3],
   ])
-  // Shrunk onto another door, the two would be one.
+  // The floor inside it shrinks only once the floor beside that has, as the wall around the
+  // door has to go too.
+  expect(reshape(island, 3, 2, 'shrink')).toEqual({
+    map: island,
+    blocked: { why: 'door', at: { x: 3, y: 1 } },
+  })
+  const sides = reshape(reshape(island, 2, 2, 'shrink').map, 4, 2, 'shrink').map
+  expect(reshape(sides, 3, 2, 'shrink').map.tiles.slice(1, 4)).toEqual([
+    [3, 3, 3, 3, 3, 3, 3],
+    [3, 1, 1, 2, 1, 1, 3],
+    [3, 1, 0, 0, 0, 1, 3],
+  ])
+  // Shrunk into another door's way in, the two would be one.
   const corner = {
     ...island,
     tiles: island.tiles
-      .with(1, [3, 2, 1, 1, 1, 1, 3])
+      .with(1, [3, 1, 2, 1, 1, 1, 3])
       .with(2, [3, 2, 0, 0, 0, 1, 3]),
   }
-  expect(reshape(corner, 1, 1, 'shrink').blocked).toEqual({
+  expect(reshape(corner, 2, 2, 'shrink').blocked).toEqual({
     why: 'door',
-    at: { x: 1, y: 1 },
-  })
-  // Grown farther out, across the outside, the door would lead nowhere.
-  const bay: GameMap = {
-    ...island,
-    width: 7,
-    height: 5,
-    tiles: [
-      [3, 3, 3, 1, 1, 1, 1],
-      [3, 3, 3, 1, 0, 0, 1],
-      [1, 1, 2, 1, 0, 0, 1],
-      [1, 0, 0, 0, 0, 0, 1],
-      [1, 1, 1, 1, 1, 1, 1],
-    ],
-  }
-  expect(reshape(bay, 2, 0, 'grow')).toEqual({
-    map: bay,
-    blocked: { why: 'door', at: { x: 2, y: 2 } },
+    at: { x: 1, y: 2 },
   })
 })
 

@@ -79,10 +79,10 @@ test('the palette has select, erase, Undo, Redo, floor, door, Grow, and Shrink',
     'erase',
     'Undo',
     'Redo',
-    'floor',
-    'door',
     'grow',
     'shrink',
+    'floor',
+    'door',
   ])
 })
 
@@ -176,32 +176,32 @@ const island: GameMap = {
     [3, 1, 1, 1, 1, 1, 3],
     [3, 3, 3, 3, 3, 3, 3],
   ],
-  objects: [{ kind: 'player_spawn', x: 2, y: 2 }],
+  objects: [{ kind: 'player_spawn', x: 3, y: 3 }],
 }
 
-test('Grow and Shrink move the edge, its walls, and its door', () => {
+test('Grow and Shrink move the room, its walls, and its door', () => {
   const { onChange, cell, tool } = setup(island)
   tool('shrink')
-  fireEvent.mouseEnter(cell(3, 4))
+  fireEvent.mouseEnter(cell(2, 2))
   expect(screen.getByRole('status').textContent).toContain(
-    '(3, 4) · wall · shrink',
+    '(2, 2) · floor · shrink',
   )
-  fireEvent.click(cell(3, 4))
-  expect(onChange.mock.lastCall?.[0].tiles.slice(3, 5)).toEqual([
-    [3, 1, 1, 1, 1, 1, 3],
-    [3, 1, 1, 3, 1, 1, 3],
+  fireEvent.click(cell(2, 2))
+  expect(onChange.mock.lastCall?.[0].tiles.slice(1, 3)).toEqual([
+    [3, 3, 1, 2, 1, 1, 3],
+    [3, 1, 1, 0, 0, 1, 3],
   ])
-  // Grown in front of alone, the door would be walled in.
+  // A drag grows each wall it crosses, so the edge moves out.
   tool('grow')
-  fireEvent.click(cell(3, 0))
-  expect(screen.getByRole('alert').textContent).toBe(
-    "Can't grow there: the door at (3, 1) can't move with the edge.",
-  )
-  // With the cells beside it grown first, the door moves out with its edge.
-  for (const x of [2, 4, 3]) fireEvent.click(cell(x, 0))
-  expect(onChange.mock.lastCall?.[0].tiles.slice(0, 2)).toEqual([
-    [3, 3, 1, 2, 1, 3, 3],
-    [3, 1, 1, 0, 1, 1, 3],
+  fireEvent.mouseDown(cell(5, 2))
+  fireEvent.mouseEnter(cell(5, 3), held)
+  fireEvent.mouseUp(window)
+  expect(onChange).toHaveBeenCalledTimes(2)
+  expect(onChange.mock.lastCall?.[0].tiles.slice(1, 5)).toEqual([
+    [3, 3, 1, 2, 1, 1, 1],
+    [3, 1, 1, 0, 0, 0, 1],
+    [3, 1, 0, 0, 0, 0, 1],
+    [3, 1, 1, 1, 1, 1, 1],
   ])
 })
 
@@ -209,17 +209,22 @@ test("Grow and Shrink say why they can't", () => {
   const { onChange, cell, tool } = setup(island)
   const alert = () => screen.getByRole('alert').textContent
   tool('grow')
-  fireEvent.click(cell(0, 0))
+  fireEvent.click(cell(1, 1))
   expect(alert()).toBe(
-    "Can't grow there: the map grows into the outside next to it.",
+    "Can't grow there: Grow opens a wall next to the room, with space past it in the map.",
   )
   tool('shrink')
-  fireEvent.click(cell(3, 3))
-  expect(alert()).toBe("Can't shrink there: the map shrinks from its edge.")
-  // The spawn is on a cell the shrink would wall.
   fireEvent.click(cell(1, 2))
   expect(alert()).toBe(
-    "Can't shrink there: (2, 2) · floor · player spawn is in the way.",
+    "Can't shrink there: Shrink walls in floor next to the wall.",
+  )
+  fireEvent.click(cell(3, 3))
+  expect(alert()).toBe(
+    "Can't shrink there: (3, 3) · floor · player spawn is in the way.",
+  )
+  fireEvent.click(cell(3, 2))
+  expect(alert()).toBe(
+    "Can't shrink there: the door at (3, 1) can't move with the edge.",
   )
   expect(onChange).not.toHaveBeenCalled()
 })

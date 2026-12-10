@@ -265,11 +265,11 @@ export function paintGround(
 export type Reshape = 'grow' | 'shrink'
 
 // What a Grow or Shrink made, or why it did nothing and where: the cell isn't one it changes
-// (`spot`), something is on a cell it would change (`piece`), or a door would lead nowhere
-// (`door`).
+// (`spot`), something is on a cell it would change (`piece`), a door couldn't move with its
+// edge (`door`), or the room would come apart (`split`).
 export type Reshaped = {
   map: GameMap
-  blocked: { why: 'spot' | 'piece' | 'door'; at: Cell } | null
+  blocked: { why: 'spot' | 'piece' | 'door' | 'split'; at: Cell } | null
 }
 
 const OUT: Record<Side, [number, number]> = {
@@ -278,6 +278,7 @@ const OUT: Record<Side, [number, number]> = {
   left: [-1, 0],
   right: [1, 0],
 }
+const SIDES = Object.values(OUT)
 
 // Whether anything stands on a cell: an object, animal, building, prop, decor, or crop.
 function occupied(map: GameMap, x: number, y: number, sizes: PropSizes) {
@@ -292,12 +293,27 @@ function occupied(map: GameMap, x: number, y: number, sizes: PropSizes) {
   )
 }
 
-// Grows the map by a cell of the outside next to it, or shrinks it by a cell on its outline.
-// Walls then follow the outline, as the generator draws one: a cell next to the outside,
-// diagonally too, is wall, and the others are floor. Only cells whose side of that rule
-// changed are repainted, so walls inside the outline, in older maps, stay. A door follows its
-// edge: grown in front of, it moves out to the new cell; shrunk, it moves in a cell. Only the
-// outside grows, so the map never gets past its rectangle.
+// The eight cells around a cell, off the map too.
+const around = (x: number, y: number): Cell[] =>
+  [-1, 0, 1].flatMap((dy) =>
+    [-1, 0, 1].filter((dx) => dx || dy).map((dx) => ({ x: x + dx, y: y + dy })),
+  )
+
+// Whether a door leads out and has floor inside it.
+function opens(map: GameMap, d: Cell) {
+  const side = doorSide(map, d.x, d.y)
+  if (!side) return false
+  const [ox, oy] = OUT[side]
+  return map.tiles[d.y - oy]?.[d.x - ox] === 0
+}
+
+// Grows or shrinks the map's room, its floor, by a cell. The map stays its room and the ring of
+// wall around it, as the generator draws one. Grow opens a wall next to the room to floor and
+// walls in the outside around it, so a wall on the map's rectangle can't grow; a wall that is
+// no longer next to the outside opens too. Shrink walls a
+// floor cell next to the wall, and a wall left with no floor around it goes outside. A door
+// follows its edge: a growth that walls in its way out opens its cell and moves it out a cell,
+// and shrinking the floor inside it moves it in.
 export function reshape(
   given: GameMap,
   x: number,
@@ -306,74 +322,117 @@ export function reshape(
   sizes: PropSizes = {},
 ): Reshaped {
   const map = full(given)
-  const spot = { map: given, blocked: { why: 'spot' as const, at: { x, y } } }
-  const tile = map.tiles[y]?.[x]
-  if (tile === undefined) return spot
-  if (how === 'grow') {
-    const sides = Object.values(OUT)
-    if (tile !== 3 || sides.every(([dx, dy]) => outside(map, x + dx, y + dy)))
-      return spot
-  } else if (tile === 3 || !touchesOutside(map, x, y)) return spot
-
-  // The door that moves, from where to where, and the way it leads out.
-  let door: { from: Cell; to: Cell; out: [number, number] } | null = null
-  const doorBlocked = (at: Cell) => ({
+  const blocked = (why: 'spot' | 'piece' | 'door' | 'split', at: Cell) => ({
     map: given,
-    blocked: { why: 'door' as const, at },
+    blocked: { why, at },
   })
-  if (how === 'shrink' && tile === 2) {
-    const side = doorSide(map, x, y)
-    const [dx, dy] = side ? OUT[side] : [0, 0]
-    const inward = map.tiles[y - dy]?.[x - dx]
-    // A door that leads nowhere, or with nothing inside, goes with its cell.
-    if (side && inward === 2) return doorBlocked({ x, y })
-    if (side && inward !== undefined && inward !== 3)
-      door = { from: { x, y }, to: { x: x - dx, y: y - dy }, out: [dx, dy] }
-  }
-  if (how === 'grow')
-    for (let dy = 0; dy < map.height; dy++)
-      for (let dx = 0; dx < map.width; dx++) {
-        const side = map.tiles[dy][dx] === 2 && doorSide(map, dx, dy)
-        if (!side) continue
-        const [ox, oy] = OUT[side]
-        const k = ox ? (x - dx) * ox : (y - dy) * oy
-        // The new cell is on the door's way out, across the void.
-        if (k <= 0 || dx + k * ox !== x || dy + k * oy !== y) continue
-        if (k > 1) return doorBlocked({ x: dx, y: dy })
-        door = { from: { x: dx, y: dy }, to: { x, y }, out: [ox, oy] }
-      }
-
+  const tile = map.tiles[y]?.[x]
+  if (tile === undefined) return blocked('spot', { x, y })
   const tiles = map.tiles.map((row) => [...row])
   const next: GameMap = { ...map, tiles }
-  tiles[y][x] = how === 'grow' ? 1 : 3
-  const changed: Cell[] = []
-  for (let cy = y - 1; cy <= y + 1; cy++)
-    for (let cx = x - 1; cx <= x + 1; cx++) {
-      const was = map.tiles[cy]?.[cx]
-      if (was === undefined || was === 3 || was === 2) continue
-      if (touchesOutside(map, cx, cy) === touchesOutside(next, cx, cy)) continue
-      tiles[cy][cx] = touchesOutside(next, cx, cy) ? 1 : 0
+  const at = (c: Cell) => tiles[c.y]?.[c.x]
+  const was = (c: Cell) => map.tiles[c.y]?.[c.x]
+  const key = (c: Cell) => `${c.x},${c.y}`
+  // The doors nearby that work, and where each goes.
+  const doors = new Map<string, { from: Cell; to: Cell }>()
+  for (let cy = y - 3; cy <= y + 3; cy++)
+    for (let cx = x - 3; cx <= x + 3; cx++) {
+      const d = { x: cx, y: cy }
+      if (was(d) === 2 && opens(map, d)) doors.set(key(d), { from: d, to: d })
     }
-  if (how === 'grow') tiles[y][x] = touchesOutside(next, x, y) ? 1 : 0
-  if (door) {
-    const { from, to } = door
-    if (how === 'grow')
-      tiles[from.y][from.x] = touchesOutside(next, from.x, from.y) ? 1 : 0
+  const move = (from: Cell, to: Cell) => {
     tiles[to.y][to.x] = 2
-    // A door walled in on its way in can't be reached.
-    const [ox, oy] = door.out
-    if (tiles[to.y - oy]?.[to.x - ox] !== 0) return doorBlocked(from)
+    const door = doors.get(key(from))
+    if (door) door.to = to
   }
-  for (let cy = y - 1; cy <= y + 1; cy++)
-    for (let cx = x - 1; cx <= x + 1; cx++) {
-      const was = map.tiles[cy]?.[cx]
-      if (was !== undefined && was !== tiles[cy][cx])
-        changed.push({ x: cx, y: cy })
-    }
-  const at = changed.find(
-    (c) => map.tiles[c.y][c.x] !== 1 && occupied(map, c.x, c.y, sizes),
+  const floorNext = SIDES.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter(
+    (c) => was(c) === 0,
   )
-  if (at) return { map: given, blocked: { why: 'piece', at } }
+
+  if (how === 'grow') {
+    const inRect = (c: Cell) =>
+      around(c.x, c.y).every((n) => was(n) !== undefined)
+    const open = (c: Cell) => {
+      tiles[c.y][c.x] = 0
+      for (const n of around(c.x, c.y)) if (at(n) === 3) tiles[n.y][n.x] = 1
+    }
+    // Opens a door's cell and moves the door out a cell.
+    const pushOut = (d: Cell, side: Side) => {
+      const [ox, oy] = OUT[side]
+      open(d)
+      move(d, { x: d.x + ox, y: d.y + oy })
+    }
+    if (!inRect({ x, y })) return blocked('spot', { x, y })
+    if (tile === 2) {
+      const side = doorSide(map, x, y)
+      if (!side) return blocked('spot', { x, y })
+      pushOut({ x, y }, side)
+    } else {
+      if (tile !== 1 || !floorNext.length) return blocked('spot', { x, y })
+      if (occupied(map, x, y, sizes)) return blocked('piece', { x, y })
+      open({ x, y })
+      for (const d of around(x, y)) {
+        const side = was(d) === 2 && doorSide(map, d.x, d.y)
+        if (!side) continue
+        const [ox, oy] = OUT[side]
+        const out = { x: d.x + ox, y: d.y + oy }
+        if (was(out) !== 3 || at(out) !== 1) continue
+        if (!inRect(d)) return blocked('door', d)
+        pushOut(d, side)
+      }
+    }
+    // A wall the growth took off the outline is inside now, and opens to floor.
+    for (let cy = y - 2; cy <= y + 2; cy++)
+      for (let cx = x - 2; cx <= x + 2; cx++)
+        if (
+          was({ x: cx, y: cy }) === 1 &&
+          at({ x: cx, y: cy }) === 1 &&
+          touchesOutside(map, cx, cy) &&
+          !touchesOutside(next, cx, cy)
+        )
+          tiles[cy][cx] = 0
+  } else {
+    const nextToWall = around(x, y).some((n) => was(n) !== 0)
+    if (tile !== 0 || !nextToWall || !floorNext.length)
+      return blocked('spot', { x, y })
+    if (occupied(map, x, y, sizes)) return blocked('piece', { x, y })
+    tiles[y][x] = 1
+    // A door this floor was the way in to moves in to it.
+    for (const [dx, dy] of SIDES) {
+      const d = { x: x + dx, y: y + dy }
+      const side = was(d) === 2 && doorSide(map, d.x, d.y)
+      if (!side || OUT[side][0] !== dx || OUT[side][1] !== dy) continue
+      if (at({ x, y }) === 2) return blocked('door', d)
+      tiles[d.y][d.x] = 1
+      move(d, { x, y })
+    }
+    // A wall left with no floor around it goes outside, once it's next to the outside.
+    for (let changed = true; changed;) {
+      changed = false
+      for (const c of [{ x, y }, ...around(x, y)]) {
+        if (at(c) !== 1 || around(c.x, c.y).some((n) => at(n) === 0)) continue
+        if (!touchesOutside(next, c.x, c.y)) continue
+        if (occupied(map, c.x, c.y, sizes)) return blocked('piece', c)
+        tiles[c.y][c.x] = 3
+        changed = true
+      }
+    }
+    // The room stays one piece.
+    const seen = new Set([key(floorNext[0])])
+    const queue = [floorNext[0]]
+    for (const c of queue)
+      for (const [dx, dy] of SIDES) {
+        const n = { x: c.x + dx, y: c.y + dy }
+        if (at(n) !== 0 || seen.has(key(n))) continue
+        seen.add(key(n))
+        queue.push(n)
+      }
+    if (!floorNext.every((c) => seen.has(key(c))))
+      return blocked('split', { x, y })
+  }
+
+  for (const { from, to } of doors.values())
+    if (!opens(next, to)) return blocked('door', from)
   return { map: { ...given, tiles }, blocked: null }
 }
 

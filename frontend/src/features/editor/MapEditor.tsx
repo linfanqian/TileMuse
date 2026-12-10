@@ -928,6 +928,7 @@ export default function MapEditor({
     if (blocked.why === 'piece') return blocked.at
     if (blocked.why === 'door')
       return `Can't ${tool} there: the door at (${blocked.at.x}, ${blocked.at.y}) can't move with the edge.`
+    if (blocked.why === 'split') return SPLIT
     return tool === 'grow' ? GROW_SPOT : SHRINK_SPOT
   }
 
@@ -1116,6 +1117,8 @@ export default function MapEditor({
         >
           <RedoIcon />
         </button>
+        {toolButton('grow', <GrowIcon />)}
+        {toolButton('shrink', <ShrinkIcon />)}
         <span className="tool-gap" aria-hidden />
         {(Object.keys(TILE_TOOLS) as TileTool[]).map((name) =>
           toolButton(
@@ -1129,8 +1132,6 @@ export default function MapEditor({
             ),
           ),
         )}
-        {toolButton('grow', <GrowIcon />)}
-        {toolButton('shrink', <ShrinkIcon />)}
         {(Object.keys(GROUND_TOOLS) as GroundTool[])
           .filter((name) => drawn?.drawing.tools?.[name])
           .map((name) =>
@@ -1768,8 +1769,11 @@ const DOOR_INSIDE =
   "Can't put a door there: a door goes on the map's edge, where it leads out."
 const EDGE_PAINT =
   "Can't paint there: the map's edge stays wall. Grow or Shrink moves it."
-const GROW_SPOT = "Can't grow there: the map grows into the outside next to it."
-const SHRINK_SPOT = "Can't shrink there: the map shrinks from its edge."
+const GROW_SPOT =
+  "Can't grow there: Grow opens a wall next to the room, with space past it in the map."
+const SHRINK_SPOT =
+  "Can't shrink there: Shrink walls in floor next to the wall."
+const SPLIT = "Can't shrink there: it would cut the room in two."
 
 // The hovered cell's position and contents, the map size, and the zoom controls.
 function StatusLine({

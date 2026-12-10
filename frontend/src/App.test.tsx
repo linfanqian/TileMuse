@@ -235,16 +235,16 @@ test('an edit made while the last one is checked is ignored', async () => {
     .mockResolvedValueOnce(issues('Second.'))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
-  fireEvent.click(cells[7]) // Ignored: the first edit is still being checked.
+  fireEvent.click(cells[6])
+  fireEvent.click(cells[10]) // Ignored: the first edit is still being checked.
   expect(client.validate).toHaveBeenCalledTimes(1)
-  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
+  expect(cells[10].getAttribute('aria-label')).toBe('(2, 2) · floor')
 
   await act(async () => first.resolve(issues('First.')))
-  fireEvent.click(cells[7])
+  fireEvent.click(cells[10])
   await screen.findByText('Second.')
-  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
   expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
+  expect(cells[10].getAttribute('aria-label')).toBe('(2, 2) · wall')
 })
 
 // A check that finds the door at (1, 0) cut off, as a hard rule or not.
@@ -261,28 +261,28 @@ test('an edit that breaks a hard rule is undone, and the toast says why', async 
     .mockResolvedValueOnce(issues('Fine.'))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   const toast = await screen.findByRole('alert')
   expect(toast.textContent).toBe(
     "Edit undone. The door at (1, 0) can't be reached.",
   )
-  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · floor')
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
   // The issues are still the map's own, not the undone edit's.
   screen.getByText('No issues found.')
 
-  fireEvent.click(cells[7]) // The next edit clears the toast.
+  fireEvent.click(cells[10]) // The next edit clears the toast.
   await screen.findByText('Fine.')
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
+  expect(cells[10].getAttribute('aria-label')).toBe('(2, 2) · wall')
 })
 
 test('a spec-rule issue does not undo the edit', async () => {
   vi.mocked(client.validate).mockResolvedValue(blocked(false))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await screen.findByText("The door at (1, 0) can't be reached.")
-  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -309,9 +309,9 @@ test('a hard-rule problem the map already had does not block edits', async () =>
   const cells = await generateMap()
   screen.getByText('Too few chests: 1.')
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await screen.findByText('Too few chests: 0.')
-  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -322,19 +322,19 @@ test('a click before an undo is drawn does not build on the undone edit', async 
     .mockResolvedValue(issues('Fine.'))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   // The check comes back outside act, so React hasn't drawn the undo yet when the user
   // clicks again. That click still sees the edit as being checked, and is ignored. (With
   // `checking` as a ref, cleared before the redraw, this test fails.)
   vi.spyOn(console, 'error').mockImplementation(() => {}) // React's act warning.
   check.resolve(blocked(true))
   for (let i = 0; i < 5; i++) await Promise.resolve() // The reply lands; no render yet.
-  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
-  fireEvent.click(cells[7])
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
+  fireEvent.click(cells[10])
   await waitFor(() =>
-    expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · floor'),
+    expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor'),
   )
-  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
+  expect(cells[10].getAttribute('aria-label')).toBe('(2, 2) · floor')
   expect(client.validate).toHaveBeenCalledTimes(1)
 })
 
@@ -344,7 +344,7 @@ test('export waits until the last edit is checked', async () => {
   const cells = await generateMap()
   const exportButton = screen.getByRole('button', { name: 'Export for Tiled' })
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   // The edit may still be undone, so it can't be exported yet.
   expect(exportButton).toHaveProperty('disabled', true)
   await act(async () => check.resolve(blocked(true)))
@@ -355,12 +355,12 @@ test('an edit that cannot be checked is undone', async () => {
   vi.mocked(client.validate).mockRejectedValueOnce(new Error('backend down'))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toBe(
     "Edit undone, since it couldn't be checked. Error: backend down",
   )
-  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · floor')
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
 })
 
 test('a reply for the old map does not land on a new map', async () => {
@@ -368,7 +368,7 @@ test('a reply for the old map does not land on a new map', async () => {
   vi.mocked(client.validate).mockReturnValueOnce(old.promise)
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   vi.mocked(client.generate).mockResolvedValue({
     ...(await vi.mocked(client.generate).mock.results[0].value),
     explanations: [{ code: 'door_count', text: 'New map.' }],
@@ -391,9 +391,9 @@ test('while a map is being made, Generate is disabled and edits are ignored', as
 
   fireEvent.click(screen.getByRole('button', { name: '2 · Edit' }))
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   expect(client.validate).not.toHaveBeenCalled()
-  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · floor')
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
 
   await act(async () =>
     result.resolve(await vi.mocked(client.generate).mock.results[0].value),
@@ -408,9 +408,9 @@ test('an error goes away once a later edit validates', async () => {
     .mockResolvedValueOnce(issues('Fine again.'))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await screen.findByRole('alert')
-  fireEvent.click(cells[7])
+  fireEvent.click(cells[10])
   await screen.findByText('Fine again.')
   expect(screen.queryByRole('alert')).toBeNull()
 })
@@ -430,7 +430,7 @@ test('a failed Generate keeps the reply for the edit before it', async () => {
   vi.mocked(client.validate).mockReturnValueOnce(pending.promise)
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   vi.mocked(client.generate).mockRejectedValueOnce(new Error('generate down'))
   replaceMap()
   await screen.findByRole('alert')
@@ -446,7 +446,7 @@ test('a good validation does not clear a Generate error', async () => {
   await screen.findByRole('alert')
   fireEvent.click(screen.getByRole('button', { name: '2 · Edit' }))
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await screen.findByText('Fine.')
   expect(screen.getByRole('alert').textContent).toContain('generate down')
 })
@@ -456,7 +456,7 @@ test('a new map clears a validation error from the old map', async () => {
   vi.mocked(client.validate).mockReturnValueOnce(failing.promise)
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   const result = later<client.GenerateResult>()
   vi.mocked(client.generate).mockReturnValueOnce(result.promise)
   replaceMap()
@@ -479,9 +479,9 @@ test('a failed validation does not replace a Generate error', async () => {
   await screen.findByRole('alert')
   fireEvent.click(screen.getByRole('button', { name: '2 · Edit' }))
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2))
-  fireEvent.click(cells[7])
+  fireEvent.click(cells[10])
   await screen.findByText('Fine.')
   const [alert] = screen.getAllByRole('alert')
   expect(alert.textContent).toContain('generate down')
@@ -834,12 +834,12 @@ test('Show on map outlines the issue cell until the issues change', async () => 
   expect(cells[0].style.boxShadow).toBe('')
 
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[7])
+  fireEvent.click(cells[10])
   await screen.findByText(/Edit undone/)
   // The map and its issues are as before, so the outline stays.
   expect(cells[1].style.boxShadow).not.toBe('')
 
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await screen.findByText('Fine.')
   expect(cells[1].style.boxShadow).toBe('')
 })
@@ -858,12 +858,12 @@ test('Undo steps back through kept edits one at a time, with their issues', asyn
   const fresh = cellsOf(cells)
 
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await screen.findByText('First.')
   const first = cellsOf(cells)
-  fireEvent.click(cells[7])
+  fireEvent.click(cells[10])
   await screen.findByText(/Edit undone/)
-  fireEvent.click(cells[8])
+  fireEvent.click(cells[10])
   await screen.findByText('Second.')
 
   fireEvent.click(undo)
@@ -881,7 +881,7 @@ test('Ctrl+Z and Cmd+Z undo, but not while typing in a field', async () => {
   const cells = await generateMap()
   const fresh = cellsOf(cells)
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  for (const i of [4, 7]) {
+  for (const i of [6, 10]) {
     fireEvent.click(cells[i])
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Undo' })).toHaveProperty(
@@ -901,7 +901,7 @@ test('Ctrl+Z and Cmd+Z undo, but not while typing in a field', async () => {
   expect(cellsOf(cells)).toEqual(edited)
 
   fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
-  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
+  expect(cells[10].getAttribute('aria-label')).toBe('(2, 2) · floor')
   // A checkbox has no text of its own to undo.
   fireEvent.keyDown(screen.getByRole('checkbox', { name: 'ground' }), {
     key: 'Z',
@@ -914,7 +914,7 @@ test('a new map clears what Undo can go back to', async () => {
   vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await screen.findByText('Fine.')
   replaceMap()
   await waitFor(() => expect(client.generate).toHaveBeenCalledTimes(2))
@@ -925,7 +925,7 @@ test('a new map clears what Undo can go back to', async () => {
   )
   fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
   const after = await screen.findAllByRole('gridcell')
-  expect(after[5].getAttribute('aria-label')).toBe('(1, 1) · floor')
+  expect(after[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
 })
 
 // Shrinks the map at these cells, waiting for each edit to be kept.
@@ -938,7 +938,7 @@ async function shrinks(cells: HTMLElement[], at: number[]) {
       expect(client.validate).toHaveBeenCalledTimes(before + 1),
     )
     await waitFor(() =>
-      expect(cells[i].getAttribute('aria-label')).toContain('outside the map'),
+      expect(cells[i].getAttribute('aria-label')).toContain('wall'),
     )
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Undo' })).toHaveProperty(
@@ -956,7 +956,7 @@ test('Redo steps forward through undone edits one at a time, with their issues',
   const cells = await generateMap()
   const redo = screen.getByRole('button', { name: 'Redo' })
   expect(redo).toHaveProperty('disabled', true)
-  await shrinks(cells, [4, 7])
+  await shrinks(cells, [6, 10])
   const second = cellsOf(cells)
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
   const undo = screen.getByRole('button', { name: 'Undo' })
@@ -978,7 +978,7 @@ test('Redo steps forward through undone edits one at a time, with their issues',
 test('Ctrl+Shift+Z, Cmd+Shift+Z, and Ctrl+Y redo, but not while typing in a field', async () => {
   vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
   const cells = await generateMap()
-  await shrinks(cells, [4, 7, 8])
+  await shrinks(cells, [6, 10, 9])
   const edited = cellsOf(cells)
   for (let i = 0; i < 3; i++)
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
@@ -992,9 +992,9 @@ test('Ctrl+Shift+Z, Cmd+Shift+Z, and Ctrl+Y redo, but not while typing in a fiel
   expect(cellsOf(cells)).toEqual(fresh)
 
   fireEvent.keyDown(window, { key: 'Z', ctrlKey: true, shiftKey: true })
-  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
-  fireEvent.keyDown(window, { key: 'Z', metaKey: true, shiftKey: true })
   expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
+  fireEvent.keyDown(window, { key: 'Z', metaKey: true, shiftKey: true })
+  expect(cells[10].getAttribute('aria-label')).toBe('(2, 2) · wall')
   fireEvent.keyDown(window, { key: 'y', ctrlKey: true })
   expect(cellsOf(cells)).toEqual(edited)
 })
@@ -1005,26 +1005,26 @@ test('a new kept edit clears Redo, but an edit undone for a hard rule does not',
     .mockResolvedValueOnce(blocked(true))
     .mockResolvedValue(issues('Fine.'))
   const cells = await generateMap()
-  await shrinks(cells, [4])
+  await shrinks(cells, [6])
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
   const redo = screen.getByRole('button', { name: 'Redo' })
   expect(redo).toHaveProperty('disabled', false)
 
-  fireEvent.click(cells[7])
+  fireEvent.click(cells[10])
   await screen.findByText(/Edit undone/)
   expect(redo).toHaveProperty('disabled', false)
 
-  fireEvent.click(cells[11])
+  fireEvent.click(cells[9])
   await screen.findByText('Fine.')
   expect(redo).toHaveProperty('disabled', true)
   fireEvent.keyDown(window, { key: 'y', ctrlKey: true })
-  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · floor')
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
 })
 
 test('a new map clears what Redo can go forward to', async () => {
   vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
   const cells = await generateMap()
-  await shrinks(cells, [4])
+  await shrinks(cells, [6])
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
   replaceMap()
   await waitFor(() => expect(client.generate).toHaveBeenCalledTimes(2))
@@ -1036,7 +1036,7 @@ test('a new map clears what Redo can go forward to', async () => {
   )
   fireEvent.keyDown(window, { key: 'y', ctrlKey: true })
   const after = await screen.findAllByRole('gridcell')
-  expect(after[5].getAttribute('aria-label')).toBe('(1, 1) · floor')
+  expect(after[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
 })
 
 test('Undo waits while an edit is checked', async () => {
@@ -1046,19 +1046,19 @@ test('Undo waits while an edit is checked', async () => {
     .mockReturnValueOnce(second.promise)
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await screen.findByText('First.')
-  fireEvent.click(cells[7])
+  fireEvent.click(cells[10])
   expect(screen.getByRole('button', { name: 'Undo' })).toHaveProperty(
     'disabled',
     true,
   )
   fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
-  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
+  expect(cells[10].getAttribute('aria-label')).toBe('(2, 2) · wall')
   await act(async () => second.resolve(issues('Second.')))
   fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
-  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
-  expect(cells[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
+  expect(cells[10].getAttribute('aria-label')).toBe('(2, 2) · floor')
+  expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
 })
 
 // Closes the page and opens it again, as a reload does. Only localStorage carries over.
@@ -1071,9 +1071,9 @@ test('a reload keeps the map but not what Undo or Redo can go to', async () => {
   vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await screen.findByText('Fine.')
-  fireEvent.click(cells[7])
+  fireEvent.click(cells[10])
   await waitFor(() => expect(client.validate).toHaveBeenCalledTimes(2))
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Undo' })).toHaveProperty(
@@ -1092,21 +1092,21 @@ test('a reload keeps the map but not what Undo or Redo can go to', async () => {
     'disabled',
     true,
   )
-  expect(after[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
-  expect(after[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
+  expect(after[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
+  expect(after[10].getAttribute('aria-label')).toBe('(2, 2) · floor')
 })
 
 test('a reload keeps the chat, the spec, and the edited map', async () => {
   vi.mocked(client.validate).mockResolvedValue(issues('Fine.'))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   await screen.findByText('Fine.')
 
   reload()
   // Back on the editor, with the edit and its issues.
   const after = await screen.findAllByRole('gridcell')
-  expect(after[5].getAttribute('aria-label')).toBe('(1, 1) · wall')
+  expect(after[6].getAttribute('aria-label')).toBe('(2, 1) · wall')
   screen.getByText('Fine.')
   fireEvent.click(screen.getByRole('button', { name: '1 · Interview' }))
   expect(screen.getByRole('log').textContent).toContain('The spec is ready.')
@@ -1142,7 +1142,7 @@ test('a reload while an edit is checked keeps the map before it', async () => {
   vi.mocked(client.validate).mockReturnValueOnce(new Promise(() => {}))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   reload()
   // The edit might have been undone, so it wasn't saved.
   expect(
@@ -1201,7 +1201,7 @@ test('a new map while an edit is checked asks first', async () => {
   vi.mocked(client.validate).mockReturnValueOnce(new Promise(() => {}))
   const cells = await generateMap()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
-  fireEvent.click(cells[4])
+  fireEvent.click(cells[6])
   regenerate()
   screen.getByRole('alertdialog', { name: 'Replace the map?' })
   expect(client.generate).toHaveBeenCalledTimes(1)
