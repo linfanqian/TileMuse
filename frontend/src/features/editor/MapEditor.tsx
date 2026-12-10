@@ -656,6 +656,11 @@ export default function MapEditor({
     chooseTool('select')
   }
 
+  // Where a drag that sizes a building began, and the cell the pointer is on.
+  const sizeFrom = useRef<Cell | null>(null)
+  const dropSize = useRef<(() => void) | null>(null)
+  const pointed = useRef<Cell | null>(null)
+
   function press(event: MouseEvent, x: number, y: number) {
     if (event.button === 2 && tool !== 'select') return
     stroked.current = false
@@ -680,18 +685,27 @@ export default function MapEditor({
     if (event.button === 0 && sizable(placingWith)) {
       event.preventDefault()
       sizeFrom.current = { x, y }
+      setHover.current?.({ x, y })
       const done = () => {
         window.removeEventListener('mouseup', release)
         window.removeEventListener('keydown', key)
         dropSize.current = null
       }
+      const refresh = () => {
+        const at = pointed.current
+        if (!at) return
+        setHover.current?.({ x: at.x, y: at.y })
+        setAim.current?.({ x: at.x, y: at.y })
+      }
       const drop = () => {
         done()
         sizeFrom.current = null
+        refresh()
       }
       const release = () => {
         done()
         endSize.current()
+        refresh()
       }
       // Esc drops the drag, and the click its release brings.
       const key = (e: KeyboardEvent) => {
@@ -1192,6 +1206,18 @@ export default function MapEditor({
     )
     return cells
   }
+  // What the status line says while placing a piece, including live size during a drag.
+  function placeAction(at: Cell): string {
+    if (!placingWith) return ''
+    if (!sizeRange(placingWith)) return `place ${about(placingWith)}`
+    if (sizeFrom.current) {
+      const [w, h] = sizedBox(placingWith, sizeFrom.current, at).size
+      return `place ${placeableLabel(placingWith)} · ${w}×${h} · release to place, Esc to cancel`
+    }
+    const [w, h] = placingWith.size
+    return `place ${about(placingWith)} · click for ${w}×${h}, drag to size`
+  }
+
   // Why Grow or Shrink would do nothing with the pointer at `at`, said in the status line.
   function reshapeWhy(at: Cell): string | null {
     const corner = reshapeFrom.current
@@ -1207,10 +1233,6 @@ export default function MapEditor({
         : `${describe(why)} is in the way`
     return why.replace(/^Can't \w+ there: /, '').replace(/\.$/, '')
   }
-  // Where a drag that sizes a building began, and the cell the pointer is on.
-  const sizeFrom = useRef<Cell | null>(null)
-  const dropSize = useRef<(() => void) | null>(null)
-  const pointed = useRef<Cell | null>(null)
   // Where the chosen piece would go with the pointer at `at`: a building being dragged spans
   // the drag, at a size it allows. Its sprite shows only at its default size, the one drawn.
   function aimed(at: Cell) {
@@ -1346,7 +1368,7 @@ export default function MapEditor({
       key={name}
       type="button"
       aria-label={label}
-      title={label}
+      title={TOOL_TIPS[name] ?? label}
       aria-pressed={tool === name}
       onClick={() => chooseTool(name)}
     >
@@ -1620,7 +1642,7 @@ export default function MapEditor({
         describe={describe}
         action={(at) => {
           if (tool === 'erase') return eraseAction(at)
-          if (placingWith) return `place ${about(placingWith)}`
+          if (placingWith) return placeAction(at)
           if (!isReshapeTool(tool)) return painting && `paint ${painting}`
           const why = reshapeWhy(at)
           return why ? `${tool} · ${why}` : tool
@@ -1842,11 +1864,30 @@ function ToolIcon({
   )
 }
 
+const TOOL_TIPS: Partial<Record<Tool, string>> = {
+  grow: 'Grow: drag a box next to the room to add floor',
+  shrink: 'Shrink: drag a box over floor to take it out of the room',
+  door: "Door: click a straight stretch of the map's edge, away from corners and other doors",
+}
+
 // A piece's name, size if it covers more than one cell, and whether it blocks.
 function about(d: Placeable): string {
   const [w, h] = d.size
   const size = w * h > 1 ? ` · ${w}×${h}` : ''
   return `${placeableLabel(d)}${size}${d.blocking ? ' · blocks' : ''}`
+}
+
+function sizeRange(d: Placeable): string | null {
+  if (!sizable(d)) return null
+  const [minW, minH] = d.smallest ?? d.size
+  const [maxW, maxH] = d.largest ?? d.size
+  if (minW === maxW && minH === maxH) return null
+  return `${minW}×${minH} to ${maxW}×${maxH}`
+}
+
+function placeTip(d: Placeable): string {
+  const range = sizeRange(d)
+  return range ? `${about(d)} · drag on the map to size it, ${range}` : about(d)
 }
 
 // A piece's tiles as it stands on the map, scaled to fit a `box` pixels square.
@@ -1959,7 +2000,7 @@ function PlacePicker({
       <button
         type="button"
         aria-label="place"
-        title={chosen ? `Place: ${about(chosen)}` : 'Place'}
+        title={chosen ? `Place: ${placeTip(chosen)}` : 'Place'}
         aria-pressed={pressed}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -2005,7 +2046,7 @@ function PlacePicker({
                       key={`${d.layer}:${d.kind}:${d.variant ?? ''}`}
                       type="button"
                       aria-label={placeableLabel(d)}
-                      title={about(d)}
+                      title={placeTip(d)}
                       aria-pressed={samePiece(d, chosen)}
                       onClick={() => {
                         onChoose(d)
