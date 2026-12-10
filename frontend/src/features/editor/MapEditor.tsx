@@ -306,6 +306,11 @@ export default function MapEditor({
   // The map the drag began on. If App changes the map under it, as when it undoes the edit
   // before, the drag is dropped: it holds that edit's tiles too.
   const [base, setBase] = useState<GameMap | null>(null)
+  // The map App holds now, read when a request made on an earlier one answers.
+  const current = useRef(saved)
+  useEffect(() => {
+    current.current = saved
+  }, [saved])
   const live = stroke !== null && base === saved
   const map = live ? stroke : saved
   // The layers and overlay the toggles hide.
@@ -1014,6 +1019,8 @@ export default function MapEditor({
       const kind = toPlace.kind as ZoneKind
       layoutZone(kit, kind, w, h).then(
         (laid) => {
+          // Another edit came first: this one would undo it.
+          if (current.current !== on) return
           if (!laid)
             return say(
               on,

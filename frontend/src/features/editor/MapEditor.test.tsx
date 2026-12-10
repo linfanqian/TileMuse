@@ -1835,6 +1835,36 @@ test('a zone with sizes it may take is laid out at the size a drag gives', async
   expect(onChange.mock.lastCall?.[0].zones[0].cells).toContainEqual([4, 1])
 })
 
+test('a sized zone laid out after another edit is dropped, not stamped on the old map', async () => {
+  const room = { ...hall, props: [] }
+  const sized = { ...shrine, smallest: [2, 2], largest: [6, 3] } as Placeable
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) => ({
+    ...drawingOf(map),
+    prop_sizes: { grave: [1, 2], work_table: [3, 1] },
+    placeables: [sized],
+  }))
+  let lay: (p: Placeable) => void = () => {}
+  vi.mocked(client.layoutZone).mockReturnValue(
+    new Promise((resolve) => (lay = resolve)),
+  )
+  const { onChange, cell, tool } = setup(room)
+  await choose('shrine')
+  fireEvent.mouseEnter(cell(0, 0))
+  fireEvent.mouseDown(cell(0, 0))
+  fireEvent.mouseEnter(cell(4, 1), held)
+  fireEvent.mouseUp(window)
+  // The chest is erased while the shrine is laid out.
+  tool('erase')
+  fireEvent.mouseDown(cell(5, 0))
+  fireEvent.mouseUp(window)
+  expect(onChange).toHaveBeenCalledTimes(1)
+  const wide = shrineLayout(5, 2)
+  lay({ ...sized, size: [5, 2], layout: wide })
+  await act(async () => {})
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(onChange.mock.lastCall?.[0].objects).toEqual([])
+})
+
 test("a map with props can't be edited until a drawing gives their sizes", async () => {
   let draw: (drawing: Drawing) => void = () => {}
   vi.mocked(client.drawMap).mockReturnValue(
