@@ -375,6 +375,16 @@ def test_a_zone_needs_the_pieces_it_fills_in_with():
         ThemeKit(**kit(decor=decor, zones=grove("pen")))
 
 
+def test_a_paved_zone_needs_the_kits_paving_and_ground_of_its_own():
+    decor = {"pine": "object"}
+    paved = {"grove": {**grove()["grove"], "paved": True}}
+    ThemeKit(**kit(decor=decor, paving="floor", zones=paved))
+    with pytest.raises(ValidationError, match="zone grove is paved, but the kit has no paving"):
+        ThemeKit(**kit(decor=decor, zones=paved))
+    with pytest.raises(ValidationError, match="a pen zone has ground of its own"):
+        ThemeKit(**kit(decor=decor, zones={"grove": {**grove("pen")["grove"], "paved": True}}))
+
+
 def test_a_zone_fills_in_the_same_way_in_every_kit_that_lists_it():
     decor = {"pine": "object"}
     trees = kit(decor=decor, zones=grove())

@@ -441,10 +441,21 @@ def _furnish(spec: MapSpec, rng: Random, tiles: list[list[Tile]], doors: list[Ce
     tilled = {cell for rows, _ in fields for cell in rows} - dirt
     crops = [crop for _, plot in fields for crop in plot if (crop.x, crop.y) in tilled]
 
-    def ground_at(cell: Cell) -> Ground:
-        return Ground.TILLED if cell in tilled else Ground.DIRT if cell in dirt else Ground.GRASS
+    paved = {
+        c
+        for zone in zones
+        if load_tileset().zone(spec.kit, zone.kind, spec.recipes).paved
+        for c in _shaped(spec, zone)
+        if tiles[c[1]][c[0]] == Tile.FLOOR
+    }
 
-    ground = [[ground_at((x, y)) for x in range(w)] for y in range(h)] if dirt or tilled else None
+    def ground_at(cell: Cell) -> Ground:
+        if cell in tilled:
+            return Ground.TILLED
+        return Ground.PAVED if cell in paved else Ground.DIRT if cell in dirt else Ground.GRASS
+
+    painted = dirt or tilled or paved
+    ground = [[ground_at((x, y)) for x in range(w)] for y in range(h)] if painted else None
     props = _furnish_zones(spec, rng, tiles, zones, placed, walls, doors)
     game_map = GameMap(
         width=w,

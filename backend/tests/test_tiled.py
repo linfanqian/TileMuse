@@ -267,6 +267,7 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
             ("grass", kit.grass),
             ("dirt", kit.grass and kit.dirt),
             ("tilled", kit.grass and kit.tilled),
+            ("paved", kit.grass and kit.paving),
         )
         if has
     }

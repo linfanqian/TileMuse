@@ -1516,6 +1516,26 @@ test("a zone with tilled ground can't be placed on tilled ground already there",
   expect(placePiece(tilled, field, 0, 0)).toBe(tilled)
 })
 
+test('a zone lays its paving on its cells, which moves and erases with it', () => {
+  const plaza = zoned('plaza', {
+    ...layout(
+      'plaza',
+      [2, 1],
+      [
+        [0, 0],
+        [1, 0],
+      ],
+    ),
+    ground: [[3, 3]],
+  })
+  const grass = open.tiles.map((row) => row.map((): 0 | 3 => 0))
+  const placed = placePiece({ ...open, ground: grass }, plaza, 1, 1)
+  expect(placed.ground![1].slice(0, 4)).toEqual([0, 3, 3, 0])
+  const moved = movePieces(placed, pieceAt(placed, 1, 1), 1, 0)
+  expect(moved.ground![1].slice(0, 4)).toEqual([0, 0, 3, 3])
+  expect(erasePieces(moved, pieceAt(moved, 2, 1)).ground![1]).toEqual(grass[1])
+})
+
 test("a pen's zone carries a zone all in its yard; no zone crosses a fence or house", () => {
   const sizes = { grave: [1, 2] as [number, number] }
   const box = (w: number): [number, number][] =>

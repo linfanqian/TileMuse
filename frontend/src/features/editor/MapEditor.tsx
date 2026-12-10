@@ -114,18 +114,20 @@ const VOID = TILES.void
 type TileTool = keyof typeof TILE_TOOLS
 const RESHAPE_TOOLS = ['grow', 'shrink'] as const
 // Ground brushes, offered for kits that draw ground.
-const GROUND_TOOLS = { grass: 0, dirt: 1, tilled: 2 } as const
+const GROUND_TOOLS = { grass: 0, dirt: 1, tilled: 2, paved: 3 } as const
 type GroundTool = keyof typeof GROUND_TOOLS
 const GROUND_NAMES: Record<Ground, string> = {
   0: 'grass',
   1: 'dirt',
   2: 'tilled',
+  3: 'paved',
 }
 // Floor colors by ground, while the kit's tiles aren't drawn.
 const GROUND_COLORS: Record<Ground, string> = {
   0: '#9cc760',
   1: '#c49a6c',
   2: '#8a5a2b',
+  3: '#b8b8ae',
 }
 const TILE_NAMES: Record<Tile, string> = {
   0: 'floor',

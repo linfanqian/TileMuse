@@ -966,7 +966,7 @@ def test_fixed_seed_decor(make_spec):
     assert first.model_copy(update={"decor": []}) == plain.model_copy(update={"decor": []})
 
 
-GOLDEN_DECOR = (46, ("bush", 10, 2), ("weeds", 6, 17))
+GOLDEN_DECOR = (47, ("weeds", 12, 1), ("bush", 11, 18))
 
 
 def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make_spec):
@@ -1007,17 +1007,19 @@ def test_decor_is_thicker_by_the_edge_than_by_the_paths(make_spec):
 
 @pytest.mark.parametrize("shape", ["rect", "organic"])
 @pytest.mark.parametrize("seed", range(8))
-def test_each_plaza_gets_a_signpost_and_pieces_around_it(make_spec, shape, seed):
+def test_each_plaza_is_paved_around_a_well_and_pieces(make_spec, shape, seed):
     spec = _decor_spec(make_spec, shape)
     game_map, zones = _generate(spec, Random(seed))
     (plaza,) = [z for z in zones if z.kind == "plaza"]
     cells = set(_shaped(spec, plaza))
     kinds = [p.kind for p in game_map.props if (p.x, p.y) in cells]
-    assert kinds.count("signpost") == 1 and len(kinds) >= 3
+    assert kinds.count("well") == 1 and len(kinds) >= 3
+    assert {game_map.ground[y][x] for x, y in cells} == {Ground.PAVED}
+    assert sum(row.count(Ground.PAVED) for row in game_map.ground) == len(cells)
     assert not [d for d in game_map.decor if (d.x, d.y) in cells]
 
 
-def test_a_rounded_zone_leaves_out_its_corners_and_a_plaza_has_its_signpost_in_the_middle(
+def test_a_rounded_zone_leaves_out_its_corners_and_a_plaza_has_its_well_in_the_middle(
     make_spec,
 ):
     spec = _decor_spec(make_spec, "rect")
@@ -1033,15 +1035,15 @@ def test_a_rounded_zone_leaves_out_its_corners_and_a_plaza_has_its_signpost_in_t
     pieces = [p for p in game_map.props if p.zone == i]
     # An arranged zone keeps its pieces off the corners its shape leaves out.
     assert len(pieces) == len([p for p in game_map.props if (p.x, p.y) in _cells(plaza)])
-    (mark,) = [p for p in pieces if p.kind == "signpost"]
-    assert (mark.x, mark.y) == (plaza.x + (plaza.width - 1) // 2, plaza.y + (plaza.height - 1) // 2)
+    (mark,) = [p for p in pieces if p.kind == "well"]
+    assert (mark.x, mark.y) == (plaza.x + (plaza.width - 1) // 2, plaza.y + (plaza.height - 2) // 2)
 
 
 DUNGEON_AREAS = ["library", "shrine", "armory", "crypt", "mine", "vault"]
 AREAS = {
     "dungeon": DUNGEON_AREAS,
     "factory": ["assembly_line", "server_room", "locker_room", "loading_dock", "storage"],
-    "town": ["well_yard", "archery_range"],
+    "town": ["plaza", "archery_range"],
     "farm": ["harvest_store", "feeding_yard"],
 }
 
@@ -1222,7 +1224,7 @@ def test_the_map_keeps_each_scene_zone_with_what_fills_it(make_spec, seed):
     i, grove = zones["grove"]
     assert grove.reach == []
     i, plaza = zones["plaza"]
-    (mark,) = [p for p in game_map.props if p.zone == i and p.kind == "signpost"]
+    (mark,) = [p for p in game_map.props if p.zone == i and p.kind == "well"]
     assert plaza.reach[0] == (mark.x, mark.y)
     for d in game_map.decor:
         inside = [j for j, z in enumerate(game_map.zones) if (d.x, d.y) in z.cells]

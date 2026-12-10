@@ -1374,9 +1374,10 @@ entries:
   name: wooden_bucket_water
   kind: object
   themes: [town, farm]
-  blocking: false
+  blocking: true
   tags: [storage, water_source]
-  confidence: medium
+  confidence: high
+  note: a wooden bucket filled with blue water
 - id: 239
   name: wooden_tub
   kind: object

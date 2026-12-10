@@ -146,6 +146,18 @@ def test_dirt_with_grass_only_at_a_corner_gets_an_inner_corner():
     assert floor[4][4] == "dirt_patch_inner_tl"
 
 
+@pytest.mark.parametrize("kit", ["town", "farm"])
+def test_paving_draws_as_the_kits_paving_and_dirt_beside_it_gets_an_edge(kit):
+    ground = [[Ground.PAVED, Ground.DIRT, Ground.DIRT]] * 3
+    tiles = [[Tile.FLOOR] * 3 for _ in range(3)]
+    game_map = GameMap(width=3, height=3, tiles=tiles, ground=ground)
+    names = {e.id: e.name for e in load_tileset().catalog.entries}
+    drawing = draw(game_map, kit)
+    floor = [[names[t] for t in row] for row in drawing.floor[drawing.shift :]]
+    assert {row[0] for row in floor} == {load_tileset().kits[kit].paving}
+    assert floor[1][1] == "dirt_patch_l"
+
+
 def test_dirt_draws_no_edge_along_the_map_or_the_void():
     floor = dirt_floor(["~###", "~###", "~###"])
     assert {name for row in floor for name in row if name} == {"dirt_path"}

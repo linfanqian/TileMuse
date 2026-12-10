@@ -520,13 +520,13 @@ def test_zones_sharing_a_mark_count_once_each(make_spec):
         kit="dungeon",
         zones=[
             {"kind": "shrine", "count": 1, "width": 2, "height": 2},
-            {"kind": "well_yard", "count": 1, "width": 2, "height": 2},
+            {"kind": "plaza", "count": 1, "width": 2, "height": 2},
         ],
     )
     well = room().model_copy(update={"props": [Prop(kind="well", x=4, y=2, zone=0)]})
     shrine = zoned(well, ("shrine", [(4, 2)], [(4, 2), (4, 1)]))
     assert [(v.code, v.details) for v in validate(shrine, spec)] == [
-        ("missing_zone", {"kind": "well_yard", "expected": 1, "found": 0})
+        ("missing_zone", {"kind": "plaza", "expected": 1, "found": 0})
     ]
 
 

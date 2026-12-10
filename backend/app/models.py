@@ -30,6 +30,7 @@ class Ground(IntEnum):
     GRASS = 0
     DIRT = 1
     TILLED = 2  # A farm row, which crops grow on.
+    PAVED = 3  # A paved zone's cells, such as a plaza's.
 
 
 class MapObject(BaseModel):

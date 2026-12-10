@@ -7,10 +7,12 @@
 # A prop covers as many cells as its tile's footprint, from its top-left cell, and blocks on
 # every one of them where its catalog entry is `blocking`.
 # Zones are the areas the generator lays a scene out in. `fill` is how one fills in: house, pen
-# (a fence around animals), tilled (rows of crops), grove (trees), or arrange (props); `size` is its width and height when the spec doesn't give them, and
-# `about` describes it to the LLM. A zone named in two kits fills in the same way in both. A
-# spec may ask for a zone its kit doesn't list, which takes room but draws as plain ground.
-# `shape: rounded` leaves out its box's four corners, once it is 3 by 3 or more.
+# (a fence around animals), tilled (rows of crops), grove (trees), or arrange (props); `size`
+# is its width and height when the spec doesn't give them, and `about` describes it to the
+# LLM. A zone named in two kits fills in the same way in both. A spec may ask for a zone its
+# kit doesn't list, which takes room but draws as plain ground.
+# `shape: rounded` leaves out its box's four corners, once it is 3 by 3 or more, and
+# `paved: true` lays the kit's `paving` on the cells it covers.
 # An arranged zone sets its `mark` prop at its center, or the middle of its bottom row with
 # `mark_at: bottom`; the validator counts the zone by it, so no other zone lays one out. Then
 # each of its `pieces` lays out props picked from `kinds`, `count` of them or as many as fit,
@@ -136,6 +138,7 @@ town:
   floor: grass
   grass: [grass, grass, grass, grass, grass, grass, grass, grass, grass, grass_tufts, grass_tufts, grass_flowers]
   dirt: dirt_path
+  paving: grass_stepping_stones
   dirt_edges:
     tl: dirt_patch_tl
     t: dirt_patch_t
@@ -232,10 +235,11 @@ town:
   decor_weights: {sprout: 3, weeds: 3, rocks: 2, pine: 2, bush: 3}
   # Pieces only the town's arranged zones lay out.
   props:
-    signpost: signpost
-    cart: cart
-    round_bush: bush_round
     well: well
+    water_bucket: wooden_bucket_water
+    cart: cart
+    signpost: signpost
+    round_bush: bush_round
     archery_target: archery_target
     bow: bow
     pickaxe: pickaxe
@@ -272,19 +276,13 @@ town:
         smallest: [3, 3]
         largest: [8, 8]
         shape: rounded
-        about: a plaza around a signpost, with carts beside it and bushes around
-        mark: signpost
+        about: a paved plaza around a well, with buckets beside it, and a cart, a signpost, and bushes around
+        paved: true
+        mark: well
         pieces:
-          - {kinds: [cart], place: beside_mark}
-          - {kinds: [round_bush], place: scatter, count: [3, 6], gap: 1}
-    well_yard:
-      fill: arrange
-      size: [5, 4]
-      about: a well_yard with tools left by a well, and trees in its corners
-      mark: well
-      pieces:
-        - {kinds: [orange_tree], place: corners}
-        - {kinds: [pickaxe, pitchfork, axe], place: scatter, count: [1, 2]}
+          - {kinds: [water_bucket], place: beside_mark}
+          - {kinds: [cart, signpost], place: scatter, count: [1, 2]}
+          - {kinds: [round_bush], place: scatter, count: [1, 3]}
     archery_range:
       fill: arrange
       size: [6, 4]
@@ -307,6 +305,7 @@ farm:
   floor: grass
   grass: [grass, grass, grass, grass, grass, grass, grass, grass, grass, grass_tufts, grass_tufts, grass_flowers]
   dirt: dirt_path
+  paving: grass_stepping_stones
   dirt_edges:
     tl: dirt_patch_tl
     t: dirt_patch_t
@@ -403,8 +402,10 @@ farm:
   decor_weights: {sprout: 3, weeds: 3, rocks: 2, pine: 2, bush: 3}
   # Pieces only the farm's arranged zones lay out.
   props:
-    signpost: signpost
+    well: well
+    water_bucket: wooden_bucket_water
     cart: cart
+    signpost: signpost
     round_bush: bush_round
     barrel: farm_barrel
     carrot_crate: carrot_crate
