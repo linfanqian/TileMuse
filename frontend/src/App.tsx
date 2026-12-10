@@ -40,7 +40,8 @@ const REVOKE_AFTER_MS = 60_000
 // The most kept edits Undo can step back through.
 const MAX_UNDO = 100
 
-// A map as it stood before a kept edit, with what App knew of it then, for Undo to go back to.
+// A map as it stood on either side of a kept edit, with what App knew of it then, for Undo
+// or Redo to go back to.
 type Step = {
   map: GameMap
   violations: Violation[]
@@ -48,7 +49,7 @@ type Step = {
   edited: boolean
 }
 
-// True while the user types in a field, where Ctrl+Z is the field's own undo. A checkbox
+// True while the user types in a field, where Ctrl+Z and the redo keys are the field's own. A checkbox
 // or a menu has no text to undo.
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -101,9 +102,11 @@ export default function App() {
   const [explanations, setExplanations] = useState<Explanation[]>(
     restored.editor?.explanations ?? [],
   )
-  // The maps before each kept edit, oldest first, for Undo. Cleared by a new map, and not
-  // saved. Redo (#128) will keep the steps Undo goes back from in a second list.
+  // The maps before each kept edit, oldest first, for Undo, and the maps Undo went back from,
+  // newest undone last, for Redo. A new kept edit clears Redo's; a new map clears both. Not
+  // saved.
   const [past, setPast] = useState<Step[]>([])
+  const [future, setFuture] = useState<Step[]>([])
   // Why the last edit was undone. Cleared by the next edit or a new map.
   const [undone, setUndone] = useState<string | null>(null)
   // Two kinds of error, so neither can hide or clear the other. A validation error belongs to
@@ -187,6 +190,7 @@ export default function App() {
       setShown(null)
       setGeneration((n) => n + 1)
       setPast([])
+      setFuture([])
       // A new map has no earlier map to go back to, so any hard-rule problem is listed here.
       // The generator keeps the hard rules unless the room is too full to join every door.
       setViolations(result.violations)
@@ -247,6 +251,7 @@ export default function App() {
     setViolations([])
     setExplanations([])
     setPast([])
+    setFuture([])
     setUndone(null)
     setValidateError(null)
     setActionError(null)
@@ -282,6 +287,7 @@ export default function App() {
             -MAX_UNDO,
           ),
         )
+        setFuture([])
         setViolations(result.violations)
         setExplanations(result.explanations)
         setEdited(true)
@@ -300,30 +306,52 @@ export default function App() {
     }
   }
 
-  // Back to the map before the last kept edit. Its issues were found then, so it isn't checked
-  // again. Waits, like an edit, while an edit is checked or a map is made.
-  const canUndo = past.length > 0 && !busy && !checking
-  function undo() {
-    if (!canUndo) return
-    const step = past[past.length - 1]
-    setPast(past.slice(0, -1))
-    setMap(step.map)
-    setViolations(step.violations)
-    setExplanations(step.explanations)
-    setEdited(step.edited)
+  // Undo goes back to the map before the last kept edit, and Redo to the map the last Undo
+  // went back from. Either keeps the map it leaves for the other. Their issues were found
+  // then, so they aren't checked again. Both wait, like an edit, while an edit is checked or a
+  // map is made.
+  const idle = map !== null && !busy && !checking
+  const canUndo = idle && past.length > 0
+  const canRedo = idle && future.length > 0
+  function step(
+    from: Step[],
+    setFrom: (steps: Step[]) => void,
+    setTo: (add: (steps: Step[]) => Step[]) => void,
+  ) {
+    if (!map || !idle || from.length === 0) return
+    const to = from[from.length - 1]
+    setFrom(from.slice(0, -1))
+    setTo((steps) => [...steps, { map, violations, explanations, edited }])
+    setMap(to.map)
+    setViolations(to.violations)
+    setExplanations(to.explanations)
+    setEdited(to.edited)
     setShown(null)
     setUndone(null)
     setValidateError(null)
   }
+  const undo = () => step(past, setPast, setFuture)
+  const redo = () => step(future, setFuture, setPast)
 
-  // Ctrl+Z, or Cmd+Z on a Mac, undoes on the editor, unless a field or a dialog has the keys.
+  // On the editor, unless a field or a dialog has the keys: Ctrl+Z, or Cmd+Z on a Mac, undoes,
+  // and Ctrl+Shift+Z, Cmd+Shift+Z, or Ctrl+Y redoes.
   useEffect(() => {
     if (screen !== 'editor' || confirming || seedOpen) return
     const key = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey)) return
-      if (e.shiftKey || e.altKey || typing(e.target)) return
+      if (e.altKey || typing(e.target)) return
+      const name = e.key.toLowerCase()
+      const mod = e.ctrlKey || e.metaKey
+      const act =
+        mod && name === 'z'
+          ? e.shiftKey
+            ? redo
+            : undo
+          : e.ctrlKey && !e.shiftKey && name === 'y'
+            ? redo
+            : null
+      if (!act) return
       e.preventDefault()
-      undo()
+      act()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -438,6 +466,8 @@ export default function App() {
               onChange={handleEdit}
               onUndo={undo}
               canUndo={canUndo}
+              onRedo={redo}
+              canRedo={canRedo}
               onZoneKinds={setZoneKinds}
               highlight={shown}
             />

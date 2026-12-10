@@ -69,7 +69,7 @@ test('shows each object on its cell', () => {
   expect(cell(1, 1).textContent).toBe('P')
 })
 
-test('the palette has select, erase, Undo, four tiles, and every object kind', () => {
+test('the palette has select, erase, Undo, Redo, four tiles, and every object kind', () => {
   setup()
   const names = within(screen.getByRole('toolbar'))
     .getAllByRole('button')
@@ -78,6 +78,7 @@ test('the palette has select, erase, Undo, four tiles, and every object kind', (
     'select',
     'erase',
     'Undo',
+    'Redo',
     'floor',
     'wall',
     'door',
@@ -106,6 +107,32 @@ test('Undo next to erase undoes when it can, and keeps the tool', () => {
   fireEvent.click(screen.getByRole('button', { name: 'wall' }))
   fireEvent.click(undo)
   expect(onUndo).toHaveBeenCalledTimes(1)
+  expect(
+    screen.getByRole('button', { name: 'wall' }).getAttribute('aria-pressed'),
+  ).toBe('true')
+})
+
+test('Redo next to Undo redoes when it can, and keeps the tool', () => {
+  const onRedo = vi.fn()
+  const show = (canRedo: boolean) => (
+    <MapEditor
+      map={start}
+      kit="dungeon"
+      onChange={() => {}}
+      onRedo={onRedo}
+      canRedo={canRedo}
+    />
+  )
+  const { rerender } = render(show(false))
+  const redo = screen.getByRole('button', { name: 'Redo' })
+  expect(redo.title).toBe('Redo (Ctrl+Shift+Z)')
+  expect(redo.querySelector('svg')).not.toBeNull()
+  expect(redo).toHaveProperty('disabled', true)
+
+  rerender(show(true))
+  fireEvent.click(screen.getByRole('button', { name: 'wall' }))
+  fireEvent.click(redo)
+  expect(onRedo).toHaveBeenCalledTimes(1)
   expect(
     screen.getByRole('button', { name: 'wall' }).getAttribute('aria-pressed'),
   ).toBe('true')
