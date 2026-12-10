@@ -1335,7 +1335,9 @@ export default function MapEditor({
           style={{
             // A two-row top wall adds rows above the map, so the cells sit `shift` rows down.
             paddingTop: shift * cell,
+            // Nor can it be edited, while it can't be seen.
             opacity: ready ? undefined : 0,
+            pointerEvents: ready ? undefined : 'none',
           }}
         >
           {drawn && (

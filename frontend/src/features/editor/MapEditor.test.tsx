@@ -684,6 +684,9 @@ test('the map stays hidden until its first drawing paints, so its colors never f
   )
   const { cell } = setup()
   expect(frameShown()).toBe(false)
+  expect(
+    document.querySelector<HTMLElement>('.map-frame')!.style.pointerEvents,
+  ).toBe('none')
   await act(async () => draw(drawingOf(start)))
   await painted(cell(2, 1))
   expect(frameShown()).toBe(true)
