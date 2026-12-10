@@ -333,10 +333,11 @@ export function reshape(
   const at = (c: Cell) => tiles[c.y]?.[c.x]
   const was = (c: Cell) => map.tiles[c.y]?.[c.x]
   const key = (c: Cell) => `${c.x},${c.y}`
-  // The doors nearby that work, and where each goes.
+  // The doors that work, and where each goes. Any of them, since a wall can close a door's way
+  // out across the outside.
   const doors = new Map<string, { from: Cell; to: Cell }>()
-  for (let cy = y - 3; cy <= y + 3; cy++)
-    for (let cx = x - 3; cx <= x + 3; cx++) {
+  for (let cy = 0; cy < map.height; cy++)
+    for (let cx = 0; cx < map.width; cx++) {
       const d = { x: cx, y: cy }
       if (was(d) === 2 && opens(map, d)) doors.set(key(d), { from: d, to: d })
     }

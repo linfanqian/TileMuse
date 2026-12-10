@@ -231,6 +231,28 @@ test("Shrink doesn't wall a cell with anything on it", () => {
   }
 })
 
+test("Grow doesn't close a door's way out, however far", () => {
+  const far: GameMap = {
+    ...map,
+    width: 11,
+    height: 7,
+    tiles: [
+      [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+      [3, 3, 3, 3, 3, 3, 3, 1, 1, 1, 3],
+      [3, 3, 3, 3, 3, 3, 3, 2, 0, 1, 3],
+      [3, 1, 1, 1, 1, 1, 1, 1, 0, 1, 3],
+      [3, 1, 0, 0, 0, 0, 0, 0, 0, 1, 3],
+      [3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3],
+      [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+    ],
+    objects: [],
+  }
+  expect(reshape(far, 2, 3, 'grow')).toEqual({
+    map: far,
+    blocked: { why: 'door', at: { x: 7, y: 2 } },
+  })
+})
+
 test('a door follows its edge, or the map keeps its shape', () => {
   // Grown, the door opens its cell and moves out a cell.
   expect(reshape(island, 3, 1, 'grow').map.tiles.slice(0, 2)).toEqual([
