@@ -205,6 +205,23 @@ test('Shrink cuts a box out of the room, 3 cells wide on a straight edge', () =>
   // around the box where it can.
   for (const box of [one(4, 2), boxOf({ x: 3, y: 2 }, { x: 4, y: 2 })])
     expect(reshape(wide, box, 'shrink').map.tiles).toEqual(shrunk.tiles)
+  // Inside the room, a narrow cut doesn't widen into a hole.
+  const edged = (x: number, y: number) =>
+    x < 1 || y < 1 || x > 7 || y > 7
+      ? 3
+      : Math.min(x, y) === 1 || Math.max(x, y) === 7
+        ? 1
+        : 0
+  const hall: GameMap = {
+    ...wide,
+    height: 9,
+    tiles: Array.from({ length: 9 }, (_, y) =>
+      Array.from({ length: 9 }, (_, x) => edged(x, y)),
+    ),
+    objects: [],
+  }
+  for (const box of [one(4, 4), boxOf({ x: 3, y: 4 }, { x: 5, y: 4 })])
+    expect(reshape(hall, box, 'shrink').blocked?.why).toBe('narrow')
   // Where no 3 cells can go, what's in the way says so.
   const guarded = { ...wide, objects: [{ kind: 'guard', x: 4, y: 2 }] }
   expect(reshape(guarded, one(4, 2), 'shrink').blocked).toEqual({

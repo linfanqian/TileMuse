@@ -343,24 +343,37 @@ export function reshape(
 ): Reshaped {
   const first = reshapeBox(given, box, how, sizes)
   if (first.blocked?.why !== 'narrow') return first
+  // Only along an edge the box touches, so a cut inside the room stays as narrow as it was.
+  const edge = (dx: number, dy: number) => {
+    for (let y = box.y0; y <= box.y1; y++)
+      for (let x = box.x0; x <= box.x1; x++)
+        if ((given.tiles[y + dy]?.[x + dx] ?? 3) !== 0) return true
+    return false
+  }
+  const across = edge(0, -1) || edge(0, 1)
+  const down = edge(-1, 0) || edge(1, 0)
   const wider: Box[] = []
   for (const shift of [1, 0, 2]) {
-    if (box.x1 - box.x0 < 2) {
+    if (across && box.x1 - box.x0 < 2) {
       const x0 = Math.min(box.x0, box.x1 - 2 + shift)
       if (x0 >= 0 && x0 + 2 < given.width && x0 + 2 >= box.x1)
         wider.push({ ...box, x0, x1: x0 + 2 })
     }
-    if (box.y1 - box.y0 < 2) {
+    if (down && box.y1 - box.y0 < 2) {
       const y0 = Math.min(box.y0, box.y1 - 2 + shift)
       if (y0 >= 0 && y0 + 2 < given.height && y0 + 2 >= box.y1)
         wider.push({ ...box, y0, y1: y0 + 2 })
     }
   }
-  const tried = wider.map((next) => reshapeBox(given, next, how, sizes))
   // Else what is in the way of a wider cut, if anything is.
-  const held = (r: Reshaped) =>
-    r.blocked?.why === 'piece' || r.blocked?.why === 'door'
-  return tried.find((r) => !r.blocked) ?? tried.find(held) ?? first
+  let held: Reshaped | undefined
+  for (const next of wider) {
+    const tried = reshapeBox(given, next, how, sizes)
+    if (!tried.blocked) return tried
+    const why = tried.blocked.why
+    if (!held && (why === 'piece' || why === 'door')) held = tried
+  }
+  return held ?? first
 }
 
 function reshapeBox(
