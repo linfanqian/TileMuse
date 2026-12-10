@@ -1004,7 +1004,11 @@ export function landing(
       false,
       true,
     ),
-    ...land(p.tilled.map(parse), false),
+    // Tilled ground can't go in a pen's yard. Other ground moves with its zone's cells.
+    ...land(
+      p.tilled.map(parse).filter((c) => isTilled(map, c.x, c.y)),
+      false,
+    ),
     ...footprint,
     ...astray(map.objects, p.objects, one),
     ...astray(map.buildings, p.buildings, cellsOf),
@@ -1137,8 +1141,9 @@ export function zonePieces(given: GameMap, z: number): Pieces {
 
 // The map with each of the pieces in no zone put in the innermost zone that holds all of it, as
 // a thing moved or placed into a zone joins it.
-function joined(map: GameMap, p: Pieces, sizes: PropSizes): GameMap {
-  if (map.zones.length === 0) return map
+function joined(given: GameMap, p: Pieces, sizes: PropSizes): GameMap {
+  if (!given.zones?.length) return given
+  const map = full(given)
   const keys = map.zones.map(zoneKeys)
   const into = (cells: Cell[]) =>
     map.zones.reduce(

@@ -1553,6 +1553,12 @@ test("a pen's zone carries a zone all in its yard; no zone crosses a fence or ho
     [1, 3],
     [2, 3],
   ])
+  // A zone with dirt painted on it moves about the yard, as tilled ground couldn't.
+  const spot = zoned('spot', layout('spot', [1, 1], [[0, 0]]))
+  const dirt = paintGround(placePiece(penYard, spot, 1, 1), 1, 1, 1)
+  const along = movePieces(dirt, pieceAt(dirt, 1, 1), 1, 0)
+  expect(along.zones[1].cells).toEqual([[2, 1]])
+  expect(along.ground![1][2]).toBe(1)
   // Its cells would stand in the yard and on the fence at x = 3.
   expect(placePiece(penYard, graves, 2, 1, sizes)).toBe(penYard)
   expect(placing(penYard, graves, 2, 1, sizes).cells).toContainEqual({
