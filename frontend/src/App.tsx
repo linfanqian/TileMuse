@@ -488,7 +488,7 @@ export default function App() {
       {confirming?.action === 'generate' && (
         <ConfirmDialog
           title="Replace the map?"
-          message="A new map is made from the spec. Your edits to this map will be lost."
+          message="A new map is made from the spec. Your edits to the old map will be lost."
           confirm="Replace map"
           onCancel={() => setConfirming(null)}
           onConfirm={() => {
