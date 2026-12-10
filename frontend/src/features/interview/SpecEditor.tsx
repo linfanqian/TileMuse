@@ -38,7 +38,7 @@ type Props = {
   pending?: MapSpec | null
   // The seed the map is made again with.
   seed: number
-  // The zone kinds the spec's kit fills in, which Add zone offers.
+  // The zone kinds the map's kit fills in, which Add zone offers.
   zoneKinds: ZoneKind[]
   busy: boolean
   // Why the last Apply failed, if it did.
@@ -84,7 +84,10 @@ export default function SpecEditor({
   const unused = KINDS.filter((k) => !objects.some((o) => o.kind === k))
   const first = objects[0]?.kind ?? KINDS[0]
   const zones = draft.zones
-  const unusedZones = zoneKinds.filter((k) => !zones.some((z) => z.kind === k))
+  // The kinds are the map's kit's, so a kit changed in the interview offers none until applied.
+  const unusedZones = (draft.kit === spec.kit ? zoneKinds : []).filter(
+    (k) => !zones.some((z) => z.kind === k),
+  )
 
   function addRule(type: Rule['type']) {
     if (type === 'max_density')

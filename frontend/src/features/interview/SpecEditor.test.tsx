@@ -189,3 +189,8 @@ test("the interview's changed spec shows as changes to apply, and Reset goes bac
   fireEvent.click(screen.getByRole('button', { name: 'Apply and regenerate' }))
   expect(onApply).not.toHaveBeenCalled()
 })
+
+test('a kit changed in the interview offers no zones of the old kit', () => {
+  editor(null, { ...SPEC, kit: 'town' })
+  expect(screen.queryByLabelText('Add a zone')).toBeNull()
+})
