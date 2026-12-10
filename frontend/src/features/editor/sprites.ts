@@ -106,6 +106,37 @@ export function projectDrawing<T extends { map: GameMap; drawing: Drawing }>(
       nextMap = { ...nextMap, objects: map.objects }
       nextDrawing = { ...nextDrawing, objects: projectedObjects }
       changed = true
+
+      // Keep decor visibility in `scenery` aligned with `shown_decor` when objects cover or
+      // uncover decor cells.
+      const decorList = map.decor ?? []
+      if (decorList.length > 0) {
+        const oldObjCells = new Set(
+          drawn.map.objects.map((o) => `${o.x},${o.y}`),
+        )
+        const newObjCells = new Set(map.objects.map((o) => `${o.x},${o.y}`))
+        const affected = decorList.filter(
+          (d) =>
+            oldObjCells.has(`${d.x},${d.y}`) !==
+            newObjCells.has(`${d.x},${d.y}`),
+        )
+        if (affected.length > 0) {
+          const scenery = nextDrawing.scenery.map((row) => [...row])
+          for (const d of affected) {
+            const row = scenery[d.y + shift]
+            if (!row || d.x < 0 || d.x >= row.length) continue
+            if (newObjCells.has(`${d.x},${d.y}`)) {
+              row[d.x] = null
+            } else {
+              const pl = placeables.find(
+                (p) => p.layer === 'decor' && p.kind === d.kind,
+              )
+              if (pl?.tiles[0] != null) row[d.x] = pl.tiles[0]
+            }
+          }
+          nextDrawing = { ...nextDrawing, scenery }
+        }
+      }
     }
   }
 
