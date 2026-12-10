@@ -2605,3 +2605,39 @@ test('a loose object moved into a zone can be selected and moved back out withou
   expect(after.zones).toEqual(room.zones)
   expect(after.props).toEqual(room.props)
 })
+
+test('a loose crop inside a zone can be clicked and moved out', async () => {
+  const room: GameMap = {
+    ...start,
+    width: 6,
+    height: 4,
+    tiles: [
+      [1, 1, 2, 1, 1, 1],
+      [1, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1, 1],
+    ],
+    crops: [{ plant: 'corn', stage: 1, x: 2, y: 1 }],
+    props: [{ kind: 'grave', x: 1, y: 1, zone: 0 }],
+    zones: [
+      {
+        kind: 'shrine',
+        cells: [
+          [1, 1],
+          [2, 1],
+          [1, 2],
+          [2, 2],
+        ],
+        reach: [[2, 1]],
+      },
+    ],
+  }
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) => drawingOf(map))
+  const { cell, onChange } = setup(room)
+  await waitFor(() => expect(client.drawMap).toHaveBeenCalled())
+  fireEvent.click(cell(2, 1))
+  fireEvent.click(cell(4, 2))
+  const after = onChange.mock.lastCall?.[0]
+  expect(after.crops).toEqual([{ plant: 'corn', stage: 1, x: 4, y: 2 }])
+  expect(after.zones).toEqual(room.zones)
+})
