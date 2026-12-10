@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from PIL import Image
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from tileset.scripts.sheet import REPO_ROOT
 
@@ -65,29 +65,7 @@ class _ClaudeTileEntry(BaseModel):
     name: str
     kind: Literal["floor", "wall", "door", "object", "decor", "character", "item"]
     blocking: bool
-    tags: list[str] = Field(default_factory=list)
-
-
-class _ClaudeWalls(BaseModel):
-    top: int | None = None
-    bottom: int | None = None
-    left: int | None = None
-    right: int | None = None
-    corner_tl: int | None = None
-    corner_tr: int | None = None
-    corner_bl: int | None = None
-    corner_br: int | None = None
-    inner_tl: int | None = None
-    inner_tr: int | None = None
-    inner_bl: int | None = None
-    inner_br: int | None = None
-
-
-class _ClaudeDoors(BaseModel):
-    top: int | None = None
-    bottom: int | None = None
-    left: int | None = None
-    right: int | None = None
+    tags: list[str]
 
 
 class _ClaudeNamedTile(BaseModel):
@@ -96,16 +74,16 @@ class _ClaudeNamedTile(BaseModel):
 
 
 class _ClaudeKitDraft(BaseModel):
-    floor: int | None = None
-    walls: _ClaudeWalls = Field(default_factory=_ClaudeWalls)
-    doors: _ClaudeDoors = Field(default_factory=_ClaudeDoors)
-    player_spawn: int | None = None
-    chest: int | None = None
-    key: int | None = None
-    enemy: list[int] = Field(default_factory=list)
-    npc: list[int] = Field(default_factory=list)
-    props: list[_ClaudeNamedTile] = Field(default_factory=list)
-    decor: list[_ClaudeNamedTile] = Field(default_factory=list)
+    floor: int | None
+    walls: list[_ClaudeNamedTile]
+    doors: list[_ClaudeNamedTile]
+    player_spawn: int | None
+    chest: int | None
+    key: int | None
+    enemy: list[int]
+    npc: list[int]
+    props: list[_ClaudeNamedTile]
+    decor: list[_ClaudeNamedTile]
 
 
 class _ClaudeLabelOutput(BaseModel):
@@ -226,10 +204,14 @@ def propose_with_claude(
         return None
 
     walls = {
-        s: n for s in WALL_SLOTS if (n := ref((kit_raw.get("walls") or {}).get(s))) is not None
+        item["kind"]: n
+        for item in (kit_raw.get("walls") or [])
+        if item.get("kind") in WALL_SLOTS and (n := ref(item.get("tile_id"))) is not None
     }
     doors = {
-        s: n for s in DOOR_SLOTS if (n := ref((kit_raw.get("doors") or {}).get(s))) is not None
+        item["kind"]: n
+        for item in (kit_raw.get("doors") or [])
+        if item.get("kind") in DOOR_SLOTS and (n := ref(item.get("tile_id"))) is not None
     }
     objects: dict[str, list[str]] = {}
     for role in ("player_spawn", "chest", "key"):

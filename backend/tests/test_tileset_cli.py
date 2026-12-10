@@ -317,23 +317,31 @@ def test_claude_label_output_schema_compatible_with_anthropic():
 
     schema = anthropic.transform_schema(_ClaudeLabelOutput)
     defs = schema.get("$defs", {})
-    assert set(defs["_ClaudeWalls"]["properties"]) == {
-        "top",
-        "bottom",
-        "left",
-        "right",
-        "corner_tl",
-        "corner_tr",
-        "corner_bl",
-        "corner_br",
-        "inner_tl",
-        "inner_tr",
-        "inner_bl",
-        "inner_br",
-    }
-    assert set(defs["_ClaudeDoors"]["properties"]) == {"top", "bottom", "left", "right"}
-    assert defs["_ClaudeKitDraft"]["properties"]["props"]["type"] == "array"
-    assert defs["_ClaudeKitDraft"]["properties"]["decor"]["type"] == "array"
+    kit_props = defs["_ClaudeKitDraft"]["properties"]
+    for field in ("walls", "doors", "props", "decor"):
+        assert kit_props[field]["type"] == "array"
+
+    # Count anyOf unions and optional fields across the schema to stay well within Anthropic limits.
+    unions = 0
+    optional = 0
+
+    def walk(node):
+        nonlocal unions, optional
+        if isinstance(node, dict):
+            if "anyOf" in node:
+                unions += 1
+            if node.get("type") == "object" and "properties" in node:
+                req = set(node.get("required", []))
+                optional += len(set(node["properties"]) - req)
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(schema)
+    assert unions <= 16
+    assert optional <= 24
 
 
 def test_install_pack_rolls_back_on_validation_failure(tmp_path: Path):
