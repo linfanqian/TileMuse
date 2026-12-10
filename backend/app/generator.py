@@ -549,8 +549,8 @@ def _arrange(
         """Lays a prop out, if it fits on free cells, `gap` cells from any other."""
         w, h = sizes[kind]
         cells = {(x + dx, y + dy) for dy in range(h) for dx in range(w)}
-        near = {(x + dx, y + dy) for dy in range(-gap, h + gap) for dx in range(-gap, w + gap)}
-        if not cells <= inside or not taken.isdisjoint(near):
+        near = any(x - gap <= tx < x + w + gap and y - gap <= ty < y + h + gap for tx, ty in taken)
+        if not cells <= inside or near:
             return False
         taken.update(cells)
         props.append(Prop(kind=kind, x=x, y=y))
