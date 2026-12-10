@@ -479,13 +479,13 @@ entries:
   confidence: high
   note: square headstone above dirt mound (sample map)
 - id: 41
-  name: spike_statue
+  name: spike_trap
   kind: object
   themes: [dungeon]
   blocking: true
-  tags: [obstacle, decoration]
+  tags: [obstacle, hazard]
   confidence: high
-  note: grey spiky statue on a stone base; dungeon shrines stand it around a well
+  note: a row of grey spikes in a square frame on a stone base; dungeon shrines set them around a well
 - id: 54
   name: mine_cart_side
   kind: object
@@ -2557,8 +2557,9 @@ entries:
   kind: object
   themes: [factory]
   blocking: true
-  tags: [storage]
-  confidence: low
+  tags: [storage, obstacle]
+  confidence: high
+  note: grey metal bin with handles on its sides
 - id: 471
   name: machine_red_a
   kind: object
@@ -2656,13 +2657,13 @@ entries:
   confidence: low
   note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
 - id: 494
-  name: forklift
+  name: hand_cart
   kind: object
   themes: [factory]
   blocking: true
   tags: [vehicle, obstacle]
   confidence: high
-  note: a red cart on wheels; reads as a hand cart more than a forklift
+  note: a red hand cart on wheels
 - id: 506
   name: robot_rover
   kind: character

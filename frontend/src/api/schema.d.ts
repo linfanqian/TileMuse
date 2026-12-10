@@ -574,7 +574,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "statue" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "cart" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister";
+            kind: "grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "cart" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister";
             /** X */
             x: number;
             /** Y */
