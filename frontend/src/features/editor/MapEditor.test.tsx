@@ -191,11 +191,14 @@ test('Grow and Shrink move the edge, its walls, and its door', () => {
     [3, 1, 1, 1, 1, 1, 3],
     [3, 1, 1, 3, 1, 1, 3],
   ])
-  // A drag grows each cell it crosses; the door moves out with its edge.
+  // Grown in front of alone, the door would be walled in.
   tool('grow')
-  fireEvent.mouseDown(cell(2, 0))
-  fireEvent.mouseEnter(cell(4, 0), held)
-  fireEvent.mouseUp(window)
+  fireEvent.click(cell(3, 0))
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't grow there: the door at (3, 1) can't move with the edge.",
+  )
+  // With the cells beside it grown first, the door moves out with its edge.
+  for (const x of [2, 4, 3]) fireEvent.click(cell(x, 0))
   expect(onChange.mock.lastCall?.[0].tiles.slice(0, 2)).toEqual([
     [3, 3, 1, 2, 1, 3, 3],
     [3, 1, 1, 0, 1, 1, 3],

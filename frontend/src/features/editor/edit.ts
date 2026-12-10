@@ -315,15 +315,20 @@ export function reshape(
       return spot
   } else if (tile === 3 || !touchesOutside(map, x, y)) return spot
 
-  // The door that moves, from where to where.
-  let door: { from: Cell; to: Cell } | null = null
+  // The door that moves, from where to where, and the way it leads out.
+  let door: { from: Cell; to: Cell; out: [number, number] } | null = null
+  const doorBlocked = (at: Cell) => ({
+    map: given,
+    blocked: { why: 'door' as const, at },
+  })
   if (how === 'shrink' && tile === 2) {
     const side = doorSide(map, x, y)
     const [dx, dy] = side ? OUT[side] : [0, 0]
     const inward = map.tiles[y - dy]?.[x - dx]
     // A door that leads nowhere, or with nothing inside, goes with its cell.
+    if (side && inward === 2) return doorBlocked({ x, y })
     if (side && inward !== undefined && inward !== 3)
-      door = { from: { x, y }, to: { x: x - dx, y: y - dy } }
+      door = { from: { x, y }, to: { x: x - dx, y: y - dy }, out: [dx, dy] }
   }
   if (how === 'grow')
     for (let dy = 0; dy < map.height; dy++)
@@ -334,9 +339,8 @@ export function reshape(
         const k = ox ? (x - dx) * ox : (y - dy) * oy
         // The new cell is on the door's way out, across the void.
         if (k <= 0 || dx + k * ox !== x || dy + k * oy !== y) continue
-        if (k > 1)
-          return { map: given, blocked: { why: 'door', at: { x: dx, y: dy } } }
-        door = { from: { x: dx, y: dy }, to: { x, y } }
+        if (k > 1) return doorBlocked({ x: dx, y: dy })
+        door = { from: { x: dx, y: dy }, to: { x, y }, out: [ox, oy] }
       }
 
   const tiles = map.tiles.map((row) => [...row])
@@ -356,6 +360,9 @@ export function reshape(
     if (how === 'grow')
       tiles[from.y][from.x] = touchesOutside(next, from.x, from.y) ? 1 : 0
     tiles[to.y][to.x] = 2
+    // A door walled in on its way in can't be reached.
+    const [ox, oy] = door.out
+    if (tiles[to.y - oy]?.[to.x - ox] !== 0) return doorBlocked(from)
   }
   for (let cy = y - 1; cy <= y + 1; cy++)
     for (let cx = x - 1; cx <= x + 1; cx++) {

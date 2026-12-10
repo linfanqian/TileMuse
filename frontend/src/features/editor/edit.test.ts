@@ -192,11 +192,16 @@ test("Shrink doesn't take or wall a cell with anything on it", () => {
 })
 
 test('a door follows its edge, or the map keeps its shape', () => {
-  // Grown in front of, the door moves out a cell.
-  const out = reshape(island, 3, 0, 'grow').map
-  expect(out.tiles.slice(0, 2)).toEqual([
-    [3, 3, 3, 2, 3, 3, 3],
-    [3, 1, 1, 1, 1, 1, 3],
+  // Grown in front of alone, the door would be walled in.
+  expect(reshape(island, 3, 0, 'grow')).toEqual({
+    map: island,
+    blocked: { why: 'door', at: { x: 3, y: 1 } },
+  })
+  // With the cells beside it grown first, it moves out a cell, and its old cell opens.
+  const sides = reshape(reshape(island, 2, 0, 'grow').map, 4, 0, 'grow').map
+  expect(reshape(sides, 3, 0, 'grow').map.tiles.slice(0, 2)).toEqual([
+    [3, 3, 1, 2, 1, 3, 3],
+    [3, 1, 1, 0, 1, 1, 3],
   ])
   // Shrunk, it moves in a cell.
   const shrunk = reshape(island, 3, 1, 'shrink').map
@@ -204,6 +209,17 @@ test('a door follows its edge, or the map keeps its shape', () => {
     [3, 1, 1, 3, 1, 1, 3],
     [3, 1, 1, 2, 1, 1, 3],
   ])
+  // Shrunk onto another door, the two would be one.
+  const corner = {
+    ...island,
+    tiles: island.tiles
+      .with(1, [3, 2, 1, 1, 1, 1, 3])
+      .with(2, [3, 2, 0, 0, 0, 1, 3]),
+  }
+  expect(reshape(corner, 1, 1, 'shrink').blocked).toEqual({
+    why: 'door',
+    at: { x: 1, y: 1 },
+  })
   // Grown farther out, across the outside, the door would lead nowhere.
   const bay: GameMap = {
     ...island,

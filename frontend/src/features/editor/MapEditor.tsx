@@ -927,7 +927,7 @@ export default function MapEditor({
     if (!blocked) return null
     if (blocked.why === 'piece') return blocked.at
     if (blocked.why === 'door')
-      return `Can't ${tool} there: the door at (${blocked.at.x}, ${blocked.at.y}) would lead nowhere.`
+      return `Can't ${tool} there: the door at (${blocked.at.x}, ${blocked.at.y}) can't move with the edge.`
     return tool === 'grow' ? GROW_SPOT : SHRINK_SPOT
   }
 
