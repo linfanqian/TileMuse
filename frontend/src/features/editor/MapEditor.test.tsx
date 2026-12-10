@@ -2651,9 +2651,9 @@ test('Grow, Shrink, and Door buttons explain how to use them in title while keep
   expect(grow.getAttribute('aria-label')).toBe('grow')
   expect(shrink.getAttribute('aria-label')).toBe('shrink')
   expect(door.getAttribute('aria-label')).toBe('door')
-  expect(grow.title).toBe('Grow — drag to expand map')
-  expect(shrink.title).toBe('Shrink — drag to shrink map')
-  expect(door.title).toBe('Door — install on wall')
+  expect(grow.title).toBe('Grow - drag to expand map')
+  expect(shrink.title).toBe('Shrink - drag to shrink map')
+  expect(door.title).toBe('Door - install on wall')
 })
 
 test('sizable Place pieces explain their range in tooltips and show live size in the status line during a drag', async () => {
@@ -2676,8 +2676,8 @@ test('sizable Place pieces explain their range in tooltips and show live size in
   const shrineBtn = within(panel).getByRole('button', { name: 'shrine' })
   const graveBtn = within(panel).getByRole('button', { name: 'grave' })
   expect(houseBtn.getAttribute('aria-label')).toBe('house')
-  expect(houseBtn.title).toBe('house · drag to resize (3×2–4×3)')
-  expect(shrineBtn.title).toBe('shrine · drag to resize (2×2–6×3)')
+  expect(houseBtn.title).toBe('house · drag to resize (3×2-4×3)')
+  expect(shrineBtn.title).toBe('shrine · drag to resize (2×2-6×3)')
   // Fixed-size piece tooltip shows its size without a resize hint.
   expect(graveBtn.title).toBe('grave · 1×2')
 
@@ -2686,7 +2686,7 @@ test('sizable Place pieces explain their range in tooltips and show live size in
   expect(
     within(screen.getByRole('toolbar')).getByRole('button', { name: 'place' })
       .title,
-  ).toBe('Place: house · drag to resize (3×2–4×3)')
+  ).toBe('Place: house · drag to resize (3×2-4×3)')
 
   const status = () => screen.getByRole('status').textContent
   fireEvent.mouseEnter(cell(1, 0))

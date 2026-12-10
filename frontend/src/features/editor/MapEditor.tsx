@@ -1865,9 +1865,9 @@ function ToolIcon({
 }
 
 const TOOL_TIPS: Partial<Record<Tool, string>> = {
-  grow: 'Grow — drag to expand map',
-  shrink: 'Shrink — drag to shrink map',
-  door: 'Door — install on wall',
+  grow: 'Grow - drag to expand map',
+  shrink: 'Shrink - drag to shrink map',
+  door: 'Door - install on wall',
 }
 
 // A piece's name and its size if it covers more than one cell.
@@ -1882,7 +1882,7 @@ function sizeRange(d: Placeable): string | null {
   const [minW, minH] = d.smallest ?? d.size
   const [maxW, maxH] = d.largest ?? d.size
   if (minW === maxW && minH === maxH) return null
-  return `${minW}×${minH}–${maxW}×${maxH}`
+  return `${minW}×${minH}-${maxW}×${maxH}`
 }
 
 function placeTip(d: Placeable): string {
