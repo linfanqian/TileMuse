@@ -1215,7 +1215,7 @@ export default function MapEditor({
       const [w, h] = sizedBox(placingWith, from, at).size
       return `place ${placeableLabel(placingWith)} · ${w}×${h} · Esc to cancel`
     }
-    return `place ${about(placingWith)} · drag to resize`
+    return `place ${placeableLabel(placingWith)} · drag to resize`
   }
 
   // Why Grow or Shrink would do nothing with the pointer at `at`, said in the status line.
@@ -1865,16 +1865,16 @@ function ToolIcon({
 }
 
 const TOOL_TIPS: Partial<Record<Tool, string>> = {
-  grow: 'Grow — drag to add floor',
-  shrink: 'Shrink — drag to remove floor',
-  door: 'Door — click a straight outer wall',
+  grow: 'Grow — drag to expand map',
+  shrink: 'Shrink — drag to shrink map',
+  door: 'Door — install on wall',
 }
 
-// A piece's name, size if it covers more than one cell, and whether it blocks.
+// A piece's name and its size if it covers more than one cell.
 function about(d: Placeable): string {
   const [w, h] = d.size
   const size = w * h > 1 ? ` · ${w}×${h}` : ''
-  return `${placeableLabel(d)}${size}${d.blocking ? ' · blocks' : ''}`
+  return `${placeableLabel(d)}${size}`
 }
 
 function sizeRange(d: Placeable): string | null {
@@ -1887,7 +1887,7 @@ function sizeRange(d: Placeable): string | null {
 
 function placeTip(d: Placeable): string {
   const range = sizeRange(d)
-  return range ? `${about(d)} · drag to resize (${range})` : about(d)
+  return range ? `${placeableLabel(d)} · drag to resize (${range})` : about(d)
 }
 
 // A piece's tiles as it stands on the map, scaled to fit a `box` pixels square.
