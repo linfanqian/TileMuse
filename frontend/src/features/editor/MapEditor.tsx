@@ -924,6 +924,7 @@ export default function MapEditor({
 
   // The zone the selection holds, with everything in it: one clicked on, or a cell it covers.
   const selectedZone = here.zones.length > 0
+  const selectedCrop = here.crops.length > 0
   const moveZone = (dx: number, dy: number) =>
     movePieces(map, here, dx, dy, sizes)
 
@@ -952,17 +953,18 @@ export default function MapEditor({
       (selected === null && zoneAt(map, x, y) !== -1)
     const same = selected?.x === x && selected.y === y
     if (selected && !here && !same) {
-      const moved = selectedZone
-        ? moveZone(x - selected.x, y - selected.y)
-        : selectedAnimal !== -1
-          ? moveAnimal(x - selected.x, y - selected.y)
-          : selectedHouse !== -1
-            ? moveBuilding(map, selected, x, y, sizes)
-            : selectedProp !== -1
-              ? moveProp(x - selected.x, y - selected.y)
-              : selectedDecor !== -1
-                ? moveDecor(map, selected, x, y, sizes)
-                : moveObject(map, selected, x, y, sizes)
+      const moved =
+        selectedZone || selectedCrop
+          ? moveZone(x - selected.x, y - selected.y)
+          : selectedAnimal !== -1
+            ? moveAnimal(x - selected.x, y - selected.y)
+            : selectedHouse !== -1
+              ? moveBuilding(map, selected, x, y, sizes)
+              : selectedProp !== -1
+                ? moveProp(x - selected.x, y - selected.y)
+                : selectedDecor !== -1
+                  ? moveDecor(map, selected, x, y, sizes)
+                  : moveObject(map, selected, x, y, sizes)
       if (moved === map) {
         // A blocked move keeps the selection, to try another cell.
         blockedMove(
@@ -1261,7 +1263,7 @@ export default function MapEditor({
     if (!selected) return map
     const x = selected.x + dx
     const y = selected.y + dy
-    if (selectedZone) return moveZone(dx, dy)
+    if (selectedZone || selectedCrop) return moveZone(dx, dy)
     if (selectedAnimal !== -1) return moveAnimal(dx, dy)
     if (selectedHouse !== -1) return moveBuilding(map, selected, x, y, sizes)
     if (selectedProp !== -1) return moveProp(dx, dy)

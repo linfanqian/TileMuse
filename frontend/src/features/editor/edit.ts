@@ -173,8 +173,8 @@ export function eraseObject(
   y: number,
   sizes: PropSizes = {},
 ): GameMap {
-  const z = zoneAt(map, x, y)
-  if (z !== -1) return erasePieces(map, zonePieces(map, z))
+  const picked = pieceAt(map, x, y, sizes)
+  if (picked.zones.length > 0) return erasePieces(map, picked)
   const i = objectAt(map, x, y)
   if (i !== -1) return { ...map, objects: map.objects.toSpliced(i, 1) }
   const a = animalAt(map, x, y)
@@ -207,9 +207,9 @@ export function erasing(
   y: number,
   sizes: PropSizes = {},
 ): { kind: string; cells: Cell[] } | null {
-  const z = zoneAt(map, x, y)
-  if (z !== -1) {
-    const zone = map.zones![z]
+  const picked = pieceAt(map, x, y, sizes)
+  if (picked.zones.length > 0) {
+    const zone = map.zones![zoneAt(map, x, y)]
     return { kind: zone.kind, cells: zone.cells.map(([x, y]) => ({ x, y })) }
   }
   const next = eraseObject(map, x, y, sizes)
@@ -758,10 +758,11 @@ export function piecesIn(
     .reduce((all, z) => union(all, zonePieces(map, z)), loose)
 }
 
-// The one thing a click on a cell picks: the innermost zone covering it, with everything in it,
-// or else its object, or else its animal, or else the prop covering it, or else its decor, or
-// else its crop with its tilled ground, or else the building covering it, or else its tilled
-// ground. Under a building only a pen's yard shows anything.
+// The one thing a click on a cell picks: a loose piece on the cell (object, animal, prop, decor,
+// building, or crop not belonging to a zone) takes priority over any zone covering the cell so a
+// piece moved or placed inside a zone can still be selected and moved back out; otherwise the
+// innermost zone covering the cell, with everything in it, or else its tilled ground. Under a
+// building only a pen's yard shows anything.
 export function pieceAt(
   given: GameMap,
   x: number,
@@ -770,23 +771,46 @@ export function pieceAt(
 ): Pieces {
   const map = full(given)
   const zone = zoneAt(map, x, y)
-  if (zone !== -1) return zonePieces(map, zone)
+  const inZone = (item: Zoned) => zone !== -1 && item.zone != null
   const object = objectAt(map, x, y)
-  if (object !== -1) return { ...NONE, objects: [object] }
+  if (object !== -1)
+    return inZone(map.objects[object])
+      ? zonePieces(map, zone)
+      : { ...NONE, objects: [object] }
   const animal = animalAt(map, x, y)
-  if (animal !== -1) return { ...NONE, animals: [animal] }
+  if (animal !== -1)
+    return inZone(map.animals[animal])
+      ? zonePieces(map, zone)
+      : { ...NONE, animals: [animal] }
   const prop = propAt(map, x, y, sizes)
-  if (prop !== -1) return { ...NONE, props: [prop] }
+  if (prop !== -1)
+    return inZone(map.props[prop])
+      ? zonePieces(map, zone)
+      : { ...NONE, props: [prop] }
   const decor = decorAt(map, x, y, sizes)
-  if (decor !== -1) return { ...NONE, decor: [decor] }
+  if (decor !== -1)
+    return inZone(map.decor[decor])
+      ? zonePieces(map, zone)
+      : { ...NONE, decor: [decor] }
   const building = buildingAt(map, x, y)
+  const inPenYard = building !== -1 && inYard(map.buildings[building], x, y)
+  if (building !== -1 && !inPenYard)
+    return inZone(map.buildings[building])
+      ? zonePieces(map, zone)
+      : { ...NONE, buildings: [building] }
   const crop = map.crops.findIndex((c) => c.x === x && c.y === y)
-  const shows = building === -1 || inYard(map.buildings[building], x, y)
-  if (building !== -1 && (crop === -1 || !shows))
-    return { ...NONE, buildings: [building] }
+  if (crop !== -1)
+    return inZone(map.crops[crop])
+      ? zonePieces(map, zone)
+      : {
+          ...NONE,
+          crops: [crop],
+          tilled: isTilled(map, x, y) ? [cellKey(x, y)] : [],
+        }
+  if (zone !== -1) return zonePieces(map, zone)
+  if (building !== -1) return { ...NONE, buildings: [building] }
   return {
     ...NONE,
-    crops: crop === -1 ? [] : [crop],
     tilled: isTilled(map, x, y) ? [cellKey(x, y)] : [],
   }
 }
@@ -848,9 +872,9 @@ export function cellsOfPieces(
 // floor, or with something not moving on it. An object, building, or prop can land on decor,
 // which it hides, as when it moves alone; animals, decor, crops, and tilled cells can't.
 // Everything but a building or tilled ground can stand in a pen's yard, not on its fence. A
-// thing in a zone moves with all of it. A thing in no zone lands all in one zone, which it joins,
-// or in none. A zone's cells land only on open floor, with nothing else on them and no fence or
-// house: each wholly in another zone, where it nests, or out of every zone.
+// thing in a zone moves with all of it. A zone's cells land only on open floor, with nothing else
+// on them and no fence or house: each wholly in another zone, where it nests, or out of every
+// zone.
 export function landing(
   given: GameMap,
   picked: Pieces,
@@ -883,17 +907,6 @@ export function landing(
   const fenced = new Set([...taken, ...walls])
   const still = map.zones.flatMap((_, i) => (p.zones.includes(i) ? [] : [i]))
   const stillKeys = new Map(still.map((i) => [i, zoneKeys(map.zones[i])]))
-  // The innermost zone not moving that covers a cell, or -1.
-  const zoneOn = (key: string) =>
-    still.reduce(
-      (best, i) =>
-        stillKeys.get(i)!.has(key) &&
-        (best === -1 ||
-          map.zones[i].cells.length < map.zones[best].cells.length)
-          ? i
-          : best,
-      -1,
-    )
   const land = (cells: Cell[], inYards = false) =>
     cells.map(({ x: fromX, y: fromY }) => {
       const x = fromX + dx
@@ -906,24 +919,6 @@ export function landing(
           map.tiles[y]?.[x] !== 0 || (inYards ? fenced : blocked).has(key),
       }
     })
-  // A thing in no zone, or in one not moving, lands in one zone or none, else its cells in any
-  // zone are blocked.
-  const astray = <T extends Zoned>(
-    list: T[],
-    picked: number[],
-    cells: (item: T) => Cell[],
-  ) =>
-    picked.flatMap((i) => {
-      const item = list[i]
-      if (item.zone != null && p.zones.includes(item.zone)) return []
-      const on = cells(item).map((c) => ({ x: c.x + dx, y: c.y + dy }))
-      const zones = on.map((c) => zoneOn(cellKey(c.x, c.y)))
-      if (zones.every((z) => z === zones[0])) return []
-      return on.flatMap((c, j) =>
-        zones[j] === -1 ? [] : [{ ...c, blocked: true }],
-      )
-    })
-  const one = (c: Cell) => [c]
   // A moving zone's cells: each blocked on a wall, fence, or house, on anything not moving,
   // or where a zone not moving covers it but not all of it.
   const footprint = p.zones.flatMap((z) => {
@@ -964,12 +959,6 @@ export function landing(
       ...p.tilled.map(parse).filter((c) => isTilled(map, c.x, c.y)),
     ]),
     ...footprint,
-    ...astray(map.objects, p.objects, one),
-    ...astray(map.buildings, p.buildings, cellsOf),
-    ...astray(map.animals, p.animals, one),
-    ...astray(map.props, p.props, (q) => propCells(q, sizes)),
-    ...astray(map.decor, p.decor, one),
-    ...astray(map.crops, p.crops, one),
   ]
 }
 
@@ -1020,12 +1009,12 @@ export function movePieces(
       return { ...z, cells: by(z.cells), reach: by(z.reach ?? []) }
     }),
   }
-  if (tilled.length === 0) return joined(next, p, sizes)
+  if (tilled.length === 0) return next
   const ground = map.ground!.map((row) => [...row])
   const kept = tilled.map(({ x, y }) => ground[y][x])
   for (const { x, y } of tilled) ground[y][x] = 0
   tilled.forEach(({ x, y }, i) => (ground[y + dy][x + dx] = kept[i]))
-  return joined({ ...next, ground }, p, sizes)
+  return { ...next, ground }
 }
 
 // Erases the pieces, as one edit, and the zones among them. Tilled cells turn back to grass.
@@ -1118,43 +1107,6 @@ export function zonePieces(given: GameMap, z: number): Pieces {
         : [],
     ),
     zones,
-  }
-}
-
-// The map with each of the pieces in no zone put in the innermost zone that holds all of it, as
-// a thing moved or placed into a zone joins it.
-function joined(given: GameMap, p: Pieces, sizes: PropSizes): GameMap {
-  if (!given.zones?.length) return given
-  const map = full(given)
-  const keys = map.zones.map(zoneKeys)
-  const into = (cells: Cell[]) =>
-    map.zones.reduce(
-      (best, z, i) =>
-        cells.every((c) => keys[i].has(cellKey(c.x, c.y))) &&
-        (best === -1 || z.cells.length < map.zones[best].cells.length)
-          ? i
-          : best,
-      -1,
-    )
-  const join = <T extends Zoned>(
-    list: T[],
-    picked: number[],
-    cells: (item: T) => Cell[],
-  ) =>
-    list.map((item, i) => {
-      if (!picked.includes(i) || item.zone != null) return item
-      const z = into(cells(item))
-      return z === -1 ? item : { ...item, zone: z }
-    })
-  const one = (c: Cell) => [c]
-  return {
-    ...map,
-    objects: join(map.objects, p.objects, one),
-    buildings: join(map.buildings, p.buildings, cellsOf),
-    animals: join(map.animals, p.animals, one),
-    props: join(map.props, p.props, (q) => propCells(q, sizes)),
-    decor: join(map.decor, p.decor, one),
-    crops: join(map.crops, p.crops, one),
   }
 }
 
@@ -1280,7 +1232,7 @@ export function placing(
 ): { next: GameMap; cells: (Cell & { blocked: boolean })[] } {
   const map = full(given)
   const add = (next: GameMap, piece: Pieces, with_: PropSizes = sizes) => ({
-    next: joined(next, piece, with_),
+    next,
     cells: landing(next, piece, 0, 0, with_),
   })
   switch (p.layer) {
