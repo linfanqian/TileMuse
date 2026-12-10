@@ -1,9 +1,9 @@
 """Shared contracts between pipeline stages. Imports nothing from app but kits."""
 
 from enum import IntEnum
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, get_args
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.kits import kit_names
 
@@ -178,6 +178,15 @@ class GameMap(BaseModel):
         if not lifted:
             return data
         return {**data, "animals": [*(data.get("animals") or []), *lifted]}
+
+    @field_validator("decor", mode="before")
+    @classmethod
+    def drop_retired_decor(cls, decor: Any) -> Any:
+        """A map saved with decor no kit has any more loads without it."""
+        if not isinstance(decor, list):
+            return decor
+        kinds = get_args(DecorKind)
+        return [d for d in decor if not isinstance(d, dict) or d.get("kind") in kinds]
 
     @model_validator(mode="after")
     def check_shape(self) -> Self:

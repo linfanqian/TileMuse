@@ -509,7 +509,7 @@ def test_decor_draws_on_the_scenery_layer_where_it_shows():
     tiles[1][2] = Tile.WALL
     decor = [
         Decor(kind="sunflower", x=0, y=0),
-        Decor(kind="tree", x=1, y=0),
+        Decor(kind="pine", x=1, y=0),
         Decor(kind="boulder", x=2, y=1),  # Under a wall.
         Decor(kind="rocks", x=3, y=1),  # Under an object.
     ]
@@ -517,7 +517,7 @@ def test_decor_draws_on_the_scenery_layer_where_it_shows():
         width=4, height=2, tiles=tiles, decor=decor, objects=[MapObject(kind="key", x=3, y=1)]
     )
     scenery = draw(game_map, "farm").scenery
-    assert scenery == [[ids["sunflower"], ids["tree_small_green"], None, None], [None] * 4]
+    assert scenery == [[ids["sunflower"], ids["pine_tree_small"], None, None], [None] * 4]
     assert all(t is None for row in draw(game_map, "dungeon").scenery for t in row)
 
 

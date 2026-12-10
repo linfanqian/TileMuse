@@ -105,7 +105,7 @@ test('erases the object on a cell', () => {
 })
 
 test('erases the decor on a cell once no object is on it', () => {
-  const decor = [{ kind: 'tree' as const, x: 1, y: 1 }]
+  const decor = [{ kind: 'pine' as const, x: 1, y: 1 }]
   const leafy = { ...map, decor, objects: [] }
   expect(eraseObject(leafy, 1, 1).decor).toEqual([])
   const covered = { ...leafy, objects: [{ kind: 'chest', x: 1, y: 1 }] }
@@ -267,7 +267,7 @@ test('moveDecor does nothing onto a wall, an object, a building, or other decor'
   const house = { kind: 'house' as const, x: 3, y: 0, width: 2, height: 1 }
   const built = { ...plot, buildings: [{ ...house, door: 0 }] }
   expect(moveDecor(built, at, 4, 0)).toBe(built)
-  const tree = { kind: 'tree' as const, x: 4, y: 0 }
+  const tree = { kind: 'pine' as const, x: 4, y: 0 }
   const two = { ...plot, decor: [...plot.decor!, tree] }
   expect(moveDecor(two, at, 4, 0)).toBe(two)
   expect(moveDecor(plot, { x: 2, y: 2 }, 4, 0)).toBe(plot)

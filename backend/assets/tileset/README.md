@@ -31,6 +31,8 @@ The tiles TileMuse draws maps with. Load them through `load_tileset()` in `backe
 
 Each kit has a `description` that tells the LLM when to choose it, and names a floor, 8 wall pieces, a door for each side, and a tile for each object kind. A kit may use tiles from any pack. Every tile it uses must have `confidence: high`.
 
+A tile a kit uses as a wall, forest, or fence post can't also be one of its decor, since the two would look the same.
+
 Each slot takes one tile `kind`. Floors, walls, and doors take their own kind. `player_spawn` and `guard` take `character`, `key` takes `item`, and `chest`, `cover`, and `light` take `object`.
 
 To change a kit:
