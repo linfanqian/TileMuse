@@ -1958,7 +1958,7 @@ type Ghost = Cell & { tiles: number[]; width?: number }
 const DOOR_INSIDE =
   "Can't put a door there: a door goes on the map's edge, where it leads out."
 const DOOR_CORNER =
-  "Can't put a door there: a door goes on a straight run of wall, away from corners."
+  "Can't put a door there: a door goes on a straight run of wall, away from corners and other doors."
 const EDGE_PAINT =
   "Can't paint there: the map's edge stays wall. Grow or Shrink moves it."
 const GROW_SPOT =

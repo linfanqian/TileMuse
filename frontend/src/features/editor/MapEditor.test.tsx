@@ -148,12 +148,12 @@ test('select and erase show icons, not text', () => {
 })
 
 test('paints tiles and skips edits that change nothing', () => {
-  const { onChange, cell, tool } = setup(wide)
+  const { onChange, cell, tool } = setup(doorless)
   tool('door')
   fireEvent.click(cell(3, 0))
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      tiles: [[1, 2, 1, 2, 1, 1], ...wide.tiles.slice(1)],
+      tiles: [[1, 1, 1, 2, 1, 1], ...wide.tiles.slice(1)],
     }),
   )
   fireEvent.click(cell(3, 0))
@@ -298,6 +298,11 @@ const wide: GameMap = {
     [1, 0, 0, 0, 0, 1],
     [1, 1, 1, 1, 1, 1],
   ],
+}
+// `wide` without its door, so its top wall has room for one.
+const doorless: GameMap = {
+  ...wide,
+  tiles: wide.tiles.with(0, [1, 1, 1, 1, 1, 1]),
 }
 // `wide` with a wall across its room, as older maps could have, which floor paints over.
 const walled: GameMap = {
@@ -1716,7 +1721,7 @@ test("a map with props can't be edited until a drawing gives their sizes", async
 })
 
 test('a map with no props edits before any drawing', () => {
-  const { onChange, cell, tool } = setup(wide)
+  const { onChange, cell, tool } = setup(doorless)
   tool('door')
   fireEvent.mouseDown(cell(3, 0))
   fireEvent.mouseUp(window)
@@ -2069,7 +2074,7 @@ test('a notice goes away on its own, and the same notice again shows it for long
 })
 
 test('a typed zoom percent goes to the nearest whole-pixel cell size, within the limits', () => {
-  const { onChange } = setup(wide)
+  const { onChange } = setup(doorless)
   // Typed, and Enter or leaving the field zooms to it.
   const type = (text: string, end: 'Enter' | 'blur' = 'Enter') => {
     fireEvent.focus(zoomField())

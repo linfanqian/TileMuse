@@ -118,9 +118,17 @@ test('paints a door only on a straight run of wall, away from corners', () => {
     expect(doorFits(room, x, y)).toBe(false)
     expect(paintTile(room, x, y, 2)).toBe(room)
   }
-  // Nor next to another door.
-  const doored = paintTile(room, 3, 0, 2)
+  // Nor next to another door, or two cells from one, where their ends would meet.
+  const hall: GameMap = {
+    ...room,
+    width: 9,
+    tiles: room.tiles.map((row) => [row[0], ...Array(7).fill(row[1]), row[6]]),
+  }
+  const doored = paintTile(hall, 3, 0, 2)
+  expect(doored.tiles[0][3]).toBe(2)
   expect(paintTile(doored, 4, 0, 2)).toBe(doored)
+  expect(paintTile(doored, 5, 0, 2)).toBe(doored)
+  expect(paintTile(doored, 6, 0, 2).tiles[0][6]).toBe(2)
 })
 
 test('paints floor only inside the outline', () => {

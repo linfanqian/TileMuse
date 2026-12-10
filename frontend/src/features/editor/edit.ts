@@ -117,9 +117,14 @@ export const atEdge = (map: GameMap, x: number, y: number) =>
   doorSide(map, x, y) !== null
 
 // Whether a door can go on a cell: where it leads out, on a straight run of wall, as the
-// generator puts doors, so its ends never cover a corner.
-export const doorFits = (map: GameMap, x: number, y: number) =>
-  atEdge(map, x, y) && straight(map, { x, y })
+// generator puts doors, so its ends never cover a corner, and not two cells from another door
+// along the run, whose end would cover the same wall.
+export function doorFits(map: GameMap, x: number, y: number): boolean {
+  const side = doorSide(map, x, y)
+  if (!side || !straight(map, { x, y })) return false
+  const [ax, ay] = side === 'top' || side === 'bottom' ? [2, 0] : [0, 2]
+  return [-1, 1].every((s) => map.tiles[y + s * ay]?.[x + s * ax] !== 2)
+}
 
 // Off the map, or void.
 const outside = (map: GameMap, x: number, y: number) =>
