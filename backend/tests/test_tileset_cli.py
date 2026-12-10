@@ -735,3 +735,40 @@ def test_install_pack_rolls_back_on_validation_failure(tmp_path: Path):
     assert [p.name for p in load_packs(work)] == before_packs
     assert (work / "kits.yaml").read_text(encoding="utf-8") == before_kits
     rebuild(work)
+
+
+def test_cli_uninstall_missing_and_builtin_print_clean_errors(tmp_path: Path):
+    work = _copy_tileset(tmp_path)
+    prompted = False
+
+    def fail_if_prompted(_: str) -> str:
+        nonlocal prompted
+        prompted = True
+        return "y"
+
+    logs: list[str] = []
+    rc = main(
+        ["--root", str(work), "uninstall", "does_not_exist"],
+        input_fn=fail_if_prompted,
+        print_fn=logs.append,
+    )
+    assert rc == 1
+    assert not prompted
+    assert any("does_not_exist" in line and "not installed" in line for line in logs)
+    assert any("tiny_dungeon" in line for line in logs)
+
+    logs.clear()
+    rc = main(
+        ["--root", str(work), "uninstall", "tiny_dungeon", "--yes"],
+        print_fn=logs.append,
+    )
+    assert rc == 1
+    assert any("Error:" in line and "built-in" in line for line in logs)
+
+    logs.clear()
+    rc = main(
+        ["--root", str(work), "install", str(tmp_path / "missing.zip")],
+        print_fn=logs.append,
+    )
+    assert rc == 1
+    assert any("Error:" in line and "missing.zip" in line for line in logs)
