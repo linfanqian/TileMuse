@@ -134,6 +134,10 @@ const HOUSE_COLOR = '#a0522d'
 const PROP_COLOR = '#8b7d6b'
 // No prop sizes until a drawing gives them, so each prop covers one cell.
 const NO_SIZES: PropSizes = {}
+// How long a notice shows if nothing clears it first.
+export const NOTICE_MS = 4_000
+// How long a notice takes to fade out, at the end of NOTICE_MS. As .fades in index.css.
+const FADE_MS = 300
 const WAITING = "Can't edit yet: the kit's piece sizes haven't loaded."
 // Undo's and Redo's keys, as a Mac or another system names them.
 const MAC = /Mac|iPhone|iPad/.test(navigator.userAgent)
@@ -254,11 +258,22 @@ export default function MapEditor({
     grab: Cell | null
   } | null>(null)
   const held = group?.map === saved ? group : null
-  // Why the last move did nothing, until the next click, tool, or map.
-  const [notice, setNotice] = useState<{ map: GameMap; text: string } | null>(
-    null,
-  )
-  const shownNotice = notice?.map === saved ? notice.text : null
+  // Why the last move did nothing, until the next click, tool, or map, or NOTICE_MS later.
+  // Each one has its own id, so the same text again shows afresh.
+  const [notice, setNotice] = useState<{
+    map: GameMap
+    text: string
+    id: number
+  } | null>(null)
+  const notices = useRef(0)
+  const say = (map: GameMap, text: string) =>
+    setNotice({ map, text, id: (notices.current += 1) })
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [notice])
+  const shownNotice = notice?.map === saved ? notice : null
 
   // The newest drawing from the backend. A failed request keeps the last one.
   const [drawn, setDrawn] = useState<Drawn | null>(null)
@@ -490,7 +505,7 @@ export default function MapEditor({
   // then each covers one cell, and an edit could put something on the rest of one.
   const waiting = !drawn && (saved.props?.length ?? 0) > 0
   function commit(next: GameMap) {
-    if (waiting) setNotice({ map: saved, text: WAITING })
+    if (waiting) say(saved, WAITING)
     else onChange(next)
   }
 
@@ -665,7 +680,7 @@ export default function MapEditor({
       reshapeFrom.current = null
       setStroke(null)
       if (!done || !live || done === saved) return
-      if (waiting) setNotice({ map: saved, text: WAITING })
+      if (waiting) say(saved, WAITING)
       else onChange(done)
     }
     endStroke.current = end
@@ -915,7 +930,7 @@ export default function MapEditor({
 
   // Says why a move or placement did nothing: `at` is in the way, if known.
   function blockedAt(verb: string, at: Cell | null, on: GameMap = map) {
-    if (!at) return setNotice({ map: on, text: `Can't ${verb} there.` })
+    if (!at) return say(on, `Can't ${verb} there.`)
     const onMap =
       at.x >= 0 && at.y >= 0 && at.x < map.width && at.y < map.height
     const crop = map.crops?.find((c) => c.x === at.x && c.y === at.y)
@@ -923,7 +938,7 @@ export default function MapEditor({
     const what = onMap
       ? `${describe(at)}${crop ? ` · ${plain(crop.plant)}` : ''}${decor ? ` · ${plain(decor.kind)}` : ''} is in the way.`
       : 'it would go off the map.'
-    setNotice({ map: on, text: `Can't ${verb} there: ${what}` })
+    say(on, `Can't ${verb} there: ${what}`)
   }
 
   // The place tool: places the chosen piece with its top-left cell here, a building at `size`
@@ -963,7 +978,7 @@ export default function MapEditor({
   function refuse(on: GameMap, x: number, y: number, box?: Box): boolean {
     const why = refusal(on, x, y, box)
     if (why === null) return false
-    if (typeof why === 'string') setNotice({ map: on, text: why })
+    if (typeof why === 'string') say(on, why)
     else blockedAt(tool, why, on)
     return true
   }
@@ -1403,8 +1418,13 @@ export default function MapEditor({
         size={`${map.width} × ${map.height}`}
       >
         {shownNotice && (
-          <p role="alert" className="editor-notice">
-            {shownNotice}
+          <p
+            key={shownNotice.id}
+            role="alert"
+            className="editor-notice fades"
+            style={{ animationDelay: `${NOTICE_MS - FADE_MS}ms` }}
+          >
+            {shownNotice.text}
           </p>
         )}
         <div role="group" aria-label="Zoom" className="zoom">

@@ -10,7 +10,7 @@ import { Profiler, useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as client from '../../api/client'
 import type { Drawing, GameMap, Placeable } from '../../api/client'
-import MapEditor from './MapEditor'
+import MapEditor, { NOTICE_MS } from './MapEditor'
 
 vi.mock('../../api/client')
 
@@ -1978,4 +1978,19 @@ test("a building isn't placed where it would cover a piece or a wall", async () 
   expect(screen.getByRole('alert').textContent).toBe(
     "Can't place there: (2, 3) · floor · work table is in the way.",
   )
+})
+
+test('a notice goes away on its own, and the same notice again shows it for longer', async () => {
+  const { cell, tool } = setup()
+  tool('floor')
+  vi.useFakeTimers()
+  const notice = () => screen.queryByRole('alert')
+  fireEvent.click(cell(0, 1))
+  expect(notice()).not.toBeNull()
+  act(() => vi.advanceTimersByTime(NOTICE_MS - 1))
+  fireEvent.click(cell(0, 1))
+  act(() => vi.advanceTimersByTime(NOTICE_MS - 1))
+  expect(notice()).not.toBeNull()
+  act(() => vi.advanceTimersByTime(1))
+  expect(notice()).toBeNull()
 })
