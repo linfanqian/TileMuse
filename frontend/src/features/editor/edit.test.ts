@@ -1668,3 +1668,28 @@ test("a rounded zone's sized box leaves out its corners, so a thing on one doesn
     placing(room, zoneBox({ ...grove, shape: 'box' }, [4, 3]), 1, 1).cells,
   ).toContainEqual({ x: 4, y: 3, blocked: true })
 })
+
+test('placing and moving an object variant preserves its variant', () => {
+  const cyclops: Placeable = {
+    kind: 'enemy',
+    layer: 'object',
+    tiles: [109],
+    size: [1, 1],
+    blocking: false,
+    variant: 'cyclops',
+  }
+  const placed = placePiece(yard, cyclops, 2, 0)
+  expect(placed.objects).toContainEqual({
+    kind: 'enemy',
+    x: 2,
+    y: 0,
+    variant: 'cyclops',
+  })
+  const moved = moveObject(placed, { x: 2, y: 0 }, 3, 0)
+  expect(moved.objects).toContainEqual({
+    kind: 'enemy',
+    x: 3,
+    y: 0,
+    variant: 'cyclops',
+  })
+})

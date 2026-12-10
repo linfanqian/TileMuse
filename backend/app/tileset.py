@@ -553,6 +553,14 @@ def _require_all[T, V](found: dict[T, V], wanted: Any, label: str) -> dict[T, V]
     return found
 
 
+def cell_hash(x: int, y: int) -> int:
+    """A well-mixed deterministic integer for a cell, with no RNG state."""
+    h = (x * 0x9E3779B1 ^ y * 0x85EBCA77) & 0xFFFFFFFF
+    h = ((h ^ (h >> 16)) * 0x85EBCA6B) & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF
+    return h ^ (h >> 16)
+
+
 @lru_cache
 def load_tileset() -> Tileset:
     catalog = yaml.safe_load((ASSETS / "catalog.yaml").read_text(encoding="utf-8"))

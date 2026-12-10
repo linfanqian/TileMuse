@@ -182,7 +182,9 @@ function section(p: Placeable): string {
   return (p.group && GROUPS[p.group]) ?? plain(p.group ?? p.layer)
 }
 const samePiece = (a: Placeable | null, b: Placeable | null) =>
-  a?.layer === b?.layer && a?.kind === b?.kind
+  a?.layer === b?.layer &&
+  a?.kind === b?.kind &&
+  (a?.variant ?? null) === (b?.variant ?? null)
 
 const NO_RECIPES: Recipe[] = []
 
@@ -229,6 +231,17 @@ function fitCell(
 
 // Code names like player_spawn, shown as words.
 const plain = (name: string) => name.replaceAll('_', ' ')
+const titleCase = (name: string) =>
+  name
+    .split('_')
+    .filter(Boolean)
+    .map((w) =>
+      w.toLowerCase() === 'npc' ? 'NPC' : w[0].toUpperCase() + w.slice(1),
+    )
+    .join(' ')
+const objectLabel = (kind: string, variant?: string | null) =>
+  variant ? `${titleCase(kind)} ${titleCase(variant)}` : plain(kind)
+const placeableLabel = (d: Placeable) => objectLabel(d.kind, d.variant)
 
 type Props = {
   map: GameMap
@@ -353,11 +366,13 @@ export default function MapEditor({
   }, [zoneKinds, onZoneKinds])
   const objectKinds =
     drawn &&
-    (drawn.drawing.placeables
-      ?.filter((p) => p.layer === 'object')
-      .map((p) => p.kind)
-      .join(' ') ??
-      '')
+    [
+      ...new Set(
+        drawn.drawing.placeables
+          ?.filter((p) => p.layer === 'object')
+          .map((p) => p.kind) ?? [],
+      ),
+    ].join(' ')
   useEffect(() => {
     if (objectKinds != null)
       onObjectKinds?.(
@@ -1003,7 +1018,8 @@ export default function MapEditor({
 
   function describe({ x, y }: Cell): string {
     const i = objectOn(x, y)
-    const obj = i === -1 ? '' : ` · ${plain(map.objects[i].kind)}`
+    const o = i === -1 ? null : map.objects[i]
+    const obj = o ? ` · ${objectLabel(o.kind, o.variant)}` : ''
     const b = map.buildings?.[buildingOn(x, y)]
     const house = b
       ? ` · ${plain(b.kind)}${isDoor(b, x, y) ? ' door' : ''}`
@@ -1816,7 +1832,7 @@ function ToolIcon({
 function about(d: Placeable): string {
   const [w, h] = d.size
   const size = w * h > 1 ? ` · ${w}×${h}` : ''
-  return `${plain(d.kind)}${size}${d.blocking ? ' · blocks' : ''}`
+  return `${placeableLabel(d)}${size}${d.blocking ? ' · blocks' : ''}`
 }
 
 // A piece's tiles as it stands on the map, scaled to fit a `box` pixels square.
@@ -1922,7 +1938,7 @@ function PlacePicker({
   const words = query.trim().toLowerCase()
   const groups = new Map<string, Placeable[]>()
   for (const d of placeables)
-    if (plain(d.kind).includes(words))
+    if (placeableLabel(d).toLowerCase().includes(words))
       groups.set(section(d), [...(groups.get(section(d)) ?? []), d])
   return (
     <span className="decoration-picker" ref={root}>
@@ -1972,9 +1988,9 @@ function PlacePicker({
                 <div className="decoration-grid">
                   {list.map((d) => (
                     <button
-                      key={`${d.layer}:${d.kind}`}
+                      key={`${d.layer}:${d.kind}:${d.variant ?? ''}`}
                       type="button"
-                      aria-label={plain(d.kind)}
+                      aria-label={placeableLabel(d)}
                       title={about(d)}
                       aria-pressed={samePiece(d, chosen)}
                       onClick={() => {
@@ -1989,7 +2005,7 @@ function PlacePicker({
                           box={PICKER_ICON}
                         />
                       </span>
-                      <span>{plain(d.kind)}</span>
+                      <span>{placeableLabel(d)}</span>
                       {d.size[0] * d.size[1] > 1 && (
                         <span className="decoration-size">
                           {d.size[0]}×{d.size[1]}

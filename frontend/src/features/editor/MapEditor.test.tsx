@@ -2459,3 +2459,89 @@ test('a typed zoom percent goes to the nearest whole-pixel cell size, within the
   fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
   expect(zoomLevel()).toBe('19%')
 })
+
+test('place panel lists object variants as Enemy Cyclops / NPC Wizard and places the chosen variant', async () => {
+  const onChange = vi.fn()
+  const onObjectKinds = vi.fn()
+  const variantPlaceables: Placeable[] = [
+    {
+      kind: 'player_spawn',
+      layer: 'object',
+      tiles: [85],
+      size: [1, 1],
+      blocking: false,
+    },
+    {
+      kind: 'enemy',
+      layer: 'object',
+      tiles: [111],
+      size: [1, 1],
+      blocking: false,
+      variant: 'hooded_bandit',
+    },
+    {
+      kind: 'enemy',
+      layer: 'object',
+      tiles: [109],
+      size: [1, 1],
+      blocking: false,
+      variant: 'cyclops',
+    },
+    {
+      kind: 'npc',
+      layer: 'object',
+      tiles: [84],
+      size: [1, 1],
+      blocking: false,
+      variant: 'wizard',
+    },
+  ]
+  const room: GameMap = {
+    ...start,
+    width: 5,
+    height: 4,
+    objects: [],
+    tiles: [
+      [1, 1, 2, 1, 1],
+      [1, 0, 0, 0, 1],
+      [1, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1],
+    ],
+  }
+  stubCanvas(null)
+  vi.mocked(client.drawMap).mockResolvedValue({
+    ...drawingOf(room),
+    placeables: variantPlaceables,
+  })
+  render(
+    <MapEditor
+      map={room}
+      kit="dungeon"
+      onChange={onChange}
+      onObjectKinds={onObjectKinds}
+    />,
+  )
+  await waitFor(() =>
+    expect(onObjectKinds).toHaveBeenCalledWith([
+      'player_spawn',
+      'enemy',
+      'npc',
+    ]),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'place' }))
+  expect(screen.getByRole('button', { name: 'Enemy Cyclops' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'NPC Wizard' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), {
+    target: { value: 'cyclops' },
+  })
+  expect(screen.queryByRole('button', { name: 'NPC Wizard' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Enemy Cyclops' }))
+  fireEvent.click(screen.getByRole('gridcell', { name: /^\(2, 1\)/ }))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(onChange.mock.lastCall?.[0].objects).toContainEqual({
+    kind: 'enemy',
+    x: 2,
+    y: 1,
+    variant: 'cyclops',
+  })
+})

@@ -490,6 +490,8 @@ export interface components {
             y: number;
             /** Zone */
             zone?: number | null;
+            /** Variant */
+            variant?: string | null;
         };
         /** MapSpec */
         MapSpec: {
@@ -660,6 +662,8 @@ export interface components {
             zone?: string | null;
             /** Suggested */
             suggested?: boolean | null;
+            /** Variant */
+            variant?: string | null;
         };
         /**
          * Prop
