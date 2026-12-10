@@ -622,6 +622,8 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Shape */
+            shape?: ("box" | "rounded") | null;
             layout?: components["schemas"]["GameMap"] | null;
             /** Zone */
             zone?: string | null;

@@ -39,6 +39,7 @@ import {
   holdsZone,
   ungroup,
   zoneAt,
+  zoneBox,
 } from './edit'
 
 const map: GameMap = {
@@ -1579,4 +1580,28 @@ test("a pen's zone carries a zone all in its yard; no zone crosses a fence or ho
     { kind: 'grave', x: 5, y: 4, zone: 1 },
     { kind: 'grave', x: 7, y: 4, zone: 1 },
   ])
+})
+
+test("a rounded zone's sized box leaves out its corners, so a thing on one doesn't block it", () => {
+  const grove = {
+    ...zoned('grove', layout('grove', [3, 3], [[1, 1]])),
+    shape: 'rounded',
+  } satisfies Placeable
+  const box = zoneBox(grove, [4, 3])
+  expect(box.layout.zones[0].cells).toHaveLength(8)
+  expect(box.layout.zones[0].cells).not.toContainEqual([3, 2])
+  expect(
+    zoneBox({ ...grove, shape: 'box' }, [4, 3]).layout.zones[0].cells,
+  ).toHaveLength(12)
+  // Too narrow to round, it keeps its corners.
+  expect(zoneBox(grove, [4, 2]).layout.zones[0].cells).toHaveLength(8)
+  const room = {
+    ...layout('room', [6, 5], [[0, 0]]),
+    zones: [],
+    objects: [{ kind: 'chest', x: 4, y: 3 }],
+  } as GameMap
+  expect(placing(room, box, 1, 1).cells.some((c) => c.blocked)).toBe(false)
+  expect(
+    placing(room, zoneBox({ ...grove, shape: 'box' }, [4, 3]), 1, 1).cells,
+  ).toContainEqual({ x: 4, y: 3, blocked: true })
 })

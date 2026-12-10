@@ -59,6 +59,7 @@ from app.tileset import (
     TileEntry,
     TilledPiece,
     WallPiece,
+    ZoneShape,
     load_tileset,
 )
 from app.walkable import (
@@ -348,6 +349,7 @@ class Placeable(BaseModel):
     group: Kind | None = None  # a prop's or decor's tile's catalog kind, which the editor groups by
     smallest: Size | None = None  # a building's or sized zone's smallest and largest sizes
     largest: Size | None = None
+    shape: ZoneShape | None = None  # a zone's: the cells of its box it covers at any size
     layout: GameMap | None = None  # a zone as a map of its own, its first zone, from its top-left
     zone: str | None = None  # the zone a building places as, the kit's zone it fills
 
@@ -430,6 +432,7 @@ def zone_placeable(kit_name: str, layout: GameMap) -> Placeable:
         or any(d.kind in blocking_decor for d in layout.decor),
         smallest=entry.smallest,
         largest=entry.largest,
+        shape=entry.shape,
         layout=layout,
     )
 

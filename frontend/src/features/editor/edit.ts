@@ -1233,10 +1233,17 @@ export function newBuilding(
 // A zone placeable at a size it has no layout for yet: a box of cells with nothing in it, which
 // shows where it would go.
 export function zoneBox(p: Placeable, [width, height]: [number, number]) {
+  // A rounded zone leaves out its box's corners once it is 3 by 3 or more, as the generator
+  // lays it out.
+  const corner = (x: number, y: number) =>
+    p.shape === 'rounded' &&
+    Math.min(width, height) >= 3 &&
+    (x === 0 || x === width - 1) &&
+    (y === 0 || y === height - 1)
   const cells = Array.from(
     { length: width * height },
     (_, i): [number, number] => [i % width, Math.floor(i / width)],
-  )
+  ).filter(([x, y]) => !corner(x, y))
   const layout: GameMap = {
     width,
     height,

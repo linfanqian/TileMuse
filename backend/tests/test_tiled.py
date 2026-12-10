@@ -324,7 +324,7 @@ def test_each_placeable_shows_the_tiles_it_draws(kit_name):
             assert (layout.width, layout.height) == p.size
             assert layout.zones[0].kind == p.kind
             entry = TILESET.zone(kit_name, p.kind)
-            assert (p.smallest, p.largest) == (entry.smallest, entry.largest)
+            assert (p.smallest, p.largest, p.shape) == (entry.smallest, entry.largest, entry.shape)
             assert p.blocking == any(
                 q.kind in TILESET.blocking_props(kit_name) for q in layout.props
             ) or any(d.kind in TILESET.blocking_decor(kit_name) for d in layout.decor)
