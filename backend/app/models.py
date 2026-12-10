@@ -1,5 +1,6 @@
 """Shared contracts between pipeline stages. Imports nothing from app but kits."""
 
+import itertools
 from enum import IntEnum
 from typing import Annotated, Any, Literal, Self, get_args
 
@@ -236,10 +237,16 @@ class GameMap(BaseModel):
                     raise ValueError(f"zone {zone.kind!r} covers ({x}, {y}), outside the map")
                 covers.setdefault((x, y), []).append(i)
         cells = [set(z.cells) for z in self.zones]
-        pairs = {(a, b) for zs in covers.values() for a in zs for b in zs if a < b}
+        # The zones on a cell must each lie within the next larger, so only those pairs are
+        # checked: at most one per zone on each cell.
+        pairs = {
+            (a, b)
+            for zs in covers.values()
+            for a, b in itertools.pairwise(sorted(zs, key=lambda i: (len(cells[i]), i)))
+        }
         for a, b in pairs:
-            if not (cells[a] <= cells[b] or cells[b] <= cells[a]):
-                kinds = self.zones[a].kind, self.zones[b].kind
+            if not cells[a] <= cells[b]:
+                kinds = self.zones[min(a, b)].kind, self.zones[max(a, b)].kind
                 raise ValueError(f"zones {kinds[0]!r} and {kinds[1]!r} partly overlap")
 
     @model_validator(mode="after")
