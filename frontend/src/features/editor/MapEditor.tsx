@@ -605,7 +605,24 @@ export default function MapEditor({
     null,
   )
 
+  // A right click with any tool but select drops the drag, as Esc does, and picks select. It
+  // comes before the menu, which Windows opens on the release, so the release ends nothing.
+  const menuEnded = useRef(false)
+  function backToSelect(awaitMenu: boolean) {
+    if (sizeFrom.current) {
+      dropSize.current?.()
+      stroked.current = true
+    }
+    if (stroking.current) {
+      stroking.current = null
+      endStroke.current?.()
+    }
+    menuEnded.current = awaitMenu
+    chooseTool('select')
+  }
+
   function press(event: MouseEvent, x: number, y: number) {
+    if (event.button === 2 && tool !== 'select') return
     stroked.current = false
     // A press may keep focus where it is, so the zoom field is left by hand, which applies it.
     // A typed zoom resizes the grid, so that press does nothing else.
@@ -1419,6 +1436,17 @@ export default function MapEditor({
         <div
           ref={frame}
           className="map-frame"
+          onMouseDown={(event) => {
+            if (event.button === 2 && tool !== 'select') backToSelect(true)
+          }}
+          onContextMenu={(event) => {
+            const ended = menuEnded.current
+            menuEnded.current = false
+            if (ended || tool !== 'select') {
+              event.preventDefault()
+              if (!ended) backToSelect(false)
+            }
+          }}
           style={{
             // A two-row top wall adds rows above the map, so the cells sit `shift` rows down.
             paddingTop: shift * cell,
@@ -1473,8 +1501,9 @@ export default function MapEditor({
                     aria-selected={isSelected}
                     onClick={(event) => click(event, x, y)}
                     onContextMenu={(event) => {
+                      if (menuEnded.current || tool !== 'select') return
                       // On a Mac, Control-click opens this menu instead of clicking.
-                      if (tool !== 'select' || !event.ctrlKey) return
+                      if (!event.ctrlKey) return
                       event.preventDefault()
                       click(event, x, y)
                     }}

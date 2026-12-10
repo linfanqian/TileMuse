@@ -256,6 +256,47 @@ test('a Grow or Shrink drag goes over a box, and drags back', () => {
   ])
 })
 
+test('a right click with any tool but select picks select, and edits nothing', () => {
+  const { onChange, cell, tool } = setup(island)
+  const pressed = (name: string) =>
+    screen.getByRole('button', { name }).getAttribute('aria-pressed')
+  tool('door')
+  fireEvent.mouseDown(cell(3, 0), { button: 2 })
+  expect(fireEvent.contextMenu(cell(3, 0))).toBe(false)
+  expect(pressed('select')).toBe('true')
+  // With select on, the browser's menu opens as before.
+  expect(fireEvent.contextMenu(cell(3, 0))).toBe(true)
+  // A menu coming with no press first, as a Control-click on a Mac, picks select too,
+  // and leaves the next right-click menu in select untouched.
+  tool('grow')
+  expect(fireEvent.contextMenu(cell(3, 3), { ctrlKey: true })).toBe(false)
+  expect(pressed('select')).toBe('true')
+  expect(fireEvent.contextMenu(cell(3, 0))).toBe(true)
+  // Right-clicking the frame above the grid (an upper wall row) cancels too.
+  tool('door')
+  const frame = screen.getByRole('grid').parentElement!
+  fireEvent.mouseDown(frame, { button: 2 })
+  expect(fireEvent.contextMenu(frame)).toBe(false)
+  expect(pressed('select')).toBe('true')
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+test('a right click mid-drag drops it, as Esc does, then picks select', () => {
+  const { onChange, cell, tool } = setup(island)
+  tool('shrink')
+  fireEvent.mouseDown(cell(2, 2))
+  fireEvent.mouseEnter(cell(4, 2), held)
+  fireEvent.mouseDown(cell(4, 2), { button: 2, buttons: 3 })
+  fireEvent.mouseUp(window, { button: 2 })
+  expect(fireEvent.contextMenu(cell(4, 2))).toBe(false)
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(4, 2))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(
+    screen.getByRole('button', { name: 'select' }).getAttribute('aria-pressed'),
+  ).toBe('true')
+})
+
 test("Grow and Shrink say why they can't", () => {
   const { onChange, cell, tool } = setup(island)
   const alert = () => screen.getByRole('alert').textContent
@@ -2270,6 +2311,24 @@ test('Esc drops a drag that sizes a building', async () => {
   fireEvent.mouseUp(window)
   fireEvent.click(cell(1, 0))
   expect(onChange).toHaveBeenCalledTimes(1)
+})
+
+test('a right click drops a drag that sizes a building', async () => {
+  vi.mocked(client.drawMap).mockResolvedValue(decorated)
+  const { onChange, cell } = setup(hall)
+  await choose('pen')
+  fireEvent.mouseEnter(cell(1, 0))
+  fireEvent.mouseDown(cell(1, 0))
+  fireEvent.mouseEnter(cell(4, 2), held)
+  fireEvent.mouseDown(cell(4, 2), { button: 2, buttons: 3 })
+  fireEvent.mouseUp(window, { button: 2 })
+  fireEvent.contextMenu(cell(4, 2))
+  fireEvent.mouseUp(window)
+  fireEvent.click(cell(4, 2))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(
+    screen.getByRole('button', { name: 'select' }).getAttribute('aria-pressed'),
+  ).toBe('true')
 })
 
 test('a drag that sizes a building ends where its release went unseen', async () => {
