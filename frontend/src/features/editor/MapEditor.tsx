@@ -58,6 +58,7 @@ import {
   moveObject,
   paintGround,
   atEdge,
+  doorFits,
   inOutline,
   reshape,
   doorSide,
@@ -995,7 +996,12 @@ export default function MapEditor({
     box: Box = boxOf({ x, y }, { x, y }),
   ): string | Cell | null {
     const tile = on.tiles[y][x]
-    if (tool === 'door') return atEdge(on, x, y) ? null : DOOR_INSIDE
+    if (tool === 'door')
+      return !atEdge(on, x, y)
+        ? DOOR_INSIDE
+        : doorFits(on, x, y)
+          ? null
+          : DOOR_CORNER
     const opens =
       tool === 'floor' || (isGroundTool(tool) && tile !== TILES.door)
     if (opens && tile !== TILES.floor && !inOutline(on, x, y)) return EDGE_PAINT
@@ -1951,6 +1957,8 @@ type PreviewCell = Cell & { blocked: boolean; out?: boolean; erase?: boolean }
 type Ghost = Cell & { tiles: number[]; width?: number }
 const DOOR_INSIDE =
   "Can't put a door there: a door goes on the map's edge, where it leads out."
+const DOOR_CORNER =
+  "Can't put a door there: a door goes on a straight run of wall, away from corners."
 const EDGE_PAINT =
   "Can't paint there: the map's edge stays wall. Grow or Shrink moves it."
 const GROW_SPOT =
