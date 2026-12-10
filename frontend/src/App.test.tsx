@@ -794,7 +794,11 @@ test('Ctrl+Z and Cmd+Z undo, but not while typing in a field', async () => {
 
   fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
   expect(cells[6].getAttribute('aria-label')).toBe('(2, 1) · floor')
-  fireEvent.keyDown(window, { key: 'Z', metaKey: true })
+  // A checkbox has no text of its own to undo.
+  fireEvent.keyDown(screen.getByRole('checkbox', { name: 'ground' }), {
+    key: 'Z',
+    metaKey: true,
+  })
   expect(cellsOf(cells)).toEqual(fresh)
 })
 

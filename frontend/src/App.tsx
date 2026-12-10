@@ -48,10 +48,14 @@ type Step = {
   edited: boolean
 }
 
-// True while the user types in a field, where Ctrl+Z is the field's own undo.
+// True while the user types in a field, where Ctrl+Z is the field's own undo. A checkbox
+// or a menu has no text to undo.
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
-  (target.isContentEditable || !!target.closest('input, textarea, select'))
+  (target.isContentEditable ||
+    !!target.closest(
+      'textarea, input:not([type=checkbox], [type=radio], [type=button])',
+    ))
 
 // Names a violation by its rule, place, and object kind, but not its counts, so a hard-rule
 // problem the map already had still matches after an edit changes how many objects are missing.
