@@ -94,6 +94,23 @@ def test_rebuild_rejects_duplicate_entry_name_across_packs(tmp_path: Path):
         rebuild(work)
 
 
+def test_rebuild_rejects_invalid_kit_without_overwriting_artifacts(tmp_path: Path):
+    work = tmp_path / "tileset"
+    shutil.copytree(TILESET_ROOT / "packs", work / "packs")
+    shutil.copytree(TILESET_ROOT / "kits", work / "kits")
+    rebuild(work)
+
+    before_kits = (work / "kits.yaml").read_text(encoding="utf-8")
+    kit_path = work / "kits" / "dungeon.yaml"
+    kit = yaml.safe_load(kit_path.read_text(encoding="utf-8"))
+    kit["floor"] = "nonexistent_tile"
+    kit_path.write_text(yaml.safe_dump(kit, sort_keys=False), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="nonexistent_tile"):
+        rebuild(work)
+    assert (work / "kits.yaml").read_text(encoding="utf-8") == before_kits
+
+
 def test_cli_list_and_rebuild(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     work = tmp_path / "tileset"
     shutil.copytree(TILESET_ROOT / "packs", work / "packs")
