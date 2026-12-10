@@ -234,12 +234,26 @@ def rebuild(root: Path = TILESET_ROOT) -> list[PackInfo]:
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp)
         merged_sheet.save(stage / "tilesheet.png")
-        (stage / "catalog.yaml").write_text(catalog_text, encoding="utf-8")
-        (stage / "kits.yaml").write_text(kits_text, encoding="utf-8")
+        (stage / "catalog.yaml").write_text(catalog_text, encoding="utf-8", newline="\n")
+        (stage / "kits.yaml").write_text(kits_text, encoding="utf-8", newline="\n")
         _validate_staged(stage)
-        for name in ("tilesheet.png", "catalog.yaml", "kits.yaml"):
+        for name in ("catalog.yaml", "kits.yaml"):
             shutil.copy2(stage / name, root / name)
+        dest_sheet = root / "tilesheet.png"
+        if not _same_image_pixels(dest_sheet, merged_sheet):
+            shutil.copy2(stage / "tilesheet.png", dest_sheet)
     return packs
+
+
+def _same_image_pixels(path: Path, image: Image.Image) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        with Image.open(path) as existing:
+            rgba = existing.convert("RGBA")
+            return rgba.size == image.size and rgba.tobytes() == image.tobytes()
+    except OSError:
+        return False
 
 
 def existing_catalog_entries(root: Path = TILESET_ROOT) -> dict[str, dict[str, Any]]:
@@ -261,22 +275,55 @@ def existing_kit_definitions(root: Path = TILESET_ROOT) -> dict[str, dict[str, A
     return kits
 
 
-def _collect_strings(obj: Any) -> set[str]:
-    if isinstance(obj, str):
-        return {obj}
-    if isinstance(obj, list):
-        out: set[str] = set()
-        for item in obj:
-            out.update(_collect_strings(item))
-        return out
-    if isinstance(obj, dict):
-        out = set()
-        for key, val in obj.items():
-            if key in ("description", "about", "fill", "shape", "mark_at", "place"):
-                continue
-            out.update(_collect_strings(val))
-        return out
-    return set()
+_KIT_SCALAR_TILE_FIELDS = (
+    "floor",
+    "floor_shadow_top",
+    "dirt",
+    "face_end_left",
+    "face_end_right",
+    "inner_face_left",
+    "inner_face_right",
+)
+_KIT_LIST_TILE_FIELDS = ("grass",)
+_KIT_MAP_TILE_FIELDS = (
+    "dirt_edges",
+    "walls",
+    "forest",
+    "doors",
+    "house",
+    "tilled",
+    "gate_posts",
+    "animals",
+    "decor",
+    "props",
+)
+_KIT_MAP_LIST_TILE_FIELDS = ("crops", "objects")
+
+
+def _kit_tile_names(kit_data: dict[str, Any]) -> set[str]:
+    """Extract only catalog tile names referenced by a kit dict (never prop/decor/zone keys)."""
+    names: set[str] = set()
+    for field in _KIT_SCALAR_TILE_FIELDS:
+        val = kit_data.get(field)
+        if isinstance(val, str):
+            names.add(val)
+    for field in _KIT_LIST_TILE_FIELDS:
+        val = kit_data.get(field)
+        if isinstance(val, list):
+            names.update(v for v in val if isinstance(v, str))
+    for field in _KIT_MAP_TILE_FIELDS:
+        mapping = kit_data.get(field)
+        if isinstance(mapping, dict):
+            names.update(v for v in mapping.values() if isinstance(v, str))
+    for field in _KIT_MAP_LIST_TILE_FIELDS:
+        mapping = kit_data.get(field)
+        if isinstance(mapping, dict):
+            for v in mapping.values():
+                if isinstance(v, str):
+                    names.add(v)
+                elif isinstance(v, list):
+                    names.update(item for item in v if isinstance(item, str))
+    return names
 
 
 def find_pack_references(
@@ -299,7 +346,9 @@ def find_pack_references(
         if kit_name in skip:
             continue
         data = yaml.safe_load(kit_file.read_text(encoding="utf-8")) or {}
-        used = sorted(_collect_strings(data) & pack_tiles)
+        if not isinstance(data, dict):
+            continue
+        used = sorted(_kit_tile_names(data) & pack_tiles)
         if used:
             refs[kit_name] = used
     return refs
@@ -345,13 +394,13 @@ def install_pack(
                 "kits": [kit_name] if kit_name else [],
                 "source": source,
             }
-            (pack_dir / "meta.yaml").write_text(dump_yaml(meta), encoding="utf-8")
+            (pack_dir / "meta.yaml").write_text(dump_yaml(meta), encoding="utf-8", newline="\n")
             (pack_dir / "catalog.yaml").write_text(
-                dump_yaml({"entries": entries}), encoding="utf-8"
+                dump_yaml({"entries": entries}), encoding="utf-8", newline="\n"
             )
             if kit_name and kit_dict is not None:
                 (root / "kits" / f"{kit_name}.yaml").write_text(
-                    dump_yaml(kit_dict), encoding="utf-8"
+                    dump_yaml(kit_dict), encoding="utf-8", newline="\n"
                 )
             return rebuild(root)
         except Exception:

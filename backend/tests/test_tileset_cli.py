@@ -448,6 +448,256 @@ def test_incoherent_wall_set_uses_uniform_wall_or_copy_kit(tmp_path: Path):
     assert kit_copied["walls"] == existing_kit_definitions(work)["dungeon"]["walls"]
 
 
+def test_propose_with_claude_preserves_uniform_wall_when_one_wall_slot_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from tileset.scripts.label import (
+        WALL_SLOTS,
+        _ClaudeKitDraft,
+        _ClaudeLabelOutput,
+        _ClaudeTileEntry,
+        _ClaudeWallSlot,
+        propose_with_claude,
+    )
+
+    from app import llm
+
+    grid = Image.new("RGBA", (32, 32), (255, 255, 255, 255))
+    fake_output = _ClaudeLabelOutput(
+        description="partial wall pack",
+        entries=[
+            _ClaudeTileEntry(id=0, name="floor", kind="floor", blocking=False, tags=[]),
+            _ClaudeTileEntry(id=1, name="wall_top", kind="wall", blocking=True, tags=[]),
+        ],
+        kit=_ClaudeKitDraft(
+            floor=0,
+            wall_set_coherent=True,
+            # 11 valid slots referencing id=1, 1 slot referencing unlabeled id=99.
+            walls=[
+                _ClaudeWallSlot(slot=slot, tile_id=99 if slot == "inner_br" else 1)
+                for slot in WALL_SLOTS
+            ],
+            uniform_wall=None,
+            doors=[],
+            player_spawn=None,
+            chest=None,
+            key=None,
+            enemy=[],
+            npc=[],
+            props=[],
+            decor=[],
+        ),
+    )
+
+    async def fake_complete(_system, _messages, _schema):
+        return fake_output
+
+    monkeypatch.setattr(llm, "complete", fake_complete)
+    proposal = propose_with_claude(grid, pack_name="p", tile_count=2, existing_names=set())
+    assert proposal.wall_set_coherent is False
+    assert proposal.walls == {}
+    assert proposal.uniform_wall == "wall_top"
+
+
+def test_core_slot_conflict_rejected_without_mutating_earlier_slot(tmp_path: Path):
+    from tileset.scripts.label import WALL_SLOTS, LabelProposal, interactive_configure_kit
+    from tileset.scripts.sheet import existing_catalog_entries
+
+    work = _copy_tileset(tmp_path)
+    proposal = LabelProposal(
+        entries=[
+            {
+                "id": 0,
+                "name": "p_floor",
+                "kind": "floor",
+                "themes": ["p"],
+                "blocking": False,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 1,
+                "name": "p_wall",
+                "kind": "wall",
+                "themes": ["p"],
+                "blocking": True,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 2,
+                "name": "p_door",
+                "kind": "door",
+                "themes": ["p"],
+                "blocking": False,
+                "tags": [],
+                "confidence": "medium",
+            },
+            {
+                "id": 3,
+                "name": "p_hero",
+                "kind": "character",
+                "themes": ["p"],
+                "blocking": False,
+                "tags": [],
+                "confidence": "medium",
+            },
+        ],
+        floor="p_floor",
+        walls={slot: "p_wall" for slot in WALL_SLOTS},
+        # Overlapping proposal: reuses floor tile 'p_floor' as door.top.
+        doors={"top": "p_floor", "bottom": "p_door", "left": "p_door", "right": "p_door"},
+        objects={"player_spawn": ["p_hero"], "chest": ["chest_closed"], "key": ["key"]},
+    )
+
+    with pytest.raises(ValueError, match="already assigned as 'floor'"):
+        interactive_configure_kit(
+            proposal,
+            pack_name="p",
+            kit_name="p",
+            tile_count=4,
+            existing_catalog=existing_catalog_entries(work),
+            interactive=False,
+            print_fn=lambda _m: None,
+        )
+
+    # Interactive mode rejects the conflict, re-prompts, and succeeds without mutating floor.
+    answers = iter(
+        [
+            "p",
+            "p maps",
+            "p_floor",
+            *(["p_wall"] * len(WALL_SLOTS)),
+            "p_floor",  # conflict for door.top -> rejected
+            "p_door",  # corrected door.top
+            "p_door",
+            "p_door",
+            "p_door",
+            "p_hero",
+            "chest_closed",
+            "key",
+            "none",
+            "none",
+        ]
+    )
+    logs: list[str] = []
+    _, entries, kit = interactive_configure_kit(
+        proposal,
+        pack_name="p",
+        kit_name="p",
+        tile_count=4,
+        existing_catalog=existing_catalog_entries(work),
+        interactive=True,
+        input_fn=lambda _p: next(answers),
+        print_fn=logs.append,
+    )
+    assert any("already assigned as 'floor'" in line for line in logs)
+    assert kit["floor"] == "p_floor"
+    assert kit["doors"]["top"] == "p_door"
+    by_name = {e["name"]: e for e in entries}
+    assert by_name["p_floor"]["kind"] == "floor"
+    assert by_name["p_door"]["kind"] == "door"
+
+
+def test_find_pack_references_ignores_prop_category_and_zone_names(tmp_path: Path):
+    from tileset.scripts.label import WALL_SLOTS
+    from tileset.scripts.sheet import _kit_tile_names, existing_kit_definitions
+
+    from app.tileset import ThemeKit
+
+    work = _copy_tileset(tmp_path)
+
+    # `_kit_tile_names` must match `ThemeKit.slots()` for every built-in kit.
+    for kit_name, raw in existing_kit_definitions(work).items():
+        expected = {name for name, _ in ThemeKit.model_validate(raw).slots()}
+        assert _kit_tile_names(raw) == expected, f"mismatch in kit {kit_name}"
+
+    # Installing a pack with a tile named `barrel` (which appears as a prop/zone kind in
+    # dungeon/factory/farm, NOT as a catalog tile name) must NOT block uninstall.
+    sheet = Image.new("RGBA", (12 * 16, 16), (0, 0, 0, 0))
+    entries = [
+        {
+            "id": 0,
+            "name": "pirate_floor",
+            "kind": "floor",
+            "themes": ["pirate"],
+            "blocking": False,
+            "tags": [],
+            "confidence": "high",
+        },
+        {
+            "id": 1,
+            "name": "pirate_wall",
+            "kind": "wall",
+            "themes": ["pirate"],
+            "blocking": True,
+            "tags": [],
+            "confidence": "high",
+        },
+        {
+            "id": 2,
+            "name": "pirate_door",
+            "kind": "door",
+            "themes": ["pirate"],
+            "blocking": False,
+            "tags": [],
+            "confidence": "high",
+        },
+        {
+            "id": 3,
+            "name": "pirate_hero",
+            "kind": "character",
+            "themes": ["pirate"],
+            "blocking": False,
+            "tags": [],
+            "confidence": "high",
+        },
+        {
+            "id": 4,
+            "name": "barrel",
+            "kind": "object",
+            "themes": ["pirate"],
+            "blocking": True,
+            "tags": [],
+            "confidence": "high",
+        },
+    ]
+    kit_dict = {
+        "description": "pirate maps",
+        "floor": "pirate_floor",
+        "walls": {slot: "pirate_wall" for slot in WALL_SLOTS},
+        "doors": {side: "pirate_door" for side in ("top", "bottom", "left", "right")},
+        "objects": {
+            "player_spawn": "pirate_hero",
+            "chest": "chest_closed",
+            "key": "key",
+        },
+        "props": {"barrel": "barrel"},
+    }
+    install_pack(
+        work,
+        pack_name="pirate",
+        sheet_image=sheet,
+        rows=1,
+        entries=entries,
+        kit_name="pirate",
+        kit_dict=kit_dict,
+        source="test",
+    )
+    assert find_pack_references(work, "pirate", exclude_kits={"pirate"}) == {}
+    uninstall_pack(work, "pirate")
+    assert not (work / "packs" / "pirate").exists()
+
+
+def test_rebuild_writes_lf_and_preserves_identical_tilesheet_bytes(tmp_path: Path):
+    work = _copy_tileset(tmp_path)
+    original_png = (work / "tilesheet.png").read_bytes()
+    rebuild(work)
+    assert b"\r\n" not in (work / "catalog.yaml").read_bytes()
+    assert b"\r\n" not in (work / "kits.yaml").read_bytes()
+    assert (work / "tilesheet.png").read_bytes() == original_png
+
+
 def test_install_pack_rolls_back_on_validation_failure(tmp_path: Path):
     work = _copy_tileset(tmp_path)
     before_packs = [p.name for p in load_packs(work)]

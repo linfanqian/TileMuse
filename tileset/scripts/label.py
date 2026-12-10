@@ -249,6 +249,8 @@ def propose_with_claude(
     )
     uniform_wall = ref(kit_raw.get("uniform_wall"))
     if not wall_set_coherent:
+        if uniform_wall is None and walls:
+            uniform_wall = walls.get("top") or next(iter(walls.values()))
         walls = {}
     doors = {
         item["slot"]: n
@@ -298,12 +300,15 @@ def _ensure_entry(
     pack_name: str,
     required_kind: str,
     blocking: bool | None = None,
+    assigned_kinds: dict[str, str] | None = None,
 ) -> str:
     """Resolve a user-provided local tile ID (e.g. '12') or existing catalog name (e.g. 'key').
 
-    Promotes pack-local entries to `confidence: high` and sets `kind` to match the kit slot.
+    Promotes pack-local entries to `confidence: high` and sets `kind` to match the kit slot,
+    rejecting reuse of a local tile already assigned to a core slot with a different kind.
     """
     token = token.strip()
+    entry: dict[str, Any] | None = None
     if token.isdigit():
         tid = int(token)
         if tid in entries_by_id:
@@ -323,24 +328,27 @@ def _ensure_entry(
             }
             entries_by_id[tid] = entry
             entries_by_name[name] = entry
-        entry["kind"] = required_kind
-        entry["confidence"] = "high"
-        if blocking is not None:
-            entry["blocking"] = blocking
-        return str(entry["name"])
-
-    if token in entries_by_name:
+    elif token in entries_by_name:
         entry = entries_by_name[token]
-        entry["kind"] = required_kind
-        entry["confidence"] = "high"
-        if blocking is not None:
-            entry["blocking"] = blocking
+    elif token in existing_catalog:
         return token
+    else:
+        raise ValueError(f"Unknown tile ID or catalog name: {token!r}")
 
-    if token in existing_catalog:
-        return token
-
-    raise ValueError(f"Unknown tile ID or catalog name: {token!r}")
+    name = str(entry["name"])
+    if assigned_kinds is not None:
+        prev_kind = assigned_kinds.get(name)
+        if prev_kind is not None and prev_kind != required_kind:
+            raise ValueError(
+                f"Tile {name!r} is already assigned as '{prev_kind}' "
+                f"and cannot be reused as '{required_kind}'."
+            )
+        assigned_kinds[name] = required_kind
+    entry["kind"] = required_kind
+    entry["confidence"] = "high"
+    if blocking is not None:
+        entry["blocking"] = blocking
+    return name
 
 
 def interactive_configure_kit(
@@ -361,6 +369,7 @@ def interactive_configure_kit(
     """
     entries_by_id = {int(e["id"]): dict(e) for e in proposal.entries}
     entries_by_name = {str(e["name"]): e for e in entries_by_id.values()}
+    assigned_kinds: dict[str, str] = {}
 
     def ask(prompt: str, default: str = "") -> str:
         if not interactive:
@@ -398,6 +407,7 @@ def interactive_configure_kit(
                     pack_name=pack_name,
                     required_kind=required_kind,
                     blocking=blocking,
+                    assigned_kinds=assigned_kinds,
                 )
             except ValueError as exc:
                 if not interactive:
@@ -437,6 +447,7 @@ def interactive_configure_kit(
                             pack_name=pack_name,
                             required_kind=required_kind,
                             blocking=False,
+                            assigned_kinds=assigned_kinds,
                         )
                     )
                 return list(dict.fromkeys(resolved))
@@ -496,6 +507,7 @@ def interactive_configure_kit(
                     pack_name=pack_name,
                     required_kind="wall",
                     blocking=True,
+                    assigned_kinds=assigned_kinds,
                 )
                 walls = {slot: wname for slot in WALL_SLOTS}
                 break
