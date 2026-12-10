@@ -1210,12 +1210,12 @@ export default function MapEditor({
   function placeAction(at: Cell): string {
     if (!placingWith) return ''
     if (!sizeRange(placingWith)) return `place ${about(placingWith)}`
-    if (sizeFrom.current) {
-      const [w, h] = sizedBox(placingWith, sizeFrom.current, at).size
-      return `place ${placeableLabel(placingWith)} · ${w}×${h} · release to place, Esc to cancel`
+    const from = sizeFrom.current
+    if (from && (from.x !== at.x || from.y !== at.y)) {
+      const [w, h] = sizedBox(placingWith, from, at).size
+      return `place ${placeableLabel(placingWith)} · ${w}×${h} · Esc to cancel`
     }
-    const [w, h] = placingWith.size
-    return `place ${about(placingWith)} · click for ${w}×${h}, drag to size`
+    return `place ${about(placingWith)} · drag to resize`
   }
 
   // Why Grow or Shrink would do nothing with the pointer at `at`, said in the status line.
@@ -1865,9 +1865,9 @@ function ToolIcon({
 }
 
 const TOOL_TIPS: Partial<Record<Tool, string>> = {
-  grow: 'Grow: drag a box next to the room to add floor',
-  shrink: 'Shrink: drag a box over floor to take it out of the room',
-  door: "Door: click a straight stretch of the map's edge, away from corners and other doors",
+  grow: 'Grow — drag to add floor',
+  shrink: 'Shrink — drag to remove floor',
+  door: 'Door — click a straight outer wall',
 }
 
 // A piece's name, size if it covers more than one cell, and whether it blocks.
@@ -1882,12 +1882,12 @@ function sizeRange(d: Placeable): string | null {
   const [minW, minH] = d.smallest ?? d.size
   const [maxW, maxH] = d.largest ?? d.size
   if (minW === maxW && minH === maxH) return null
-  return `${minW}×${minH} to ${maxW}×${maxH}`
+  return `${minW}×${minH}–${maxW}×${maxH}`
 }
 
 function placeTip(d: Placeable): string {
   const range = sizeRange(d)
-  return range ? `${about(d)} · drag on the map to size it, ${range}` : about(d)
+  return range ? `${about(d)} · drag to resize (${range})` : about(d)
 }
 
 // A piece's tiles as it stands on the map, scaled to fit a `box` pixels square.
