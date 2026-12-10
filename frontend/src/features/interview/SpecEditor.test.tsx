@@ -24,11 +24,12 @@ const SPEC: MapSpec = {
   ],
 }
 
-function editor(error: unknown = null) {
+function editor(error: unknown = null, pending: MapSpec | null = null) {
   const onApply = vi.fn()
   render(
     <SpecEditor
       spec={SPEC}
+      pending={pending}
       seed={7}
       zoneKinds={['library', 'shrine']}
       busy={false}
@@ -164,4 +165,32 @@ test('Apply sends the edited shape, decor, and zones, adding only the kinds the 
     decor: 'lush',
     zones: [{ kind: 'shrine', count: 2 }],
   })
+})
+
+test("the interview's changed spec shows as changes to apply, and Reset goes back to the map's", () => {
+  const pending = { ...SPEC, theme: 'crypt', doors: 3 }
+  const onApply = editor(null, pending)
+  screen.getByText(/The interview changed the spec/)
+  const dot = (label: string) =>
+    screen.getByRole('group', { name: label }).querySelector('.spec-changed')
+  expect(dot('Theme')).not.toBeNull()
+  expect(dot('Doors')).not.toBeNull()
+  expect(dot('Mood')).toBeNull()
+  expect(
+    (screen.getByLabelText('Number of doors') as HTMLInputElement).value,
+  ).toBe('3')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+  expect(
+    (screen.getByLabelText('Number of doors') as HTMLInputElement).value,
+  ).toBe('2')
+  expect(dot('Theme')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Apply and regenerate' }))
+  expect(onApply).not.toHaveBeenCalled()
+})
+
+test('a kit changed in the interview offers no zones of the old kit', () => {
+  editor(null, { ...SPEC, kit: 'town' })
+  expect(screen.queryByLabelText('Add a zone')).toBeNull()
 })

@@ -232,3 +232,22 @@ test('a message still waiting for its reply is not sent with the spec', async ()
     ready.message,
   ])
 })
+
+test('a spec applied in the editor becomes the draft the next turn sends', async () => {
+  vi.mocked(client.interview).mockResolvedValue(asking)
+  const onGenerate = vi.fn()
+  const { rerender } = render(
+    <Interview onGenerate={onGenerate} generating={false} />,
+  )
+  const applied = { ...SPEC, doors: 2 }
+  rerender(
+    <Interview onGenerate={onGenerate} generating={false} applied={applied} />,
+  )
+  screen.getByText('11 of 11 fields ready')
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'more guards' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText(asking.message)
+  expect(vi.mocked(client.interview).mock.lastCall![1]).toEqual(applied)
+})

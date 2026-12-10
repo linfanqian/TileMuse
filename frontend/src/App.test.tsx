@@ -582,10 +582,122 @@ test('a changed spec regenerates the map with the same seed, once the user agree
       seed,
     ),
   )
-  await screen.findByText('Dungeon. Mood: quiet. 4×4 tiles, 2 doors.')
+  await within(
+    screen.getByRole('complementary', { name: 'Map details' }),
+  ).findByText('Dungeon. Mood: quiet. 4×4 tiles, 2 doors.')
   // The chat stays.
   within(screen.getByRole('complementary', { name: 'Map details' })).getByText(
     'room',
+  )
+})
+
+test('a spec applied in the Spec tab is the one the interview continues from', async () => {
+  await generateMap()
+  applyDoors(2)
+  fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
+  await within(
+    screen.getByRole('complementary', { name: 'Map details' }),
+  ).findByText('Dungeon. Mood: quiet. 4×4 tiles, 2 doors.')
+  expect(screen.queryByText(/The interview changed the spec/)).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: '1 · Interview' }))
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'more light' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(client.interview).toHaveBeenCalledTimes(2))
+  expect(vi.mocked(client.interview).mock.lastCall![1]).toEqual({
+    ...SPEC,
+    doors: 2,
+  })
+})
+
+test('the Spec tab applies nothing while an interview turn runs', async () => {
+  await generateMap()
+  vi.mocked(client.interview).mockReturnValueOnce(new Promise(() => {}))
+  fireEvent.click(screen.getByRole('button', { name: '1 · Interview' }))
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'more light' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  fireEvent.click(screen.getByRole('button', { name: '2 · Edit' }))
+  const rail = applyDoors(2)
+  expect(
+    within(rail).getByRole('button', { name: 'Apply and regenerate' }),
+  ).toHaveProperty('disabled', true)
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('a zone size the interview sends as null is no change to apply', async () => {
+  const zoned = { ...SPEC, zones: [{ kind: 'library' as const, count: 1 }] }
+  vi.mocked(client.interview).mockResolvedValueOnce({
+    type: 'done',
+    message: 'The spec is ready.',
+    question: null,
+    draft: zoned,
+    spec: zoned,
+  })
+  await generateMap()
+  vi.mocked(client.interview).mockResolvedValueOnce({
+    type: 'done',
+    message: 'Nothing changed.',
+    question: null,
+    draft: {
+      ...zoned,
+      zones: [{ ...zoned.zones[0], width: null, height: null }],
+    },
+    spec: {
+      ...zoned,
+      zones: [{ ...zoned.zones[0], width: null, height: null }],
+    },
+  })
+  fireEvent.click(screen.getByRole('button', { name: '1 · Interview' }))
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'anything else?' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText('Nothing changed.')
+  expect(screen.queryByText(/The interview changed the spec/)).toBeNull()
+})
+
+test('a spec changed in the interview waits in the Spec tab, to apply with the same seed', async () => {
+  await generateMap()
+  const [, seed] = vi.mocked(client.generate).mock.lastCall!
+  const three = { ...SPEC, doors: 3 }
+  vi.mocked(client.interview).mockResolvedValueOnce({
+    type: 'done',
+    message: 'Three doors, then.',
+    question: null,
+    draft: three,
+    spec: three,
+  })
+  fireEvent.click(screen.getByRole('button', { name: '1 · Interview' }))
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'three doors' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText('Three doors, then.')
+
+  fireEvent.click(screen.getByRole('button', { name: '2 · Edit' }))
+  const rail = screen.getByRole('complementary', { name: 'Map details' })
+  fireEvent.click(within(rail).getByRole('tab', { name: 'Spec' }))
+  within(rail).getByText(/The interview changed the spec/)
+  expect(
+    (within(rail).getByLabelText('Number of doors') as HTMLInputElement).value,
+  ).toBe('3')
+  expect(client.generate).toHaveBeenCalledTimes(1)
+
+  fireEvent.click(
+    within(rail).getByRole('button', { name: 'Apply and regenerate' }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }))
+  await waitFor(() =>
+    expect(client.generate).toHaveBeenLastCalledWith(three, seed),
+  )
+  await waitFor(() =>
+    expect(
+      within(rail).queryByText(/The interview changed the spec/),
+    ).toBeNull(),
   )
 })
 
