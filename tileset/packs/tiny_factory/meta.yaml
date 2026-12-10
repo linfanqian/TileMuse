@@ -1,0 +1,9 @@
+name: tiny_factory
+order: 4
+builtin: true
+tile_size: 16
+columns: 12
+rows: 11
+kits:
+- factory
+source: Kenney Tiny Factory (CC0)

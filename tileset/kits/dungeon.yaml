@@ -1,0 +1,177 @@
+description: stone interiors
+floor: sand_floor_a
+floor_shadow_top: sand_floor_shadow_top
+walls:
+  top: stone_wall_top
+  bottom: stone_wall_bottom
+  left: stone_wall_left
+  right: stone_wall_right
+  corner_tl: stone_wall_corner_tl
+  corner_tr: stone_wall_corner_tr
+  corner_bl: stone_wall_corner_bl
+  corner_br: stone_wall_corner_br
+  inner_tl: stone_wall_inner_corner_tl
+  inner_tr: stone_wall_inner_corner_tr
+  inner_bl: stone_wall_inner_corner_bl
+  inner_br: stone_wall_inner_corner_br
+inner_face_left: stone_wall_face_edge_left
+inner_face_right: stone_wall_face_edge_right
+doors:
+  top: wooden_door_closed
+  bottom: stone_opening_bottom
+  left: stone_opening_left
+  right: stone_opening_right
+objects:
+  player_spawn: adventurer_a
+  chest: chest_closed
+  key: key
+  enemy:
+  - hooded_bandit
+  - cyclops
+  - ghost
+  - spider
+  - bat
+  - green_slime_ghost
+  npc:
+  - wizard
+  - old_man
+props:
+  grave: grave_cross
+  headstone: grave_headstone
+  bookshelf: bookshelf_tall
+  table: wooden_table
+  stool: wooden_stool
+  well: well
+  spike_trap: spike_trap
+  blue_potion: potion_blue
+  red_potion: potion_red
+  anvil: anvil
+  barrel: wooden_barrel
+  sword: broadsword
+  battle_axe: double_axe
+  spear: spear
+  war_hammer: war_hammer
+  shield: round_shield
+  rail: rail_vertical
+  rail_top: rail_end_a
+  rail_bottom: rail_end_b
+  mine_cart: mine_cart_front
+  rocks: rocks_on_dirt
+  rubble: rubble_on_dirt
+  railing: iron_fence_left
+  open_chest: chest_open
+  mimic: mimic_chest
+zones:
+  library:
+    fill: arrange
+    size:
+    - 6
+    - 5
+    about: a library of bookshelves
+    mark: table
+    pieces:
+    - kinds:
+      - bookshelf
+      place: top_row
+    - kinds:
+      - stool
+      place: beside_mark
+  shrine:
+    fill: arrange
+    size:
+    - 5
+    - 4
+    about: a shrine with spike traps around a well
+    mark: well
+    pieces:
+    - kinds:
+      - spike_trap
+      place: corners
+    - kinds:
+      - blue_potion
+      - red_potion
+      place: scatter
+      count:
+      - 1
+      - 2
+  armory:
+    fill: arrange
+    size:
+    - 6
+    - 4
+    about: an armory with an anvil and weapons
+    mark: anvil
+    pieces:
+    - kinds:
+      - sword
+      - battle_axe
+      - spear
+      - war_hammer
+      - shield
+      place: top_row
+    - kinds:
+      - barrel
+      place: scatter
+      count:
+      - 1
+      - 3
+  crypt:
+    fill: arrange
+    size:
+    - 7
+    - 5
+    about: a crypt of graves
+    mark: headstone
+    pieces:
+    - kinds:
+      - grave
+      place: rows
+      gap: 1
+  mine:
+    fill: arrange
+    size:
+    - 5
+    - 7
+    about: a mine with a cart on its track
+    mark: mine_cart
+    pieces:
+    - kinds:
+      - rail_top
+      place: column_top
+    - kinds:
+      - rail_bottom
+      place: column_bottom
+    - kinds:
+      - rail
+      place: column
+    - kinds:
+      - rocks
+      - rubble
+      place: scatter
+      count:
+      - 2
+      - 3
+  vault:
+    fill: arrange
+    size:
+    - 6
+    - 4
+    about: a vault of chests behind iron railings
+    mark: mimic
+    pieces:
+    - kinds:
+      - railing
+      place: top_row
+    - kinds:
+      - open_chest
+      place: scatter
+      count:
+      - 1
+      - 2
+    - kinds:
+      - blue_potion
+      - red_potion
+      place: scatter
+      count:
+      - 1
+      - 2

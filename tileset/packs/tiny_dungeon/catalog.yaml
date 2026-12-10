@@ -1,0 +1,1325 @@
+entries:
+- id: 48
+  name: sand_floor_a
+  kind: floor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - ground
+  - primary
+  - set:dungeon_stone
+  confidence: high
+- id: 49
+  name: sand_floor_speckled
+  kind: floor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - ground
+  - set:dungeon_stone
+  confidence: high
+- id: 42
+  name: sand_floor_rubble
+  kind: floor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - ground
+  - set:dungeon_stone
+  confidence: high
+  note: floor with grey stone rubble; purely visual
+- id: 50
+  name: sand_floor_shadow_top
+  kind: floor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - ground
+  - shadow_top
+  - set:dungeon_stone
+  confidence: high
+  note: shadow along top edge; use on the floor row directly below a wall face
+- id: 51
+  name: sand_floor_shadow_top_speckled
+  kind: floor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - ground
+  - shadow_top
+  - set:dungeon_stone
+  confidence: high
+- id: 52
+  name: sand_floor_shadow_corner
+  kind: floor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - ground
+  - shadow_corner
+  - set:dungeon_stone
+  confidence: medium
+  note: shadow top+one side; sample map only uses it rotated (vd flags)
+- id: 53
+  name: sand_floor_shadow_end
+  kind: floor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - ground
+  - shadow_end
+  - set:dungeon_stone
+  confidence: medium
+  note: end cap of a top shadow run (right end)
+- id: 30
+  name: sand_floor_pillar_shadow
+  kind: floor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - ground
+  - set:dungeon_stone
+  confidence: medium
+  note: floor under a wall pillar (6/18) – dark band at top
+- id: 0
+  name: dirt_ground
+  kind: floor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - ground
+  - outside
+  - set:dungeon_stone
+  confidence: high
+  note: dark brown earth; used OUTSIDE the walls (the 'rock' around rooms)
+- id: 2
+  name: stone_wall_top
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 2
+  - 40
+  wall_role: top
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+  note: 'top wall is 2 cells tall: rim row (2) above brick face row (40)'
+- id: 1
+  name: stone_wall_corner_tl
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 1
+  - 13
+  wall_role: corner_tl
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+  note: 1 on rim row, 13 on face row
+- id: 3
+  name: stone_wall_corner_tr
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 3
+  - 15
+  wall_role: corner_tr
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+  note: 3 on rim row, 15 on face row
+- id: 13
+  name: stone_wall_left
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: left
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+- id: 15
+  name: stone_wall_right
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: right
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+- id: 26
+  name: stone_wall_bottom
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: bottom
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+  note: rim at top of cell, dirt below; visually thin
+- id: 25
+  name: stone_wall_corner_bl
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: corner_bl
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+- id: 27
+  name: stone_wall_corner_br
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: corner_br
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+- id: 40
+  name: stone_wall_face
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: face
+  tags:
+  - structure
+  - primary
+  - set:dungeon_stone
+  confidence: high
+- id: 57
+  name: stone_wall_face_edge_left
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: face
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+  note: brick face with a vertical rim on its left; used below inner corner 16
+- id: 59
+  name: stone_wall_face_edge_right
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: face
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+  note: brick face with a vertical rim on its right; used below inner corner 17
+- id: 58
+  name: stone_wall_face_pillar
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: face
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: low
+  note: brick face with rims on both sides; exact use unclear (1-wide wall end?)
+- id: 28
+  name: stone_wall_face_grate
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: face
+  tags:
+  - structure
+  - decoration
+  - set:dungeon_stone
+  confidence: medium
+  note: brick face with small barred window/drain
+- id: 4
+  name: stone_wall_inner_corner_tl
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: inner_corner_tl
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+  note: rim bend in tile's top-left; not needed for rectangular rooms
+- id: 5
+  name: stone_wall_inner_corner_tr
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: inner_corner_tr
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+  note: rim bend in tile's top-right
+- id: 16
+  name: stone_wall_inner_corner_bl
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: inner_corner_bl
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+  note: rim bend in tile's bottom-left
+- id: 17
+  name: stone_wall_inner_corner_br
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  wall_role: inner_corner_br
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: high
+  note: rim bend in tile's bottom-right
+- id: 14
+  name: stone_wall_block
+  kind: wall
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - structure
+  - set:dungeon_stone
+  confidence: low
+  note: brick face with rims on left/right; centre of the 1-3/13-15/25-27 demo block
+- id: 45
+  name: wooden_door_closed
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - entrance
+  - on:top
+  - set:dungeon_stone
+  confidence: high
+  note: replaces one face-row cell.
+- id: 21
+  name: wooden_door_open
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - entrance
+  - on:top
+  - set:dungeon_stone
+  confidence: high
+  note: replaces one face-row cell. used in sample map
+- id: 33
+  name: wooden_door_ajar
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - entrance
+  - on:top
+  - set:dungeon_stone
+  confidence: medium
+  note: replaces one face-row cell.
+- id: 9
+  name: stone_archway_open
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - entrance
+  - on:top
+  - set:dungeon_stone
+  confidence: medium
+  note: replaces one face-row cell. dark open doorway, small debris at bottom
+- id: 46
+  name: wooden_double_door_closed
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 46
+  - 47
+  tags:
+  - entrance
+  - on:top
+  - set:dungeon_stone
+  confidence: high
+  note: replaces two face-row cells
+- id: 22
+  name: wooden_double_door_open
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 22
+  - 23
+  tags:
+  - entrance
+  - on:top
+  - set:dungeon_stone
+  confidence: medium
+- id: 34
+  name: wooden_double_door_ajar
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 34
+  - 35
+  tags:
+  - entrance
+  - on:top
+  - set:dungeon_stone
+  confidence: medium
+- id: 10
+  name: stone_archway_wide
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 10
+  - 11
+  tags:
+  - entrance
+  - on:top
+  - set:dungeon_stone
+  confidence: high
+  note: used in sample map
+- id: 5
+  name: stone_opening_bottom
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  footprint:
+  - 3
+  - 1
+  parts:
+  - 5
+  - 48
+  - 4
+  tags:
+  - entrance
+  - opening
+  - on:bottom
+  - set:dungeon_stone
+  confidence: high
+  note: no door tile; bottom-wall gap capped by inner corners 5 | floor | 4. Verified in sample_room_dungeon.png
+- id: 17
+  name: stone_opening_left
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  footprint:
+  - 1
+  - 3
+  parts:
+  - 17
+  - 48
+  - 5
+  tags:
+  - entrance
+  - opening
+  - on:left
+  - set:dungeon_stone
+  confidence: high
+  note: 'left-wall gap: 17 above, floor, 5 below. Looks right in sample_room_dungeon.png'
+- id: 16
+  name: stone_opening_right
+  kind: door
+  themes:
+  - dungeon
+  blocking: false
+  footprint:
+  - 1
+  - 3
+  parts:
+  - 16
+  - 48
+  - 4
+  tags:
+  - entrance
+  - opening
+  - on:right
+  - set:dungeon_stone
+  confidence: high
+  note: 'right-wall gap: 16 above, floor, 4 below. Looks right in sample_room_dungeon.png'
+- id: 6
+  name: stone_pillar_in_wall
+  kind: decor
+  themes:
+  - dungeon
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 6
+  - 18
+  tags:
+  - decoration
+  - wall_mounted
+  - on:top
+  confidence: high
+  note: 6 on rim row, 18 on face row; floor 30 below
+- id: 29
+  name: red_banner_on_wall
+  kind: decor
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - decoration
+  - wall_mounted
+  - on:top
+  confidence: high
+  note: brick face cell with a red shield banner; can replace a face cell
+- id: 7
+  name: gargoyle_fountain_dry
+  kind: decor
+  themes:
+  - dungeon
+  blocking: true
+  footprint:
+  - 1
+  - 3
+  parts:
+  - 7
+  - 19
+  - 31
+  tags:
+  - decoration
+  - wall_mounted
+  - on:top
+  - water_source
+  confidence: medium
+  note: rim row / face row / floor-row basin. Sample map only uses 19+31
+- id: 8
+  name: gargoyle_fountain_flowing
+  kind: decor
+  themes:
+  - dungeon
+  blocking: true
+  footprint:
+  - 1
+  - 3
+  parts:
+  - 8
+  - 20
+  - 32
+  tags:
+  - decoration
+  - wall_mounted
+  - on:top
+  - water_source
+  confidence: medium
+  note: green liquid. Sample map only uses 20+32
+- id: 36
+  name: stone_stairs_wide
+  kind: object
+  themes:
+  - dungeon
+  blocking: false
+  footprint:
+  - 3
+  - 1
+  parts:
+  - 36
+  - 37
+  - 38
+  tags:
+  - exit
+  - stairs
+  confidence: medium
+  note: 37 can repeat for wider stairs (sample uses 36,37x5,38)
+- id: 39
+  name: stone_stairs_single
+  kind: object
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - exit
+  - stairs
+  confidence: medium
+- id: 63
+  name: bookshelf_tall
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 63
+  - 75
+  tags:
+  - storage
+  - furniture
+  confidence: high
+  note: sample places 63 on the face row and 75 on the floor row below (against top wall)
+- id: 72
+  name: wooden_table
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - surface
+  - furniture
+  confidence: high
+- id: 73
+  name: wooden_stool
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - seating
+  - furniture
+  confidence: high
+- id: 74
+  name: anvil
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - crafting
+  - obstacle
+  confidence: high
+- id: 82
+  name: wooden_barrel
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - storage
+  - obstacle
+  confidence: high
+- id: 89
+  name: chest_closed
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - storage
+  - loot
+  confidence: high
+- id: 90
+  name: chest_half_open
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - storage
+  - loot
+  confidence: medium
+  note: similar to 89/91; subtle differences (lid shape), exact state unclear
+- id: 91
+  name: chest_open
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - storage
+  - loot
+  confidence: high
+  note: open chest, dark inside. Checked in a dungeon vault
+- id: 92
+  name: mimic_chest
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - enemy
+  - loot
+  confidence: high
+  note: chest with teeth and tongue
+- id: 64
+  name: grave_cross
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 64
+  - 66
+  tags:
+  - decoration
+  - obstacle
+  confidence: high
+  note: cross headstone above dirt mound (sample map)
+- id: 65
+  name: grave_headstone
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 65
+  - 66
+  tags:
+  - decoration
+  - obstacle
+  confidence: high
+  note: square headstone above dirt mound (sample map)
+- id: 41
+  name: spike_trap
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - obstacle
+  - hazard
+  confidence: high
+  note: a row of grey spikes in a square frame on a stone base; dungeon shrines set them around a well
+- id: 54
+  name: mine_cart_side
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - storage
+  - vehicle
+  confidence: medium
+  note: minecart seen from side; sits on rails
+- id: 55
+  name: mine_cart_front
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - storage
+  - vehicle
+  confidence: high
+- id: 56
+  name: mine_cart_rotated
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  tags:
+  - obstacle
+  - vehicle
+  confidence: low
+  note: rotated / tipped cart?
+- id: 76
+  name: iron_fence_left
+  kind: object
+  themes:
+  - dungeon
+  blocking: true
+  footprint:
+  - 3
+  - 1
+  parts:
+  - 76
+  - 77
+  - 78
+  tags:
+  - obstacle
+  - barrier
+  confidence: high
+  note: iron bars/railing; 77 repeats. Sample uses 77 alone across a corridor
+- id: 12
+  name: rocks_on_dirt
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  confidence: high
+  note: on dirt background (tile 0)
+- id: 24
+  name: rubble_on_dirt
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  confidence: high
+  note: on dirt background (tile 0)
+- id: 81
+  name: rail_vertical
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: high
+  note: minecart track piece; exact connection roles unverified
+- id: 70
+  name: rail_horizontal
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: medium
+  note: minecart track piece; exact connection roles unverified
+- id: 69
+  name: rail_curve_tl
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: medium
+  note: minecart track piece; exact connection roles unverified
+- id: 71
+  name: rail_curve_tr
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: medium
+  note: minecart track piece; exact connection roles unverified
+- id: 93
+  name: rail_curve_bl
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: medium
+  note: minecart track piece; exact connection roles unverified
+- id: 95
+  name: rail_curve_br
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: medium
+  note: minecart track piece; exact connection roles unverified
+- id: 67
+  name: rail_end_a
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: high
+  note: top end of a vertical track, closed at the top
+- id: 68
+  name: rail_end_b
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: high
+  note: bottom end of a vertical track, closed at the bottom
+- id: 79
+  name: rail_horizontal_b
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: low
+  note: minecart track piece; exact connection roles unverified
+- id: 80
+  name: rail_horizontal_c
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: low
+  note: minecart track piece; exact connection roles unverified
+- id: 83
+  name: rail_vertical_b
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: low
+  note: minecart track piece; exact connection roles unverified
+- id: 94
+  name: rail_horizontal_d
+  kind: decor
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - decoration
+  - track
+  confidence: low
+  note: minecart track piece; exact connection roles unverified
+- id: 84
+  name: wizard
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 85
+  name: adventurer_a
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 86
+  name: bald_warrior
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: medium
+- id: 87
+  name: viking_warrior
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 88
+  name: barbarian
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: medium
+- id: 96
+  name: knight_helmet
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 97
+  name: knight_visor
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 98
+  name: squire
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 99
+  name: princess
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 100
+  name: old_man
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 108
+  name: green_slime_ghost
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - enemy
+  confidence: high
+- id: 109
+  name: cyclops
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - enemy
+  confidence: high
+- id: 110
+  name: red_crab_demon
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - enemy
+  confidence: medium
+- id: 111
+  name: hooded_bandit
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - enemy
+  confidence: high
+- id: 112
+  name: ranger
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 120
+  name: bat
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - enemy
+  confidence: high
+- id: 121
+  name: ghost
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - enemy
+  confidence: high
+- id: 122
+  name: spider
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - enemy
+  confidence: high
+- id: 123
+  name: rat
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - enemy
+  confidence: high
+- id: 124
+  name: grey_rat
+  kind: character
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - enemy
+  confidence: high
+- id: 101
+  name: ring
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: low
+- id: 102
+  name: round_shield
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 103
+  name: dagger
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 104
+  name: short_sword
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 105
+  name: cleaver
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 106
+  name: broadsword
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 107
+  name: wooden_sword
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 113
+  name: potion_grey
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 114
+  name: potion_green
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 115
+  name: potion_red
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 116
+  name: potion_blue
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 117
+  name: war_hammer
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 118
+  name: double_axe
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 119
+  name: axe
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high
+- id: 125
+  name: vial_empty
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 126
+  name: vial_green
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 127
+  name: vial_red
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 128
+  name: vial_blue
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 129
+  name: wand_purple
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 130
+  name: staff_blue
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 131
+  name: spear
+  kind: item
+  themes:
+  - dungeon
+  blocking: false
+  tags:
+  - pickup
+  confidence: high

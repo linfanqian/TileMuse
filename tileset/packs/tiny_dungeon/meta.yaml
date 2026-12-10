@@ -1,0 +1,9 @@
+name: tiny_dungeon
+order: 1
+builtin: true
+tile_size: 16
+columns: 12
+rows: 11
+kits:
+- dungeon
+source: Kenney Tiny Dungeon (CC0)

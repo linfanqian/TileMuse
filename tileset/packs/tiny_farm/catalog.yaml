@@ -1,0 +1,1064 @@
+entries:
+- id: 0
+  name: tilled_soil_single
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: high
+  note: round dry soil patch on grass
+- id: 1
+  name: tilled_soil_single_wet
+  kind: floor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: medium
+- id: 12
+  name: tilled_dry_t
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: high
+  note: top end of a row running down
+- id: 24
+  name: tilled_dry_v
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: high
+  note: middle of a row running down
+- id: 36
+  name: tilled_dry_b
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: high
+  note: bottom end of a row running down
+- id: 60
+  name: tilled_dry_l
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: high
+  note: left end of a row running across
+- id: 61
+  name: tilled_dry_h
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: high
+  note: middle of a row running across
+- id: 62
+  name: tilled_dry_r
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: high
+  note: right end of a row running across
+- id: 63
+  name: tilled_dry_round
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: high
+  note: lone round patch
+- id: 13
+  name: tilled_wet_t
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: medium
+  note: top end of a row running down, darker, watered
+- id: 25
+  name: tilled_wet_v
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: medium
+  note: middle of a row running down, darker, watered
+- id: 37
+  name: tilled_wet_b
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: medium
+  note: bottom end of a row running down, darker, watered
+- id: 48
+  name: tilled_wet_l
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: medium
+  note: left end of a row running across, darker, watered
+- id: 49
+  name: tilled_wet_h
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: medium
+  note: middle of a row running across, darker, watered
+- id: 50
+  name: tilled_wet_r
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: medium
+  note: right end of a row running across, darker, watered
+- id: 51
+  name: tilled_wet_round
+  kind: floor
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - ground
+  - farmland
+  confidence: medium
+  note: lone round patch, darker, watered
+- id: 3
+  name: pine_tree_tall
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 3
+  - 15
+  tags:
+  - obstacle
+  - nature
+  confidence: high
+- id: 27
+  name: pine_tree_small
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - obstacle
+  - nature
+  confidence: high
+- id: 39
+  name: bush_farm
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - obstacle
+  - nature
+  confidence: high
+- id: 2
+  name: dead_tree_tall
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 2
+  - 14
+  tags:
+  - obstacle
+  - nature
+  confidence: medium
+- id: 26
+  name: dead_tree_small
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 26
+  - 38
+  tags:
+  - obstacle
+  - nature
+  confidence: medium
+- id: 78
+  name: berry_bush
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - obstacle
+  - nature
+  - food
+  confidence: high
+- id: 83
+  name: sunflower
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - decoration
+  - nature
+  confidence: high
+- id: 80
+  name: weeds
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - decoration
+  - nature
+  confidence: high
+- id: 81
+  name: sapling
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - decoration
+  - nature
+  confidence: low
+- id: 77
+  name: small_rocks
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - decoration
+  confidence: high
+- id: 89
+  name: boulder
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - obstacle
+  confidence: high
+- id: 4
+  name: carrot_crop_stage1
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 5
+  name: carrot_crop_stage2
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 6
+  name: carrot_crop_stage3
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 8
+  name: carrot
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - food
+  confidence: high
+- id: 9
+  name: carrot_seed_sack
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  confidence: medium
+- id: 10
+  name: carrot_seed_packet
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 11
+  name: carrot_crate
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - storage
+  - food
+  confidence: high
+- id: 16
+  name: turnip_crop_stage1
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 17
+  name: turnip_crop_stage2
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 18
+  name: turnip_crop_stage3
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 20
+  name: turnip
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - food
+  confidence: medium
+- id: 21
+  name: turnip_seed_sack
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  confidence: medium
+- id: 22
+  name: turnip_seed_packet
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 23
+  name: turnip_crate
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - storage
+  - food
+  confidence: high
+- id: 28
+  name: corn_crop_stage1
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 29
+  name: corn_crop_stage2
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 30
+  name: corn_crop_stage3
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 32
+  name: corn
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - food
+  confidence: high
+- id: 33
+  name: corn_seed_sack
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  confidence: medium
+- id: 34
+  name: corn_seed_packet
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 35
+  name: corn_crate
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - storage
+  - food
+  confidence: high
+- id: 40
+  name: tomato_crop_stage1
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 41
+  name: tomato_crop_stage2
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 42
+  name: tomato_crop_stage3
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 44
+  name: tomato
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - food
+  confidence: high
+- id: 45
+  name: tomato_seed_sack
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  confidence: medium
+- id: 46
+  name: tomato_seed_packet
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 47
+  name: tomato_crate
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - storage
+  - food
+  confidence: high
+- id: 52
+  name: cabbage_crop_stage1
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 53
+  name: cabbage_crop_stage2
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 54
+  name: cabbage_crop_stage3
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 56
+  name: cabbage
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - food
+  confidence: medium
+- id: 57
+  name: cabbage_seed_sack
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  confidence: medium
+- id: 58
+  name: cabbage_seed_packet
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 59
+  name: cabbage_crate
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - storage
+  - food
+  confidence: high
+- id: 64
+  name: wheat_crop_stage1
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 65
+  name: wheat_crop_stage2
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 66
+  name: wheat_crop_stage3
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  - nature
+  confidence: high
+  note: stages run left to right on the sheet, sprout to ripe
+- id: 68
+  name: wheat
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - food
+  confidence: high
+- id: 69
+  name: wheat_seed_sack
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  confidence: medium
+- id: 70
+  name: wheat_seed_packet
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  confidence: medium
+- id: 71
+  name: wheat_crate
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - storage
+  - food
+  confidence: high
+- id: 7
+  name: withered_crop_a
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  confidence: low
+  note: pale/brown version of the crop; could be dead crop or dried harvest
+- id: 19
+  name: withered_crop_b
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  confidence: low
+  note: pale/brown version of the crop; could be dead crop or dried harvest
+- id: 31
+  name: withered_corn
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  confidence: low
+  note: pale/brown version of the crop; could be dead crop or dried harvest
+- id: 43
+  name: withered_tomato
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  confidence: low
+  note: pale/brown version of the crop; could be dead crop or dried harvest
+- id: 55
+  name: withered_cabbage
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  confidence: low
+  note: pale/brown version of the crop; could be dead crop or dried harvest
+- id: 67
+  name: withered_wheat
+  kind: decor
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - crop
+  confidence: low
+  note: pale/brown version of the crop; could be dead crop or dried harvest
+- id: 96
+  name: hay_bale
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - obstacle
+  - storage
+  confidence: high
+- id: 97
+  name: hay_bale_strapped
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - obstacle
+  - storage
+  confidence: medium
+- id: 98
+  name: wooden_trough_empty
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 98
+  - 99
+  tags:
+  - animal
+  - surface
+  confidence: high
+- id: 110
+  name: wooden_trough_water
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 110
+  - 111
+  tags:
+  - animal
+  - water_source
+  confidence: high
+- id: 100
+  name: metal_trough_empty
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 100
+  - 101
+  tags:
+  - animal
+  - surface
+  confidence: high
+- id: 112
+  name: metal_trough_feed
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 112
+  - 113
+  tags:
+  - animal
+  - food
+  confidence: high
+  note: as in Sample.png (top right)
+- id: 85
+  name: farm_barrel
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - storage
+  - obstacle
+  confidence: high
+- id: 72
+  name: bucket_empty
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  confidence: medium
+- id: 73
+  name: bucket_water
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  - water_source
+  confidence: medium
+- id: 74
+  name: flour_sack
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  confidence: medium
+- id: 75
+  name: wicker_basket
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  confidence: low
+- id: 76
+  name: wooden_crate_open
+  kind: object
+  themes:
+  - farm
+  blocking: true
+  tags:
+  - storage
+  confidence: low
+  note: could also be a wooden chair seen from front
+- id: 124
+  name: egg_basket
+  kind: object
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - storage
+  - food
+  confidence: low
+- id: 123
+  name: milk_jug
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - food
+  confidence: low
+- id: 125
+  name: egg
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - food
+  confidence: medium
+- id: 84
+  name: watering_can
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - tool
+  confidence: high
+- id: 86
+  name: shovel
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - tool
+  confidence: medium
+- id: 87
+  name: axe_farm
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - tool
+  confidence: high
+- id: 88
+  name: sickle
+  kind: item
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - pickup
+  - tool
+  confidence: high
+- id: 108
+  name: farmer
+  kind: character
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 109
+  name: farmer_hat
+  kind: character
+  themes:
+  - farm
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 120
+  name: sheep
+  kind: character
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - animal
+  confidence: high
+- id: 121
+  name: cow
+  kind: character
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - animal
+  confidence: high
+- id: 122
+  name: chicken
+  kind: character
+  themes:
+  - town
+  - farm
+  blocking: false
+  tags:
+  - animal
+  confidence: high

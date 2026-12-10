@@ -1,0 +1,9 @@
+name: tiny_town
+order: 2
+builtin: true
+tile_size: 16
+columns: 12
+rows: 11
+kits:
+- town
+source: Kenney Tiny Town (CC0)
