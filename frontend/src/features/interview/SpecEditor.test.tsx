@@ -195,3 +195,30 @@ test('a kit changed in the interview offers no zones of the old kit', () => {
   editor(null, { ...SPEC, kit: 'town' })
   expect(screen.queryByLabelText('Add a zone')).toBeNull()
 })
+
+test('zones suggested after the tab opened are no change to apply', () => {
+  const props = {
+    pending: null,
+    seed: 7,
+    zoneKinds: [],
+    busy: false,
+    error: null,
+    onApply: vi.fn(),
+  }
+  const { rerender } = render(<SpecEditor spec={SPEC} {...props} />)
+  const forge = {
+    name: 'forge',
+    about: 'a smithy',
+    size: [5, 4] as [number, number],
+    mark: 'anvil' as const,
+    pieces: [],
+  }
+  rerender(<SpecEditor spec={{ ...SPEC, recipes: [forge] }} {...props} />)
+  expect(
+    screen.getByRole('button', { name: 'Apply and regenerate' }),
+  ).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: 'Reset' })).toHaveProperty(
+    'disabled',
+    true,
+  )
+})
