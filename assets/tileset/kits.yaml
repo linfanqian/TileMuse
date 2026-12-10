@@ -11,6 +11,7 @@
 # one), or arrange (props); `size` is its width and height when the spec doesn't give them, and
 # `about` describes it to the LLM. A zone named in two kits fills in the same way in both. A
 # spec may ask for a zone its kit doesn't list, which takes room but draws as plain ground.
+# `shape: rounded` leaves out its box's four corners, once it is 3 by 3 or more.
 # An arranged zone sets its `mark` prop at its center, or the middle of its bottom row with
 # `mark_at: bottom`; the validator counts the zone by it, so no other zone lays one out. Then
 # each of its `pieces` lays out props picked from `kinds`, `count` of them or as many as fit,
@@ -265,12 +266,14 @@ town:
         size: [4, 4]
         smallest: [2, 2]
         largest: [16, 12]
+        shape: rounded
         about: a grove of trees
       plaza:
         fill: landmark
         size: [4, 4]
         smallest: [3, 3]
         largest: [8, 8]
+        shape: rounded
         about: a plaza around a landmark
     well_yard:
       fill: arrange

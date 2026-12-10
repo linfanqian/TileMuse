@@ -111,6 +111,8 @@ GatePost = Literal["left", "right"]
 # plaza around a landmark, or props arranged around a mark. The generator and validator know
 # only these; zones are named in data.
 ZoneFill = Literal["house", "pen", "tilled", "grove", "landmark", "arrange"]
+# The cells of its box a zone covers: all of them, or all but the four corners.
+ZoneShape = Literal["box", "rounded"]
 # The kit field each fill draws its pieces from.
 FILL_PIECES: dict[ZoneFill, str] = {
     "house": "house",
@@ -164,6 +166,7 @@ class ZoneEntry(BaseModel):
     # house or pen is sized as its building is.
     smallest: ZoneSize | None = None
     largest: ZoneSize | None = None
+    shape: ZoneShape = "box"
     about: str = Field(min_length=1)  # describes the zone to the LLM
     # An arranged zone's mark: the one prop that shows it is there, set at its middle or the
     # middle of its bottom row. Its other pieces go around it, in order.
@@ -177,6 +180,8 @@ class ZoneEntry(BaseModel):
             raise ValueError("an arranged zone, and only one, has a mark")
         if self.pieces and self.fill != "arrange":
             raise ValueError(f"a {self.fill} zone has no pieces")
+        if self.shape != "box" and self.fill in ("house", "pen"):
+            raise ValueError(f"a {self.fill} zone is shaped as its building is")
         if (self.smallest is None) != (self.largest is None):
             raise ValueError("a sized zone has both a smallest and a largest size")
         if self.smallest and self.largest:

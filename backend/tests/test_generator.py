@@ -3,7 +3,7 @@ from random import Random
 
 import pytest
 
-from app.generator import _generate, _grow, generate
+from app.generator import _generate, _grow, _shaped, generate
 from app.models import BUILDING_SIZES, GameMap, Ground, Tile
 from app.spec import MaxDensityRule, density
 from app.tileset import load_tileset
@@ -925,7 +925,7 @@ def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, 
         cell = (d.x, d.y)
         assert game_map.tiles[d.y][d.x] == Tile.FLOOR
         assert cell not in bare and cell not in taken
-        zone = next((z for z in zones if cell in _cells(z)), None)
+        zone = next((z for z in zones if cell in _shaped(spec, z)), None)
         assert zone is None or zone.kind in ("grove", "plaza")
         if zone and zone.kind == "plaza":
             assert d.kind in ("signpost", "notice_board")
@@ -974,7 +974,7 @@ def test_fixed_seed_decor(make_spec):
     assert first.model_copy(update={"decor": []}) == plain.model_copy(update={"decor": []})
 
 
-GOLDEN_DECOR = (58, ("rocks", 14, 1), ("sprout", 24, 16))
+GOLDEN_DECOR = (54, ("rocks", 14, 1), ("pine", 11, 18))
 
 
 def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make_spec):
@@ -984,8 +984,9 @@ def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make
     ]
     assert counts == sorted(counts) and counts[0] < counts[-1]
     # With none, only groves and plazas fill in.
-    plain, zones = _generate(_decor_spec(make_spec, "organic", "none"), Random(1))
-    filled = [set(_cells(z)) for z in zones if z.kind in ("grove", "plaza")]
+    bare = _decor_spec(make_spec, "organic", "none")
+    plain, zones = _generate(bare, Random(1))
+    filled = [set(_shaped(bare, z)) for z in zones if z.kind in ("grove", "plaza")]
     cells = {(d.x, d.y) for d in plain.decor}
     assert len(filled) == 2 and all(zone & cells for zone in filled)
     assert cells <= set().union(*filled)
@@ -1015,10 +1016,26 @@ def test_decor_is_thicker_by_the_edge_than_by_the_paths(make_spec):
 @pytest.mark.parametrize("shape", ["rect", "organic"])
 @pytest.mark.parametrize("seed", range(8))
 def test_each_plaza_gets_a_landmark(make_spec, shape, seed):
-    game_map, zones = _generate(_decor_spec(make_spec, shape), Random(seed))
+    spec = _decor_spec(make_spec, shape)
+    game_map, zones = _generate(spec, Random(seed))
     (plaza,) = [z for z in zones if z.kind == "plaza"]
-    marks = [d for d in game_map.decor if (d.x, d.y) in _cells(plaza)]
+    marks = [d for d in game_map.decor if (d.x, d.y) in _shaped(spec, plaza)]
     assert [d.kind in ("signpost", "notice_board") for d in marks] == [True]
+
+
+def test_a_rounded_zone_leaves_out_its_corners_and_a_plaza_has_its_landmark_in_the_middle(
+    make_spec,
+):
+    spec = _decor_spec(make_spec, "rect")
+    game_map, zones = _generate(spec, Random(0))
+    for zone in [z for z in zones if z.kind in ("grove", "plaza")]:
+        (kept,) = [z for z in game_map.zones if z.kind == zone.kind]
+        right, bottom = zone.x + zone.width - 1, zone.y + zone.height - 1
+        corners = {(zone.x, zone.y), (right, zone.y), (zone.x, bottom), (right, bottom)}
+        assert set(map(tuple, kept.cells)) == set(_cells(zone)) - corners
+    (plaza,) = [z for z in zones if z.kind == "plaza"]
+    (mark,) = [d for d in game_map.decor if (d.x, d.y) in _shaped(spec, plaza)]
+    assert (mark.x, mark.y) == (plaza.x + plaza.width // 2, plaza.y + plaza.height // 2)
 
 
 DUNGEON_AREAS = ["library", "shrine", "armory", "crypt", "mine", "vault"]
