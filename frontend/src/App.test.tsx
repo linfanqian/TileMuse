@@ -1260,15 +1260,18 @@ test('a new seed keeps the changes not yet applied in the Spec tab', async () =>
 })
 
 test('the toast goes away on its own', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.mocked(client.validate)
     .mockResolvedValueOnce(blocked(true))
     .mockResolvedValueOnce(issues('Fine.'))
   const cells = await generateMap()
+  // Only fake time from here, so a slow machine's real time doesn't run the toast's wait.
+  vi.useFakeTimers()
   fireEvent.click(screen.getByRole('button', { name: 'shrink' }))
   fireEvent.click(cells[6])
-  await screen.findByText(/Edit undone/)
-  await act(async () => {}) // Lets the toast start its wait.
+  // Lets the check reply, and the toast start its wait, with time stopped.
+  await act(async () => {})
+  await act(async () => {})
+  expect(screen.queryByText(/Edit undone/)).not.toBeNull()
   act(() => vi.advanceTimersByTime(TOAST_MS - 1))
   expect(screen.queryByText(/Edit undone/)).not.toBeNull()
   act(() => vi.advanceTimersByTime(1))
