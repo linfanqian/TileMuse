@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
-import os
 import re
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from PIL import Image
+from pydantic import BaseModel, Field
 
 from tileset.scripts.sheet import REPO_ROOT
 
@@ -58,16 +60,31 @@ def slugify(text: str) -> str:
     return slug or "tile"
 
 
-def _load_api_key() -> str | None:
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return os.environ["ANTHROPIC_API_KEY"]
-    env_file = REPO_ROOT / "backend" / ".env"
-    if env_file.is_file():
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line.startswith("ANTHROPIC_API_KEY="):
-                return line.split("=", 1)[1].strip().strip('"').strip("'")
-    return None
+class _ClaudeTileEntry(BaseModel):
+    id: int
+    name: str
+    kind: Literal["floor", "wall", "door", "object", "decor", "character", "item"]
+    blocking: bool
+    tags: list[str] = Field(default_factory=list)
+
+
+class _ClaudeKitDraft(BaseModel):
+    floor: int | None = None
+    walls: dict[str, int] = Field(default_factory=dict)
+    doors: dict[str, int] = Field(default_factory=dict)
+    player_spawn: int | None = None
+    chest: int | None = None
+    key: int | None = None
+    enemy: list[int] = Field(default_factory=list)
+    npc: list[int] = Field(default_factory=list)
+    props: dict[str, int] = Field(default_factory=dict)
+    decor: dict[str, int] = Field(default_factory=dict)
+
+
+class _ClaudeLabelOutput(BaseModel):
+    description: str
+    entries: list[_ClaudeTileEntry]
+    kit: _ClaudeKitDraft
 
 
 def propose_empty(pack_name: str, tile_count: int, existing_names: set[str]) -> LabelProposal:
@@ -102,117 +119,48 @@ def propose_with_claude(
     pack_name: str,
     tile_count: int,
     existing_names: set[str],
-    *,
-    model: str = "claude-sonnet-4-20250514",
 ) -> LabelProposal:
-    """Use Claude Vision to draft catalog labels and kit slot suggestions from a numbered grid."""
-    api_key = _load_api_key()
-    if not api_key:
-        raise RuntimeError(
-            "ANTHROPIC_API_KEY not found in environment or backend/.env. "
-            "Set it or re-run with --no-llm."
-        )
-
-    import anthropic
+    """Use the shared `backend/app/llm.py` client to draft catalog labels and kit slots."""
+    backend_dir = str(REPO_ROOT / "backend")
+    if backend_dir not in sys.path:
+        sys.path.insert(0, backend_dir)
+    from app import llm
 
     buf = io.BytesIO()
     grid_image.save(buf, format="PNG")
     b64 = base64.standard_b64encode(buf.getvalue()).decode("ascii")
 
     prefix = slugify(pack_name)
-    tool_schema = {
-        "name": "submit_tileset_labels",
-        "description": "Submit labeled catalog entries and a draft theme kit for this tileset.",
-        "input_schema": {
-            "type": "object",
-            "required": ["description", "entries", "kit"],
-            "properties": {
-                "description": {
-                    "type": "string",
-                    "description": "Short phrase describing when the LLM should choose this kit.",
-                },
-                "entries": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "required": ["id", "name", "kind", "blocking"],
-                        "properties": {
-                            "id": {"type": "integer", "minimum": 0, "maximum": tile_count - 1},
-                            "name": {"type": "string"},
-                            "kind": {"type": "string", "enum": list(VALID_KINDS)},
-                            "blocking": {"type": "boolean"},
-                            "tags": {"type": "array", "items": {"type": "string"}},
-                        },
-                    },
-                },
-                "kit": {
-                    "type": "object",
-                    "properties": {
-                        "floor": {"type": "integer"},
-                        "walls": {
-                            "type": "object",
-                            "properties": {s: {"type": "integer"} for s in WALL_SLOTS},
-                        },
-                        "doors": {
-                            "type": "object",
-                            "properties": {s: {"type": "integer"} for s in DOOR_SLOTS},
-                        },
-                        "player_spawn": {"type": "integer"},
-                        "chest": {"type": "integer"},
-                        "key": {"type": "integer"},
-                        "enemy": {"type": "array", "items": {"type": "integer"}},
-                        "npc": {"type": "array", "items": {"type": "integer"}},
-                        "props": {
-                            "type": "object",
-                            "additionalProperties": {"type": "integer"},
-                        },
-                        "decor": {
-                            "type": "object",
-                            "additionalProperties": {"type": "integer"},
-                        },
-                    },
-                },
-            },
-        },
-    }
-
-    client = anthropic.Anthropic(api_key=api_key)
-    resp = client.messages.create(
-        model=model,
-        max_tokens=4096,
-        tools=[tool_schema],
-        tool_choice={"type": "tool", "name": "submit_tileset_labels"},
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {"type": "base64", "media_type": "image/png", "data": b64},
-                    },
-                    {
-                        "type": "text",
-                        "text": (
-                            f"Label the numbered 16x16 pixel-art tiles (0..{tile_count - 1}) "
-                            f"from the '{pack_name}' tileset for a 2D top-down map editor.\n"
-                            "Give concise snake_case names (unique within this pack). "
-                            "Choose the best local tile IDs for floor, 8 wall pieces, 4 door "
-                            "sides, player_spawn, chest, key (omit if none fits), optional "
-                            "enemy/npc character lists, and useful props/decor."
-                        ),
-                    },
-                ],
-            }
-        ],
+    system = (
+        "You label numbered 16x16 pixel-art tiles for a 2D top-down map editor (TileMuse). "
+        "Use concise snake_case names unique within the pack. For props/decor, tiles that block "
+        "movement must have kind='object' and blocking=true; non-blocking tiles must have "
+        "kind='decor' or 'item' and blocking=false."
     )
-
-    payload: dict[str, Any] | None = None
-    for block in resp.content:
-        if getattr(block, "type", None) == "tool_use" and block.name == "submit_tileset_labels":
-            payload = block.input
-            break
-    if not payload:
-        raise RuntimeError("Claude returned no structured tileset labels")
+    messages: list[Any] = [
+        {
+            "role": "user",
+            "content": [
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": "image/png", "data": b64},
+                },
+                {
+                    "type": "text",
+                    "text": (
+                        f"Label the numbered 16x16 pixel-art tiles (0..{tile_count - 1}) "
+                        f"from the '{pack_name}' tileset.\n"
+                        "Choose the best local tile IDs for floor, 12 wall pieces "
+                        "(top, bottom, left, right, corner_tl/tr/bl/br, inner_tl/tr/bl/br), "
+                        "4 door sides, player_spawn, chest, key (omit if none fits), optional "
+                        "enemy/npc character lists, and useful props/decor."
+                    ),
+                },
+            ],
+        }
+    ]
+    parsed = asyncio.run(llm.complete(system, messages, _ClaudeLabelOutput))
+    payload = parsed.model_dump()
 
     used = set(existing_names)
     entries: list[dict[str, Any]] = []
@@ -551,33 +499,39 @@ def interactive_configure_kit(
         if picked:
             objects[role] = picked if len(picked) > 1 else picked[0]
 
-    # Promote proposed props and decor (excluding any tile already used as a wall)
+    # Promote proposed props and decor, keeping `kind` consistent with `blocking` as required by
+    # backend/app/tileset.py: blocking -> "object", non-blocking -> "decor" or "item".
+    def promote_flexible(tile_name: str) -> str | None:
+        if tile_name in entries_by_name:
+            entry = entries_by_name[tile_name]
+            entry["confidence"] = "high"
+            if entry.get("blocking"):
+                entry["kind"] = "object"
+            elif entry.get("kind") not in ("decor", "item"):
+                entry["kind"] = "decor"
+            return tile_name
+        if tile_name in existing_catalog:
+            ref = existing_catalog[tile_name]
+            blocks = bool(ref.get("blocking"))
+            wants = ("object",) if blocks else ("decor", "item")
+            if ref.get("confidence") == "high" and ref.get("kind") in wants:
+                return tile_name
+        return None
+
     wall_set = set(walls.values())
     props: dict[str, str] = {}
     for prop_kind, tile_name in proposal.props.items():
-        if tile_name in entries_by_name or tile_name in existing_catalog:
-            props[prop_kind] = _ensure_entry(
-                entries_by_id,
-                entries_by_name,
-                existing_catalog,
-                tile_name,
-                pack_name=pack_name,
-                required_kind="object",
-            )
+        resolved = promote_flexible(tile_name)
+        if resolved:
+            props[prop_kind] = resolved
 
     decor: dict[str, str] = {}
     for decor_kind, tile_name in proposal.decor.items():
         if tile_name in wall_set:
             continue
-        if tile_name in entries_by_name or tile_name in existing_catalog:
-            decor[decor_kind] = _ensure_entry(
-                entries_by_id,
-                entries_by_name,
-                existing_catalog,
-                tile_name,
-                pack_name=pack_name,
-                required_kind="decor",
-            )
+        resolved = promote_flexible(tile_name)
+        if resolved:
+            decor[decor_kind] = resolved
 
     kit_dict: dict[str, Any] = {
         "description": description,
