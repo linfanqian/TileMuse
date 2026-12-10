@@ -214,6 +214,14 @@ test('Shrink cuts a box out of the room, 3 cells wide on a straight edge', () =>
   expect(stretchBox(wide, from, { x: 6, y: 2 }, 'shrink')).toEqual(
     boxOf({ x: 3, y: 2 }, { x: 6, y: 2 }),
   )
+  // A press that couldn't widen doesn't carry the cut it tried into the drag.
+  const guards = {
+    ...wide,
+    objects: [3, 5].map((x) => ({ kind: 'guard', x, y: 2 })),
+  }
+  expect(stretchBox(guards, from, { x: 4, y: 3 }, 'shrink')).toEqual(
+    boxOf(from, { x: 4, y: 3 }),
+  )
   // Inside the room, a narrow cut doesn't widen into a hole.
   const edged = (x: number, y: number) =>
     x < 1 || y < 1 || x > 7 || y > 7

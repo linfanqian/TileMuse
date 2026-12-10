@@ -577,7 +577,8 @@ export type Box = { x0: number; y0: number; x1: number; y1: number }
 
 // The box with two cells at opposite corners.
 // The box a Grow or Shrink drag from `from` to `to` goes over: the cells it spans, and those a
-// narrow Shrink at `from` widened to, so the drag grows from what the press showed.
+// narrow Shrink at `from` widened to, if that cut could go, so the drag grows from what the press
+// showed.
 export function stretchBox(
   given: GameMap,
   from: Cell,
@@ -585,7 +586,8 @@ export function stretchBox(
   how: Reshape,
   sizes: PropSizes = {},
 ): Box {
-  const start = widened(given, boxOf(from, from), how, sizes).box
+  const press = widened(given, boxOf(from, from), how, sizes)
+  const start = press.blocked ? boxOf(from, from) : press.box
   const box = boxOf(from, to)
   return {
     x0: Math.min(start.x0, box.x0),
