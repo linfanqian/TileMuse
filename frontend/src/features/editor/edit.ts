@@ -333,8 +333,37 @@ function straight(map: GameMap, { x, y }: Cell) {
 // joined to it, with the map's rectangle around them; Shrink takes the box's cells out. The ring
 // then goes around the new room, one cell thick, so a wall no longer next to the outside joins
 // the room: Shrink cuts a straight edge only 3 cells wide or more. A door follows its edge, and
-// one on a straight run stays on one.
+// one on a straight run stays on one. A Shrink too narrow for a straight edge widens along it to
+// 3 cells, around the box where it can.
 export function reshape(
+  given: GameMap,
+  box: Box,
+  how: Reshape,
+  sizes: PropSizes = {},
+): Reshaped {
+  const first = reshapeBox(given, box, how, sizes)
+  if (first.blocked?.why !== 'narrow') return first
+  const wider: Box[] = []
+  for (const shift of [1, 0, 2]) {
+    if (box.x1 - box.x0 < 2) {
+      const x0 = Math.min(box.x0, box.x1 - 2 + shift)
+      if (x0 >= 0 && x0 + 2 < given.width && x0 + 2 >= box.x1)
+        wider.push({ ...box, x0, x1: x0 + 2 })
+    }
+    if (box.y1 - box.y0 < 2) {
+      const y0 = Math.min(box.y0, box.y1 - 2 + shift)
+      if (y0 >= 0 && y0 + 2 < given.height && y0 + 2 >= box.y1)
+        wider.push({ ...box, y0, y1: y0 + 2 })
+    }
+  }
+  const tried = wider.map((next) => reshapeBox(given, next, how, sizes))
+  // Else what is in the way of a wider cut, if anything is.
+  const held = (r: Reshaped) =>
+    r.blocked?.why === 'piece' || r.blocked?.why === 'door'
+  return tried.find((r) => !r.blocked) ?? tried.find(held) ?? first
+}
+
+function reshapeBox(
   given: GameMap,
   box: Box,
   how: Reshape,

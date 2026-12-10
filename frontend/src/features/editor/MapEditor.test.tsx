@@ -213,11 +213,15 @@ test('hovering Grow or Shrink outlines the cells it would change, or says why no
   fireEvent.mouseEnter(cell(4, 3))
   // The floor walled in, and the wall with no floor left by it.
   expect([ghosts().length, ghosts('.out').length]).toEqual([2, 2])
-  fireEvent.mouseEnter(cell(3, 2))
+  // On a straight edge, one cell widens to 3 along it.
+  fireEvent.mouseEnter(cell(3, 3))
   expect([ghosts().length, ghosts('.blocked').length]).toEqual([1, 1])
   expect(status()).toContain(
-    '(3, 2) · floor · shrink · Shrink cuts a straight edge 3 cells wide or more',
+    '(3, 3) · floor · player spawn · shrink · in the way',
   )
+  fireEvent.mouseEnter(cell(3, 2))
+  expect(ghosts('.blocked')).toHaveLength(0)
+  expect(ghosts('.out').length).toBeGreaterThanOrEqual(3)
   // What's in the way is outlined too.
   fireEvent.mouseEnter(cell(4, 2))
   expect(ghosts('.blocked')).toHaveLength(2)
@@ -265,10 +269,6 @@ test("Grow and Shrink say why they can't", () => {
   fireEvent.click(cell(1, 2))
   expect(alert()).toBe(
     "Can't shrink there: Shrink takes floor out of the room.",
-  )
-  fireEvent.click(cell(3, 2))
-  expect(alert()).toBe(
-    "Can't shrink there: Shrink cuts a straight edge 3 cells wide or more, so the wall stays one cell thick.",
   )
   fireEvent.mouseDown(cell(2, 3))
   fireEvent.mouseEnter(cell(4, 3), held)

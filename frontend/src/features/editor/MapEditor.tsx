@@ -1025,7 +1025,10 @@ export default function MapEditor({
       boxOf(corner ?? at, at),
     )
     if (why === null) return null
-    if (typeof why !== 'string') return `${describe(why)} is in the way`
+    if (typeof why !== 'string')
+      return why.x === at.x && why.y === at.y
+        ? 'in the way'
+        : `${describe(why)} is in the way`
     return why.replace(/^Can't \w+ there: /, '').replace(/\.$/, '')
   }
   // Where a drag that sizes a building began, and the cell the pointer is on.

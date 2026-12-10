@@ -201,9 +201,16 @@ test('Shrink cuts a box out of the room, 3 cells wide on a straight edge', () =>
   ])
   // Grow puts it back.
   expect(reshape(shrunk, cut, 'grow').map.tiles).toEqual(wide.tiles)
-  // Narrower, the wall would be two cells thick, so the cut does nothing.
+  // Narrower, the wall would be two cells thick, so the cut widens along the edge to 3 cells,
+  // around the box where it can.
   for (const box of [one(4, 2), boxOf({ x: 3, y: 2 }, { x: 4, y: 2 })])
-    expect(reshape(wide, box, 'shrink').blocked?.why).toBe('narrow')
+    expect(reshape(wide, box, 'shrink').map.tiles).toEqual(shrunk.tiles)
+  // Where no 3 cells can go, what's in the way says so.
+  const guarded = { ...wide, objects: [{ kind: 'guard', x: 4, y: 2 }] }
+  expect(reshape(guarded, one(4, 2), 'shrink').blocked).toEqual({
+    why: 'piece',
+    at: { x: 4, y: 2 },
+  })
   // A corner goes a cell at a time.
   expect(reshape(wide, one(2, 2), 'shrink').map.tiles.slice(1, 3)).toEqual([
     [3, 3, 1, 1, 1, 1, 1, 1, 3],
