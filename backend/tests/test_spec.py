@@ -301,6 +301,7 @@ def test_a_spec_keeps_recipes_of_its_kit_s_props(make_spec):
         ({"pieces": [{"kinds": ["barrel"], "place": "around"}]}, "place"),
         ({"pieces": [{"kinds": ["barrel"], "place": "scatter"}]}, "scattered pieces need a count"),
         ({"pieces": [{"kinds": [], "place": "corners"}]}, "at least 1 item"),
+        ({"pieces": [{"kinds": ["barrel"] * 9, "place": "corners"}]}, "at most 8 items"),
         ({"name": "shrine"}, "shrine is a kit's zone kind"),
         ({"name": "Forge Room"}, "should match pattern"),
         ({"size": [1, 4]}, "greater than or equal to 2"),

@@ -55,11 +55,15 @@ Placement = Literal[
 ]
 
 
+# Most kinds a zone's piece picks from.
+MAX_KINDS = 8
+
+
 class ZonePiece(BaseModel):
     """Props an arranged zone lays out, each of a kind picked from `kinds`: a seeded number of
     them between the two `count`s, or as many as fit, with `gap` cells between them."""
 
-    kinds: list[PropKind] = Field(min_length=1)
+    kinds: list[PropKind] = Field(min_length=1, max_length=MAX_KINDS)
     place: Placement
     count: tuple[Annotated[int, Field(ge=1)], Annotated[int, Field(ge=1)]] | None = None
     gap: int = Field(default=0, ge=0)

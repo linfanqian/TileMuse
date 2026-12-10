@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, create_model
 
 from app.llm import complete
-from app.spec import MAX_RECIPES, MapSpec, Recipe, ZonePiece
+from app.spec import MAX_KINDS, MAX_RECIPES, MapSpec, Recipe, ZonePiece
 from app.tileset import load_tileset
 
 RECIPES_SYSTEM = f"""\
@@ -41,7 +41,7 @@ def _output(kit: str) -> type[BaseModel]:
     piece = create_model(
         "SuggestedPiece",
         __base__=ZonePiece,
-        kinds=(Annotated[list[props], Field(min_length=1)], ...),
+        kinds=(Annotated[list[props], Field(min_length=1, max_length=MAX_KINDS)], ...),
     )
     recipe = create_model(
         "SuggestedRecipe",
