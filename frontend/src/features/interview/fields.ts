@@ -118,15 +118,17 @@ export function trimHistory(messages: ChatMessage[]): ChatMessage[] {
 }
 
 // The Spec tab's fields, which a failed Apply's errors are shown next to.
-type SpecTabField = 'size' | 'doors' | 'objects' | 'rules'
+type SpecTabField = 'size' | 'shape' | 'doors' | 'objects' | 'zones' | 'rules'
 export type FieldErrors = Partial<Record<SpecTabField | 'other', string[]>>
 
 // The spec field each editor field edits.
 const TAB_FIELDS: Record<string, SpecTabField> = {
   width: 'size',
   height: 'size',
+  shape: 'shape',
   doors: 'doors',
   objects: 'objects',
+  zones: 'zones',
   rules: 'rules',
 }
 

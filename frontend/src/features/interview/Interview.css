@@ -278,6 +278,12 @@
   vertical-align: 2px;
 }
 
+.spec-readonly {
+  padding-top: 5px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
 .spec-value {
   display: flex;
   flex-direction: column;

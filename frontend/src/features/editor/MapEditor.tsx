@@ -21,6 +21,7 @@ import {
   type ObjectKind,
   type PropSizes,
   type Tile,
+  type ZoneKind,
 } from '../../api/client'
 import {
   blockedCell,
@@ -192,6 +193,8 @@ type Props = {
   map: GameMap
   kit: Kit
   onChange: (map: GameMap) => void
+  // Told the zone kinds the kit fills in, once a drawing says.
+  onZoneKinds?: (kinds: ZoneKind[]) => void
   // A cell to point out, such as an issue's place. Drawn with a red outline.
   highlight?: Cell | null
 }
@@ -200,6 +203,7 @@ export default function MapEditor({
   map: saved,
   kit,
   onChange,
+  onZoneKinds,
   highlight = null,
 }: Props) {
   const [tool, setTool] = useState<Tool>('select')
@@ -261,6 +265,13 @@ export default function MapEditor({
       current = false
     }
   }, [kit, saved])
+  // The kit's zone kinds, as one string, so App is told only when they change. `?.` too, for
+  // a backend from before they were listed.
+  const zoneKinds = drawn && (drawn.drawing.zones?.join(' ') ?? '')
+  useEffect(() => {
+    if (zoneKinds != null)
+      onZoneKinds?.(zoneKinds ? (zoneKinds.split(' ') as ZoneKind[]) : [])
+  }, [zoneKinds, onZoneKinds])
   // How many cells each prop kind covers in the kit, from the newest drawing.
   const sizes = drawn?.drawing.prop_sizes ?? NO_SIZES
   // What the kit can place. `?.` too, for a backend from before they were listed.

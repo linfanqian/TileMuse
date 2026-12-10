@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import type { MapSpec, ObjectKind } from '../../api/client'
-import { fieldErrors, plain, summary } from './fields'
+import type { MapSpec, ObjectKind, ZoneKind } from '../../api/client'
+import { fieldErrors, plain, specRows, summary, type Row } from './fields'
 import './Interview.css'
 
 type Rule = MapSpec['rules'][number]
@@ -17,10 +17,18 @@ const KINDS = Object.keys({
   light: 0,
 } satisfies Record<ObjectKind, 0>) as ObjectKind[]
 
+type Shape = MapSpec['shape']
+const SHAPES = Object.keys({ rect: 0, organic: 0 } satisfies Record<
+  Shape,
+  0
+>) as Shape[]
+
 type Props = {
   spec: MapSpec
   // The seed the map is made again with.
   seed: number
+  // The zone kinds the spec's kit fills in, which Add zone offers.
+  zoneKinds: ZoneKind[]
   busy: boolean
   // Why the last Apply failed, if it did.
   error: unknown
@@ -29,17 +37,20 @@ type Props = {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-// Edits the spec's size, doors, objects, and layout rules. The backend checks a change on
+// Shows the whole spec and edits its size, shape, doors, objects, zones, and layout rules. The backend checks a change on
 // Apply, when the map is made again from it with the same seed.
 export default function SpecEditor({
   spec,
   seed,
+  zoneKinds,
   busy,
   error,
   onApply,
 }: Props) {
   const [draft, setDraft] = useState(spec)
   const errors = fieldErrors(error)
+  // The fields the tab doesn't edit show as in the interview's spec table.
+  const rows = specRows(draft, null)
   const changed = !same(draft, spec)
   const set = (change: Partial<MapSpec>) =>
     setDraft((d) => ({ ...d, ...change }))
@@ -59,6 +70,8 @@ export default function SpecEditor({
   const objects = draft.objects
   const unused = KINDS.filter((k) => !objects.some((o) => o.kind === k))
   const first = objects[0]?.kind ?? KINDS[0]
+  const zones = draft.zones
+  const unusedZones = zoneKinds.filter((k) => !zones.some((z) => z.kind === k))
 
   function addRule(type: Rule['type']) {
     if (type === 'max_density')
@@ -80,6 +93,9 @@ export default function SpecEditor({
     <form className="spec-editor" onSubmit={submit} noValidate>
       <p className="spec-summary">{summary(draft)}</p>
       <div className="spec-edit-fields">
+        <ReadOnly label="Theme" rows={rows} />
+        <ReadOnly label="Mood" rows={rows} />
+        <ReadOnly label="Tile kit" rows={rows} />
         <Field
           label="Size"
           changed={draft.width !== spec.width || draft.height !== spec.height}
@@ -100,6 +116,28 @@ export default function SpecEditor({
             <span className="muted">tiles</span>
           </div>
         </Field>
+        <Field
+          label="Shape"
+          changed={draft.shape !== spec.shape}
+          errors={errors.shape}
+        >
+          <div className="spec-line">
+            <select
+              className="spec-select"
+              aria-label="Map shape"
+              value={draft.shape}
+              onChange={(e) => set({ shape: e.target.value as Shape })}
+            >
+              {SHAPES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+        </Field>
+        <ReadOnly label="Boundary" rows={rows} />
+        <ReadOnly label="Decor" rows={rows} />
         <Field
           label="Doors"
           changed={draft.doors !== spec.doors}
@@ -149,6 +187,40 @@ export default function SpecEditor({
                 set({
                   objects: [...objects, { kind: kind as ObjectKind, count: 1 }],
                 })
+              }
+            />
+          )}
+        </Field>
+        <Field
+          label="Zones"
+          stack
+          changed={!same(draft.zones, spec.zones)}
+          errors={errors.zones}
+        >
+          {zones.map((z, i) => (
+            <div className="spec-line" key={z.kind}>
+              <span className="spec-name">{plain(z.kind)}</span>
+              <NumberInput
+                label={`${plain(z.kind)} zone count`}
+                value={z.count}
+                onChange={(count) =>
+                  set({
+                    zones: zones.map((y, j) => (j === i ? { ...y, count } : y)),
+                  })
+                }
+              />
+              <RemoveButton
+                label={`Remove ${plain(z.kind)} zone`}
+                onClick={() => set({ zones: zones.filter((_, j) => j !== i) })}
+              />
+            </div>
+          ))}
+          {unusedZones.length > 0 && (
+            <AddMenu
+              label="Add a zone"
+              options={unusedZones.map((k) => [k, plain(k)])}
+              onAdd={(kind) =>
+                set({ zones: [...zones, { kind: kind as ZoneKind, count: 1 }] })
               }
             />
           )}
@@ -245,6 +317,17 @@ export default function SpecEditor({
         </p>
       </div>
     </form>
+  )
+}
+
+function ReadOnly({ label, rows }: { label: string; rows: Row[] }) {
+  return (
+    <div role="group" aria-label={label} className="spec-field">
+      <span className="spec-label">{label}</span>
+      <span className="spec-readonly">
+        {rows.find((r) => r.label === label)?.value}
+      </span>
+    </div>
   )
 }
 

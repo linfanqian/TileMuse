@@ -39,7 +39,7 @@ flowchart LR
 ![Editor screen](ui/editor.png)
 
 - **Top bar.** The seed and Regenerate (a new seed means a new layout for the same spec), Undo, and the primary **Export for Tiled** action.
-- **Left rail.** Tabs for Chat and Spec. The Spec tab edits the spec's size, doors, objects (counts, and which kinds), and layout rules. Apply asks first, since the map's edits are lost, then regenerates the map with the same seed. The backend checks the change, and an error shows next to the field to change, with the map kept as it was.
+- **Left rail.** Tabs for Chat and Spec. The Spec tab shows the whole spec and edits its size, shape, doors, objects and zones (counts, and which kinds), and layout rules. The other fields show as text. Add zone offers the zones the spec's kit fills in. Apply asks first, since the map's edits are lost, then regenerates the map with the same seed. The backend checks the change, and an error shows next to the field to change, with the map kept as it was.
 - **Center.** A tool palette (select, erase, floor, wall, door, and one tool per object kind), the map canvas, and a status bar with the hovered tile.
 - **Issues (right).** One card per violation, with the rule, the explanation from the explainer, and a suggested fix. "Show on map" highlights the tile (the red outline on the guard). Passing rules are listed below so the user knows what was checked.
 - **Toast.** An edit that would break a hard rule is reverted immediately and explained. Here, a bookshelf (shown dashed) would have sealed off the door.

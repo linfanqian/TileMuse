@@ -272,6 +272,8 @@ export interface components {
             };
             /** Placeables */
             placeables: components["schemas"]["Placeable"][];
+            /** Zones */
+            zones: ("library" | "shrine" | "armory" | "crypt" | "mine" | "vault" | "house" | "farm_plot" | "pen" | "grove" | "plaza" | "assembly_line" | "server_room" | "locker_room" | "loading_dock" | "storage")[];
         };
         /** DrawnObject */
         DrawnObject: {

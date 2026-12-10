@@ -30,6 +30,7 @@ function editor(error: unknown = null) {
     <SpecEditor
       spec={SPEC}
       seed={7}
+      zoneKinds={['library', 'shrine']}
       busy={false}
       error={error}
       onApply={onApply}
@@ -116,6 +117,7 @@ test('the density shows exactly what is sent', () => {
     <SpecEditor
       spec={{ ...SPEC, rules }}
       seed={7}
+      zoneKinds={['library', 'shrine']}
       busy={false}
       error={null}
       onApply={vi.fn()}
@@ -125,4 +127,40 @@ test('the density shows exactly what is sent', () => {
     'value',
     '24.99',
   )
+})
+
+test('the fields the tab does not edit show as text', () => {
+  editor()
+  for (const [label, value] of [
+    ['Theme', 'library'],
+    ['Mood', 'quiet'],
+    ['Tile kit', 'dungeon'],
+    ['Boundary', 'wall'],
+    ['Decor', 'none'],
+  ]) {
+    const field = screen.getByRole('group', { name: label })
+    expect(field.textContent).toContain(value)
+    expect(field.querySelector('input, select')).toBeNull()
+  }
+})
+
+test('Apply sends the edited shape and zones, adding only the kinds the kit fills in', () => {
+  const onApply = editor()
+  change('Map shape', 'organic')
+  const add = screen.getByLabelText('Add a zone')
+  expect(
+    Array.from(add.querySelectorAll('option:not([disabled])')).map(
+      (o) => o.textContent,
+    ),
+  ).toEqual(['library', 'shrine'])
+  change('Add a zone', 'shrine')
+  change('shrine zone count', '2')
+  change('Add a zone', 'library')
+  fireEvent.click(screen.getByRole('button', { name: 'Remove library zone' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apply and regenerate' }))
+  expect(onApply).toHaveBeenCalledWith({
+    ...SPEC,
+    shape: 'organic',
+    zones: [{ kind: 'shrine', count: 2 }],
+  })
 })

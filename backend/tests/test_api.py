@@ -116,6 +116,7 @@ def test_draw_returns_the_tiles_the_export_uses(make_spec):
     # So the editor can offer what the kit places.
     listed = [p.model_dump(mode="json") for p in placeables("dungeon")]
     assert drawing["placeables"] == listed
+    assert drawing["zones"] == load_tileset().kits["dungeon"].zone_kinds
     grave = next(p for p in drawing["placeables"] if p["kind"] == "grave")
     assert (grave["layer"], grave["size"], len(grave["tiles"])) == ("prop", [1, 2], 2)
 

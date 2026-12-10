@@ -19,6 +19,7 @@ export type Decoration = Placeable & {
 // Each prop kind's width and height in cells, in a kit. A kind missing here covers one cell.
 export type PropSizes = Drawing['prop_sizes']
 export type ObjectKind = Schemas['ObjectKind']
+export type ZoneKind = Schemas['ZoneRequirement']['kind']
 export type Tile = Schemas['Tile']
 export type Ground = Schemas['Ground']
 export type Violation = Schemas['Violation']

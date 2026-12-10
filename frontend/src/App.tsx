@@ -7,6 +7,7 @@ import {
   type GameMap,
   type MapSpec,
   type Violation,
+  type ZoneKind,
 } from './api/client'
 import ConfirmDialog from './features/confirm/ConfirmDialog'
 import Interview, { type InterviewState } from './features/interview/Interview'
@@ -60,6 +61,8 @@ export default function App() {
   )
   const [map, setMap] = useState<GameMap | null>(restored.editor?.map ?? null)
   const [seed, setSeed] = useState<number | null>(restored.editor?.seed ?? null)
+  // The zone kinds the kit fills in, as the editor's drawing lists them.
+  const [zoneKinds, setZoneKinds] = useState<ZoneKind[]>([])
   // True once an edit to the map on screen is kept. A new map from the interview asks first.
   const [edited, setEdited] = useState(restored.editor?.edited ?? false)
   // True while the seed dialog is open, to regenerate the map with a chosen seed.
@@ -357,6 +360,7 @@ export default function App() {
                     key={JSON.stringify(spec)}
                     spec={spec}
                     seed={seed ?? 0}
+                    zoneKinds={zoneKinds}
                     busy={busy}
                     error={specError}
                     onApply={(next) =>
@@ -373,6 +377,7 @@ export default function App() {
               map={map}
               kit={spec.kit}
               onChange={handleEdit}
+              onZoneKinds={setZoneKinds}
               highlight={shown}
             />
             {undone && (
