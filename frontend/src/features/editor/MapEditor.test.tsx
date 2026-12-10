@@ -9,7 +9,7 @@ import {
 import { Profiler, useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as client from '../../api/client'
-import type { Drawing, GameMap, Placeable } from '../../api/client'
+import type { Drawing, GameMap, Placeable, Recipe } from '../../api/client'
 import MapEditor, { NOTICE_MS } from './MapEditor'
 
 vi.mock('../../api/client')
@@ -631,7 +631,7 @@ test('draws the kit tiles under the cells once they arrive', async () => {
   const context = stubCanvas() as { drawImage: ReturnType<typeof vi.fn> }
   vi.mocked(client.drawMap).mockImplementation(async (_, map) => drawingOf(map))
   const { cell } = setup()
-  expect(client.drawMap).toHaveBeenCalledWith('dungeon', start)
+  expect(client.drawMap).toHaveBeenCalledWith('dungeon', start, [])
 
   const canvas = await waitFor(() => {
     const found = mapCanvas()
@@ -663,7 +663,7 @@ test('edits still work over the kit tiles, and each edit is drawn again', async 
   expect(onChange).toHaveBeenCalledTimes(1)
   const [edited] = onChange.mock.lastCall!
   await waitFor(() =>
-    expect(client.drawMap).toHaveBeenLastCalledWith('dungeon', edited),
+    expect(client.drawMap).toHaveBeenLastCalledWith('dungeon', edited, []),
   )
 
   tool('select')
@@ -1729,6 +1729,65 @@ const shrine: Placeable = {
   blocking: true,
   layout: shrineLayout(),
 }
+
+test("zones suggested for the scene list above the kit's, and draw with its recipes", async () => {
+  const recipes: Recipe[] = [
+    {
+      name: 'forge',
+      about: 'a smithy',
+      size: [4, 2],
+      mark: 'grave',
+      pieces: [],
+    },
+  ]
+  const forge: Placeable = {
+    ...shrine,
+    kind: 'forge',
+    suggested: true,
+    layout: {
+      ...shrineLayout(),
+      zones: [{ kind: 'forge', cells: SHRINE_CELLS, reach: [[0, 0]] }],
+    },
+  }
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) => ({
+    ...drawingOf(map),
+    prop_sizes: { grave: [1, 2], work_table: [3, 1] },
+    placeables: [forge, shrine],
+  }))
+  const onChange = vi.fn()
+  render(
+    <MapEditor
+      map={{ ...hall, props: [] }}
+      kit="dungeon"
+      onChange={onChange}
+      recipes={recipes}
+    />,
+  )
+  await waitFor(() =>
+    expect(client.drawMap).toHaveBeenCalledWith(
+      'dungeon',
+      expect.anything(),
+      recipes,
+    ),
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'place' }))
+  const panel = screen.getByRole('dialog', { name: 'Place' })
+  expect(
+    within(panel)
+      .getAllByRole('heading')
+      .map((h) => h.textContent),
+  ).toEqual(['Suggested zones · 1', 'Zones · 1'])
+  // It places as any zone does.
+  fireEvent.click(within(panel).getByRole('button', { name: 'forge' }))
+  const cells = screen.getAllByRole('gridcell')
+  // Its table would land on the wall.
+  fireEvent.click(cells[2 * hall.width + 2])
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.click(cells[0])
+  expect(onChange.mock.lastCall?.[0].zones).toEqual([
+    { kind: 'forge', cells: SHRINE_CELLS, reach: [[0, 0]] },
+  ])
+})
 
 test('a zone places from the panel, and is selected, moved, erased, and ungrouped whole', async () => {
   const room = { ...hall, props: [] }

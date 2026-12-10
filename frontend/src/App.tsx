@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   exportMap,
   generate,
+  suggestRecipes,
   validate,
   type Explanation,
   type GameMap,
@@ -67,6 +68,10 @@ const sameProblem = (v: Violation) =>
   JSON.stringify([v.code, v.x, v.y, v.details.kind])
 
 // Composes the features. Features never import each other; shared state lives here.
+// Whether two specs describe the same scene, so zones suggested for one suit the other.
+const sameScene = (a: MapSpec, b: MapSpec) =>
+  a.kit === b.kit && a.theme === b.theme && a.mood === b.mood
+
 export default function App() {
   // The work saved before the page was last closed or reloaded. Read once, on the first render.
   const [restored] = useState(loadSession)
@@ -87,7 +92,9 @@ export default function App() {
   const [applied, setApplied] = useState<MapSpec | null>(null)
   // The interview's finished spec, while it differs from the map's: the Spec tab offers it.
   // A zone's size left unset is sent as null by the interview and left out by the Spec tab.
-  const plainSpec = (v: MapSpec) => JSON.stringify(v, (_, x) => x ?? undefined)
+  // The interview doesn't suggest zones, so they don't count as a change.
+  const plainSpec = (v: MapSpec) =>
+    JSON.stringify({ ...v, recipes: undefined }, (_, x) => x ?? undefined)
   const pending =
     spec &&
     interviewState.spec &&
@@ -195,19 +202,34 @@ export default function App() {
     setBusy(true)
     setActionError(null)
     setSpecError(null)
+    // Suggested zones belong to a scene, so a new kit, theme, or mood asks for new ones,
+    // alongside making the map. Without them, the editor offers the kit's zones alone.
+    const target = {
+      ...nextSpec,
+      recipes: spec && sameScene(spec, nextSpec) ? (spec.recipes ?? []) : [],
+    }
+    const suggested = target.recipes.length
+      ? null
+      : suggestRecipes(target).catch(() => [])
     try {
       const nextSeed = chosen ?? randomSeed()
-      const result = await generate(nextSpec, nextSeed)
+      const result = await generate(target, nextSeed)
       if (mine !== current.current) return
       // Only now is the old map replaced, so a failed Generate keeps its pending replies.
       latest.current += 1
       setChecking(false) // The old map's check no longer holds up edits.
-      setSpec(nextSpec)
+      setSpec(target)
+      // Only onto this map's spec: a later map, or Start over, has moved on.
+      void suggested?.then(
+        (recipes) =>
+          recipes.length &&
+          setSpec((s) => (s === target ? { ...target, recipes } : s)),
+      )
       if (fromSpec) {
         // Ahead of the interview's own report, so the Spec tab doesn't take the old spec as
         // changed in the interview.
-        setApplied(nextSpec)
-        setInterviewState((s) => ({ ...s, draft: nextSpec, spec: nextSpec }))
+        setApplied(target)
+        setInterviewState((s) => ({ ...s, draft: target, spec: target }))
       }
       setSeed(nextSeed)
       setMap(result.map)
@@ -496,6 +518,7 @@ export default function App() {
               onRedo={redo}
               canRedo={canRedo}
               onZoneKinds={setZoneKinds}
+              recipes={spec.recipes}
               highlight={shown}
             />
             {undone && (

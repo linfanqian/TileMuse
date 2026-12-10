@@ -21,6 +21,7 @@ const SPEC: MapSpec = {
   doors: 1,
   objects: [],
   rules: [],
+  recipes: [],
 }
 
 const SESSION: Session = {

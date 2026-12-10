@@ -118,7 +118,7 @@ def _zoned(spec: MapSpec, game_map: GameMap, zones: list[Zone]) -> GameMap:
     }
     kept: list[MapZone] = []
     for zone in zones:
-        entry = tileset.zone(spec.kit, zone.kind)
+        entry = tileset.zone(spec.kit, zone.kind, spec.recipes)
         rect = set(_shaped(spec, zone))
         if entry.fill in ("house", "pen"):
             home = next((b for b in game_map.buildings if set(_cells(b)) <= rect), None)
@@ -492,7 +492,7 @@ def _furnish_zones(
     reach without them, leave a blocking object or a mark with no reachable cell beside it, or
     fill the map past its max_density. Marks go last."""
     tileset = load_tileset()
-    entries = [tileset.zone(spec.kit, z.kind) for z in zones]
+    entries = [tileset.zone(spec.kit, z.kind, spec.recipes) for z in zones]
     if not any(e.fill == "arrange" for e in entries):
         return []
     sizes = tileset.prop_sizes(spec.kit)
@@ -500,7 +500,7 @@ def _furnish_zones(
     props = [
         (prop, prop.kind == entry.mark)
         for zone in arranged
-        for entry in [tileset.zone(spec.kit, zone.kind)]
+        for entry in [tileset.zone(spec.kit, zone.kind, spec.recipes)]
         for prop in _arrange(zone, entry, sizes, rng)
     ]
     blocking = tileset.blocking_props(spec.kit)
@@ -638,13 +638,14 @@ def _piece_spots(
 
 def _fill(spec: MapSpec, kind: str) -> str:
     """How a zone of this kind fills in, in the spec's kit."""
-    return load_tileset().zone(spec.kit, kind).fill
+    return load_tileset().zone(spec.kit, kind, spec.recipes).fill
 
 
 def _shaped(spec: MapSpec, zone: Zone) -> list[Cell]:
     """The cells of its box a zone covers, by its kit's shape for it."""
     cells = _cells(zone)
-    if load_tileset().zone(spec.kit, zone.kind).shape == "box" or min(zone.width, zone.height) < 3:
+    shape = load_tileset().zone(spec.kit, zone.kind, spec.recipes).shape
+    if shape == "box" or min(zone.width, zone.height) < 3:
         return cells
     right, bottom = zone.x + zone.width - 1, zone.y + zone.height - 1
     return [(x, y) for x, y in cells if x not in (zone.x, right) or y not in (zone.y, bottom)]
@@ -670,7 +671,7 @@ def _place_zones(
     farms: set[Cell] = set()
     zones: list[Zone] = []
     missing = 0
-    wanted = [(z.kind, *z.size(spec.kit)) for z in spec.zones for _ in range(z.count)]
+    wanted = [(z.kind, *z.size(spec.kit, spec.recipes)) for z in spec.zones for _ in range(z.count)]
     for kind, zone_w, zone_h in sorted(wanted, key=lambda z: -z[1] * z[2]):
         spots = [
             (x, y)

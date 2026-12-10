@@ -6,14 +6,15 @@ validator's job.
 
 import math
 from collections import Counter
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self, get_args
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from app.kits import kit_names, read_kits, zone_size
-from app.models import MAX_SIZE, Boundary
+from app.models import MAX_SIZE, Boundary, PropKind
 
 
 class ObjectKind(StrEnum):
@@ -37,15 +38,106 @@ class ObjectRequirement(BaseModel):
 ZoneKind = Literal[kit_names("zones")]
 
 
+Label = Annotated[str, Field(min_length=1, max_length=200)]
+
+# Where an arranged zone's pieces go: along its top row, down the column through its mark or at
+# that column's top or bottom end, in rows and columns over it, in its four corners, either side
+# of its mark, or anywhere in it.
+Placement = Literal[
+    "top_row",
+    "column",
+    "column_top",
+    "column_bottom",
+    "rows",
+    "corners",
+    "beside_mark",
+    "scatter",
+]
+
+
+class ZonePiece(BaseModel):
+    """Props an arranged zone lays out, each of a kind picked from `kinds`: a seeded number of
+    them between the two `count`s, or as many as fit, with `gap` cells between them."""
+
+    kinds: list[PropKind] = Field(min_length=1)
+    place: Placement
+    count: tuple[Annotated[int, Field(ge=1)], Annotated[int, Field(ge=1)]] | None = None
+    gap: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def check_count(self) -> Self:
+        if self.place == "scatter" and self.count is None:
+            raise ValueError("scattered pieces need a count")
+        if self.count and self.count[0] > self.count[1]:
+            raise ValueError(f"count {list(self.count)} runs backward")
+        return self
+
+
+ZoneSize = tuple[Annotated[int, Field(ge=1, le=32)], Annotated[int, Field(ge=1, le=32)]]
+
+
+# Most zones the LLM suggests for a scene.
+MAX_RECIPES = 4
+# A suggested zone's kind: lower-case words joined by underscores, as the kits name theirs.
+RecipeName = Annotated[str, StringConstraints(pattern=r"^[a-z]+(_[a-z]+)*$", max_length=30)]
+# A suggested zone's width or height. Its size is fixed, so it is kept small enough to place.
+RecipeSide = Annotated[int, Field(ge=2, le=10)]
+
+
+class Recipe(BaseModel):
+    """A zone the LLM suggests for the scene, laid out as a kit's arranged zone is: props of the
+    spec's kit, its mark in the middle and its pieces around it. The LLM never places them."""
+
+    name: RecipeName
+    about: Label
+    size: tuple[RecipeSide, RecipeSide]
+    mark: PropKind
+    pieces: Annotated[list[ZonePiece], Field(max_length=6)] = []
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, name: str) -> str:
+        if name in get_args(ZoneKind):
+            raise ValueError(f"{name} is a kit's zone kind")
+        return name
+
+    def kinds(self) -> list[str]:
+        """Every prop kind it lays out, its mark first."""
+        return [self.mark, *(k for p in self.pieces for k in p.kinds)]
+
+
+def check_recipes(kit: str, recipes: Sequence[Recipe]) -> None:
+    """Raises ValueError unless each recipe has a name of its own and only the kit's props."""
+    names = [r.name for r in recipes]
+    if len(set(names)) != len(names):
+        raise ValueError("each recipe needs a name of its own")
+    props = read_kits()[kit].get("props") or {}
+    for recipe in recipes:
+        foreign = sorted(set(recipe.kinds()) - props.keys())
+        if foreign:
+            raise ValueError(
+                f"{recipe.name} uses props the {kit} kit has none of: {', '.join(foreign)}"
+            )
+
+
 class ZoneRequirement(BaseModel):
+    """A zone a spec asks for: one a kit has."""
+
     kind: ZoneKind
     count: int = Field(ge=1, le=8)
     width: int | None = Field(default=None, ge=1, le=32)
     height: int | None = Field(default=None, ge=1, le=32)
 
-    def size(self, kit: str) -> tuple[int, int]:
-        default_w, default_h = zone_size(kit, self.kind)
+    def size(self, kit: str, recipes: Sequence[Recipe] = ()) -> tuple[int, int]:
+        recipe = next((r for r in recipes if r.name == self.kind), None)
+        default_w, default_h = recipe.size if recipe else zone_size(kit, self.kind)
         return self.width or default_w, self.height or default_h
+
+
+class RecipeZone(ZoneRequirement):
+    """A zone a kit has, or one of the spec's recipes, which only a zone's own layout asks for."""
+
+    kind: ZoneKind | RecipeName  # type: ignore[assignment]
 
 
 def _rule_type(name: str) -> Any:
@@ -82,13 +174,13 @@ LayoutRule = Annotated[MaxDensityRule | MinDistanceRule, Field(discriminator="ty
 
 
 # Field constraints shared by MapSpec and SpecDraft.
-Label = Annotated[str, Field(min_length=1, max_length=200)]
 Size = Annotated[int, Field(ge=4, le=MAX_SIZE)]
 Doors = Annotated[int, Field(ge=1, le=8)]
 # Each kind once. Rules: one max_density, and one min_distance per unordered pair of kinds,
 # a kind with itself included. These also bound a draft, which isn't checked for repeats.
 Objects = Annotated[list[ObjectRequirement], Field(max_length=len(ObjectKind))]
 Zones = Annotated[list[ZoneRequirement], Field(max_length=len(get_args(ZoneKind)))]
+Recipes = Annotated[list[Recipe], Field(max_length=MAX_RECIPES)]
 Rules = Annotated[
     list[LayoutRule], Field(max_length=1 + len(ObjectKind) * (len(ObjectKind) + 1) // 2)
 ]
@@ -161,9 +253,17 @@ class MapSpec(BaseModel):
     objects: Objects = []
     zones: Zones = []
     rules: Rules = []
+    # Zones the LLM suggests for the scene, which the editor places as it does the kit's.
+    recipes: Recipes = []
 
     @model_validator(mode="after")
     def check_consistency(self) -> Self:
+        check_recipes(self.kit, self.recipes)
+        names = [r.name for r in self.recipes]
+        # Only a LayoutSpec's zones may name a recipe.
+        unknown = sorted({z.kind for z in self.zones} - {*get_args(ZoneKind), *names})
+        if unknown:
+            raise _conflict("zones", f"no kit or recipe has these zones: {', '.join(unknown)}")
         dupes = [kind for kind, n in Counter(o.kind for o in self.objects).items() if n > 1]
         if dupes:
             raise _conflict(
@@ -186,7 +286,7 @@ class MapSpec(BaseModel):
                 "zones", f"each zone kind may appear once in zones: {', '.join(zone_dupes)}"
             )
         for zone in self.zones:
-            zone_w, zone_h = zone.size(self.kit)
+            zone_w, zone_h = zone.size(self.kit, self.recipes)
             # A zone keeps a ring of floor around it, and that ring stays off the cells just
             # inside the walls, where the doors' entrances are.
             if zone_w > self.width - 6 or zone_h > self.height - 6:
@@ -195,7 +295,7 @@ class MapSpec(BaseModel):
                     f"a {zone_w}x{zone_h} {zone.kind} does not fit in a "
                     f"{self.width}x{self.height} map",
                 )
-        zone_area = sum(z.count * math.prod(z.size(self.kit)) for z in self.zones)
+        zone_area = sum(z.count * math.prod(z.size(self.kit, self.recipes)) for z in self.zones)
         if total + zone_area > interior:
             raise _conflict(
                 "objects",
@@ -236,6 +336,12 @@ class MapSpec(BaseModel):
                         "rules", f"min_distance of {rule.tiles} exceeds the room's {max_distance}"
                     )
         return self
+
+
+class LayoutSpec(MapSpec):
+    """A spec for one zone's own layout, which may be one of its recipes."""
+
+    zones: Annotated[list[RecipeZone], Field(max_length=1)] = []  # type: ignore[assignment]
 
 
 class SpecDraft(BaseModel):

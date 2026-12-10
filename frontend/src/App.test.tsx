@@ -27,6 +27,7 @@ const SPEC: client.MapSpec = {
   doors: 1,
   objects: [],
   rules: [],
+  recipes: [],
 }
 
 beforeEach(() => {
@@ -35,6 +36,8 @@ beforeEach(() => {
   localStorage.clear()
   // The editor falls back to colored cells, which these tests read.
   vi.mocked(client.drawMap).mockRejectedValue(new Error('no drawing in tests'))
+  // No LLM in tests, so no zones are suggested.
+  vi.mocked(client.suggestRecipes).mockResolvedValue([])
   // One turn settles every field, so Generate map unlocks after the first idea.
   vi.mocked(client.interview).mockResolvedValue({
     type: 'done',
@@ -130,8 +133,54 @@ test('an idea becomes a map with its issues', async () => {
   expect(client.generate).toHaveBeenCalledWith(SPEC, expect.any(Number))
   // The editor asks for the map drawn with the spec's kit, once its effect has run.
   await waitFor(() =>
-    expect(client.drawMap).toHaveBeenCalledWith(SPEC.kit, expect.anything()),
+    expect(client.drawMap).toHaveBeenCalledWith(
+      SPEC.kit,
+      expect.anything(),
+      [],
+    ),
   )
+})
+
+const FORGE: client.Recipe = {
+  name: 'forge',
+  about: 'a smithy',
+  size: [5, 4],
+  mark: 'anvil',
+  pieces: [],
+}
+
+test('zones suggested for the scene are kept with its spec, and the editor offers them', async () => {
+  vi.mocked(client.suggestRecipes).mockResolvedValue([FORGE])
+  await generateMap()
+  expect(client.suggestRecipes).toHaveBeenCalledWith(SPEC)
+  await waitFor(() =>
+    expect(client.drawMap).toHaveBeenLastCalledWith(
+      SPEC.kit,
+      expect.anything(),
+      [FORGE],
+    ),
+  )
+  // A new map of the same scene keeps them, without asking again.
+  replaceMap()
+  await waitFor(() => expect(client.generate).toHaveBeenCalledTimes(2))
+  expect(client.generate).toHaveBeenLastCalledWith(
+    { ...SPEC, recipes: [FORGE] },
+    expect.any(Number),
+  )
+  expect(client.suggestRecipes).toHaveBeenCalledTimes(1)
+})
+
+test("a failed suggestion leaves the editor the kit's zones alone", async () => {
+  vi.mocked(client.suggestRecipes).mockRejectedValue(new Error('no LLM'))
+  await generateMap()
+  await waitFor(() =>
+    expect(client.drawMap).toHaveBeenCalledWith(
+      SPEC.kit,
+      expect.anything(),
+      [],
+    ),
+  )
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('going back to the interview keeps the chat', async () => {

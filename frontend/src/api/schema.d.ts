@@ -96,6 +96,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Recipes
+         * @description Zones the LLM suggests for the spec's scene, each of which lays out in its kit. None
+         *     without an API key, or when the LLM fails: the editor then offers only the kit's zones.
+         */
+        post: operations["suggest_recipes_api_recipes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/zone": {
         parameters: {
             query?: never;
@@ -260,6 +281,11 @@ export interface components {
              */
             kit: "dungeon" | "town" | "farm" | "factory";
             map: components["schemas"]["GameMap"];
+            /**
+             * Recipes
+             * @default []
+             */
+            recipes: components["schemas"]["Recipe"][];
         };
         /**
          * DrawResult
@@ -518,6 +544,11 @@ export interface components {
              * @default []
              */
             rules: (components["schemas"]["MaxDensityRule"] | components["schemas"]["MinDistanceRule"])[];
+            /**
+             * Recipes
+             * @default []
+             */
+            recipes: components["schemas"]["Recipe"][];
         };
         /**
          * MapZone
@@ -627,6 +658,8 @@ export interface components {
             layout?: components["schemas"]["GameMap"] | null;
             /** Zone */
             zone?: string | null;
+            /** Suggested */
+            suggested?: boolean | null;
         };
         /**
          * Prop
@@ -658,6 +691,36 @@ export interface components {
             reason: string;
             /** Suggestions */
             suggestions: string[];
+        };
+        /**
+         * Recipe
+         * @description A zone the LLM suggests for the scene, laid out as a kit's arranged zone is: props of the
+         *     spec's kit, its mark in the middle and its pieces around it. The LLM never places them.
+         */
+        Recipe: {
+            /** Name */
+            name: string;
+            /** About */
+            about: string;
+            /** Size */
+            size: [
+                number,
+                number
+            ];
+            /**
+             * Mark
+             * @enum {string}
+             */
+            mark: "grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "archery_target" | "bow" | "pickaxe" | "pitchfork" | "axe" | "orange_tree" | "tall_tree" | "carrot_crate" | "turnip_crate" | "corn_crate" | "tomato_crate" | "cabbage_crate" | "carrot" | "corn" | "tomato" | "trough" | "feed_trough" | "watering_can" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "cart" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister";
+            /**
+             * Pieces
+             * @default []
+             */
+            pieces: components["schemas"]["ZonePiece"][];
+        };
+        /** RecipesRequest */
+        RecipesRequest: {
+            spec: components["schemas"]["MapSpec"];
         };
         /**
          * SpecDraft
@@ -742,6 +805,30 @@ export interface components {
              */
             blocking: boolean;
         };
+        /**
+         * ZonePiece
+         * @description Props an arranged zone lays out, each of a kind picked from `kinds`: a seeded number of
+         *     them between the two `count`s, or as many as fit, with `gap` cells between them.
+         */
+        ZonePiece: {
+            /** Kinds */
+            kinds: ("grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "archery_target" | "bow" | "pickaxe" | "pitchfork" | "axe" | "orange_tree" | "tall_tree" | "carrot_crate" | "turnip_crate" | "corn_crate" | "tomato_crate" | "cabbage_crate" | "carrot" | "corn" | "tomato" | "trough" | "feed_trough" | "watering_can" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "cart" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister")[];
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "top_row" | "column" | "column_top" | "column_bottom" | "rows" | "corners" | "beside_mark" | "scatter";
+            /** Count */
+            count?: [
+                number,
+                number
+            ] | null;
+            /**
+             * Gap
+             * @default 0
+             */
+            gap: number;
+        };
         /** ZoneRequest */
         ZoneRequest: {
             /**
@@ -759,7 +846,10 @@ export interface components {
             /** Height */
             height: number;
         };
-        /** ZoneRequirement */
+        /**
+         * ZoneRequirement
+         * @description A zone a spec asks for: one a kit has.
+         */
         ZoneRequirement: {
             /**
              * Kind
@@ -923,6 +1013,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_recipes_api_recipes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recipe"][];
                 };
             };
             /** @description Validation Error */

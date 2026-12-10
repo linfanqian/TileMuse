@@ -22,6 +22,7 @@ const SPEC: MapSpec = {
     { type: 'max_density', max: 0.2 },
     { type: 'min_distance', a: 'guard', b: 'player_spawn', tiles: 5 },
   ],
+  recipes: [],
 }
 
 function editor(error: unknown = null, pending: MapSpec | null = null) {

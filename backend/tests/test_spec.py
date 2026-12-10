@@ -4,7 +4,15 @@ import anthropic
 import pytest
 from pydantic import ValidationError
 
-from app.spec import MapSpec, MaxDensityRule, MinDistanceRule, ObjectKind, SpecDraft, SpecField
+from app.spec import (
+    LayoutSpec,
+    MapSpec,
+    MaxDensityRule,
+    MinDistanceRule,
+    ObjectKind,
+    SpecDraft,
+    SpecField,
+)
 
 FULL_SPEC = {
     "theme": "abandoned library",
@@ -164,7 +172,9 @@ def test_rejects_repeated_rules(make_spec, rules):
 
 
 def test_draft_and_spec_fields_match():
-    assert list(SpecDraft.model_fields) == list(MapSpec.model_fields) == list(get_args(SpecField))
+    # A spec's recipes come after the interview, from the LLM's suggestions.
+    assert list(SpecDraft.model_fields) == list(get_args(SpecField))
+    assert list(MapSpec.model_fields) == [*get_args(SpecField), "recipes"]
 
 
 def test_empty_draft_is_missing_every_field():
@@ -264,3 +274,55 @@ def test_a_conflict_names_the_field_to_change(change, field):
     [error] = e.value.errors()
     assert error["type"] == "spec_conflict"
     assert error["ctx"] == {"field": field}
+
+
+FORGE = {
+    "name": "forge",
+    "about": "a smithy",
+    "size": [5, 4],
+    "mark": "anvil",
+    "pieces": [
+        {"kinds": ["barrel"], "place": "corners"},
+        {"kinds": ["sword", "spear"], "place": "scatter", "count": [1, 2]},
+    ],
+}
+
+
+def test_a_spec_keeps_recipes_of_its_kit_s_props(make_spec):
+    (recipe,) = make_spec(recipes=[FORGE]).recipes
+    assert (recipe.name, recipe.kinds()) == ("forge", ["anvil", "barrel", "sword", "spear"])
+
+
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        ({"mark": "archery_target"}, "the dungeon kit has none of: archery_target"),
+        ({"pieces": [{"kinds": ["well", "conveyor"], "place": "top_row"}]}, "none of: conveyor"),
+        ({"pieces": [{"kinds": ["barrel"], "place": "around"}]}, "place"),
+        ({"pieces": [{"kinds": ["barrel"], "place": "scatter"}]}, "scattered pieces need a count"),
+        ({"pieces": [{"kinds": [], "place": "corners"}]}, "at least 1 item"),
+        ({"name": "shrine"}, "shrine is a kit's zone kind"),
+        ({"name": "Forge Room"}, "should match pattern"),
+        ({"size": [1, 4]}, "greater than or equal to 2"),
+        ({"size": [5, 11]}, "less than or equal to 10"),
+        ({"mark": None}, "mark"),
+    ],
+)
+def test_rejects_a_recipe_the_kit_cannot_lay_out(make_spec, change, error):
+    with pytest.raises(ValidationError, match=error):
+        make_spec(recipes=[{**FORGE, **change}])
+
+
+def test_rejects_recipes_that_share_a_name(make_spec):
+    with pytest.raises(ValidationError, match="a name of its own"):
+        make_spec(recipes=[FORGE, {**FORGE, "about": "another"}])
+
+
+def test_only_a_zone_s_own_layout_asks_for_a_recipe(make_spec):
+    zones = [{"kind": "forge", "count": 1}]
+    with pytest.raises(ValidationError, match="zones"):
+        make_spec(recipes=[FORGE], zones=zones)
+    spec = LayoutSpec(**{**make_spec(recipes=[FORGE]).model_dump(), "zones": zones})
+    assert spec.zones[0].size(spec.kit, spec.recipes) == (5, 4)
+    with pytest.raises(ValidationError, match="no kit or recipe has these zones: forge"):
+        LayoutSpec(**{**make_spec().model_dump(), "zones": zones})
