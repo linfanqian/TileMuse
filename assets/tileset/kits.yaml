@@ -7,8 +7,7 @@
 # A prop covers as many cells as its tile's footprint, from its top-left cell, and blocks on
 # every one of them where its catalog entry is `blocking`.
 # Zones are the areas the generator lays a scene out in. `fill` is how one fills in: house, pen
-# (a fence around animals), tilled (rows of crops), grove (trees), landmark (a plaza around
-# one), or arrange (props); `size` is its width and height when the spec doesn't give them, and
+# (a fence around animals), tilled (rows of crops), grove (trees), or arrange (props); `size` is its width and height when the spec doesn't give them, and
 # `about` describes it to the LLM. A zone named in two kits fills in the same way in both. A
 # spec may ask for a zone its kit doesn't list, which takes room but draws as plain ground.
 # `shape: rounded` leaves out its box's four corners, once it is 3 by 3 or more.
@@ -229,14 +228,13 @@ town:
     berry_bush: berry_bush
     log: log
     boulder: boulder
-    signpost: signpost
-    notice_board: notice_board
   # How often each decor is picked, against 1 for decor not listed here.
   decor_weights: {sprout: 3, weeds: 3, rocks: 2, pine: 2, bush: 3}
-  # The decor a plaza is built around, and what stands for it in a map. It isn't scattered.
-  landmarks: [signpost, notice_board]
   # Pieces only the town's arranged zones lay out.
   props:
+    signpost: signpost
+    cart: cart
+    round_bush: bush_round
     well: well
     archery_target: archery_target
     bow: bow
@@ -269,12 +267,16 @@ town:
         shape: rounded
         about: a grove of trees
       plaza:
-        fill: landmark
+        fill: arrange
         size: [4, 4]
         smallest: [3, 3]
         largest: [8, 8]
         shape: rounded
-        about: a plaza around a landmark
+        about: a plaza around a signpost, with carts beside it and bushes around
+        mark: signpost
+        pieces:
+          - {kinds: [cart], place: beside_mark}
+          - {kinds: [round_bush], place: scatter, count: [3, 6], gap: 1}
     well_yard:
       fill: arrange
       size: [5, 4]
@@ -397,14 +399,13 @@ farm:
     berry_bush: berry_bush
     log: log
     boulder: boulder
-    signpost: signpost
-    notice_board: notice_board
   # How often each decor is picked, against 1 for decor not listed here.
   decor_weights: {sprout: 3, weeds: 3, rocks: 2, pine: 2, bush: 3}
-  # The decor a plaza is built around, and what stands for it in a map. It isn't scattered.
-  landmarks: [signpost, notice_board]
   # Pieces only the farm's arranged zones lay out.
   props:
+    signpost: signpost
+    cart: cart
+    round_bush: bush_round
     barrel: farm_barrel
     carrot_crate: carrot_crate
     turnip_crate: turnip_crate

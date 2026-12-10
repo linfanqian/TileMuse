@@ -108,10 +108,10 @@ TilledPiece = Literal["t", "v", "b", "l", "h", "r", "single"]
 # The fence posts on the left and the right of a pen's gate.
 GatePost = Literal["left", "right"]
 
-# How a zone fills in: a house, a pen of animals, tilled rows of crops, a grove of trees, a
-# plaza around a landmark, or props arranged around a mark. The generator and validator know
+# How a zone fills in: a house, a pen of animals, tilled rows of crops, a grove of trees, or
+# props arranged around a mark. The generator and validator know
 # only these; zones are named in data.
-ZoneFill = Literal["house", "pen", "tilled", "grove", "landmark", "arrange"]
+ZoneFill = Literal["house", "pen", "tilled", "grove", "arrange"]
 # The cells of its box a zone covers: all of them, or all but the four corners.
 ZoneShape = Literal["box", "rounded"]
 # The kit field each fill draws its pieces from.
@@ -120,7 +120,6 @@ FILL_PIECES: dict[ZoneFill, str] = {
     "pen": "animals",
     "tilled": "tilled",
     "grove": "decor",
-    "landmark": "landmarks",
     "arrange": "props",
 }
 
@@ -196,11 +195,9 @@ class ThemeKit(BaseModel):
     gate_posts: dict[GatePost, str] = {}
     animals: dict[AnimalKind, str] = {}
     # Scattered decor; the generator places only the kinds a kit has tiles for. Decor blocks
-    # where its entry does, and is picked as often as its weight, 1 if it has none. Landmarks
-    # are what a plaza is built around, and aren't scattered.
+    # where its entry does, and is picked as often as its weight, 1 if it has none.
     decor: dict[DecorKind, str] = {}
     decor_weights: dict[DecorKind, Annotated[int, Field(ge=1)]] = {}
-    landmarks: list[DecorKind] = []
     # Furniture and scenery that may cover several cells: its tile's footprint is how many, from
     # the prop's top-left cell, and it blocks where its entry does.
     props: dict[PropKind, str] = {}
@@ -281,9 +278,9 @@ class ThemeKit(BaseModel):
 
     @model_validator(mode="after")
     def check_decor_roles(self) -> Self:
-        for kind in (*self.decor_weights, *self.landmarks):
+        for kind in self.decor_weights:
             if kind not in self.decor:
-                raise ValueError(f"{kind} has a weight or is a landmark, but no decor tile")
+                raise ValueError(f"{kind} has a weight, but no decor tile")
         return self
 
     @field_validator("doors")

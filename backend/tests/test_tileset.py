@@ -316,13 +316,15 @@ def test_decor_cant_use_a_wall_s_tile():
         )
 
 
-def test_decor_weights_and_landmarks_need_a_decor_tile():
-    decor = {"sprout": "decor", "signpost": "object"}
-    good = kit(decor=decor, decor_weights={"sprout": 3}, landmarks=["signpost"])
+def test_decor_weights_need_a_decor_tile():
+    decor = {"sprout": "decor", "pine": "object"}
+    good = kit(decor=decor, decor_weights={"sprout": 3})
     Tileset(catalog=catalog(*tiles()), kits={"dungeon": good})
-    for extra in ({"decor_weights": {"pine": 2}}, {"landmarks": ["notice_board"]}):
-        with pytest.raises(ValidationError, match="but no decor tile"):
-            Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(decor=decor, **extra)})
+    with pytest.raises(ValidationError, match="but no decor tile"):
+        Tileset(
+            catalog=catalog(*tiles()),
+            kits={"dungeon": kit(decor=decor, decor_weights={"weeds": 2})},
+        )
     with pytest.raises(ValidationError):
         Tileset(
             catalog=catalog(*tiles()),
@@ -365,21 +367,20 @@ def grove(fill: str = "grove") -> dict[str, Any]:
 
 
 def test_a_zone_needs_the_pieces_it_fills_in_with():
-    decor = {"pine": "object", "signpost": "object"}
+    decor = {"pine": "object"}
     ThemeKit(**kit(decor=decor, zones=grove()))
     with pytest.raises(ValidationError, match="grove fills in as grove, but the kit has no decor"):
         ThemeKit(**kit(zones=grove()))
-    with pytest.raises(ValidationError, match="but the kit has no landmarks"):
-        ThemeKit(**kit(decor=decor, zones=grove("landmark")))
-    ThemeKit(**kit(decor=decor, landmarks=["signpost"], zones=grove("landmark")))
+    with pytest.raises(ValidationError, match="but the kit has no animals"):
+        ThemeKit(**kit(decor=decor, zones=grove("pen")))
 
 
 def test_a_zone_fills_in_the_same_way_in_every_kit_that_lists_it():
-    decor = {"pine": "object", "signpost": "object"}
+    decor = {"pine": "object"}
     trees = kit(decor=decor, zones=grove())
-    signs = kit(decor=decor, landmarks=["signpost"], zones=grove("landmark"))
-    with pytest.raises(ValidationError, match="town kit: zone grove fills in as landmark"):
-        Tileset(catalog=catalog(*tiles()), kits={"dungeon": trees, "town": signs})
+    pens = kit(decor=decor, animals={"sheep": "pine"}, zones=grove("pen"))
+    with pytest.raises(ValidationError, match="town kit: zone grove fills in as pen"):
+        Tileset(catalog=catalog(*tiles()), kits={"dungeon": trees, "town": pens})
 
 
 def test_a_kit_without_a_zone_takes_it_from_the_first_kit_that_lists_it():

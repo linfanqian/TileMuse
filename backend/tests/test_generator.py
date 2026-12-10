@@ -926,9 +926,7 @@ def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, 
         assert game_map.tiles[d.y][d.x] == Tile.FLOOR
         assert cell not in bare and cell not in taken
         zone = next((z for z in zones if cell in _shaped(spec, z)), None)
-        assert zone is None or zone.kind in ("grove", "plaza")
-        if zone and zone.kind == "plaza":
-            assert d.kind in ("signpost", "notice_board")
+        assert zone is None or zone.kind == "grove"
     blocked = {(o.x, o.y) for o in game_map.objects if o.kind in BLOCKING_KINDS}
     blocked |= building_walls(game_map.buildings)
     plain = game_map.model_copy(update={"decor": []})
@@ -942,7 +940,7 @@ def test_decor_keeps_off_paths_and_things_and_cuts_no_one_off(make_spec, shape, 
     after = {c for door in doors for c in reachable(game_map.tiles, blocked | trees, door)}
     assert before - trees == after  # Every cell open before is still reachable.
     assert [v for v in validate(game_map, spec) if v.blocking] == []
-    assert validate(game_map, spec) == validate(_landmarks_only(game_map, spec), spec)
+    assert validate(game_map, spec) == validate(game_map.model_copy(update={"decor": []}), spec)
 
 
 def _cells(area):
@@ -954,13 +952,7 @@ def test_lush_decor_keeps_every_exit_and_object_reachable(make_spec, seed):
     # Three doors: decor that splits the map, with a door on each side, must not survive.
     spec = _decor_spec(make_spec, "organic", "lush", doors=3)
     game_map = generate(spec, Random(seed))
-    assert validate(game_map, spec) == validate(_landmarks_only(game_map, spec), spec)
-
-
-def _landmarks_only(game_map, spec):
-    """The map without its decor, but for the landmarks that stand for its plazas."""
-    landmarks = load_tileset().kits[spec.kit].landmarks
-    return game_map.model_copy(update={"decor": [d for d in game_map.decor if d.kind in landmarks]})
+    assert validate(game_map, spec) == validate(game_map.model_copy(update={"decor": []}), spec)
 
 
 def test_fixed_seed_decor(make_spec):
@@ -974,7 +966,7 @@ def test_fixed_seed_decor(make_spec):
     assert first.model_copy(update={"decor": []}) == plain.model_copy(update={"decor": []})
 
 
-GOLDEN_DECOR = (54, ("rocks", 14, 1), ("pine", 11, 18))
+GOLDEN_DECOR = (46, ("bush", 10, 2), ("weeds", 6, 17))
 
 
 def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make_spec):
@@ -983,12 +975,12 @@ def test_density_scales_the_decor_and_none_or_a_kit_without_decor_gets_none(make
         for d in ("sparse", "normal", "lush")
     ]
     assert counts == sorted(counts) and counts[0] < counts[-1]
-    # With none, only groves and plazas fill in.
+    # With none, only groves fill in.
     bare = _decor_spec(make_spec, "organic", "none")
     plain, zones = _generate(bare, Random(1))
-    filled = [set(_shaped(bare, z)) for z in zones if z.kind in ("grove", "plaza")]
+    filled = [set(_shaped(bare, z)) for z in zones if z.kind == "grove"]
     cells = {(d.x, d.y) for d in plain.decor}
-    assert len(filled) == 2 and all(zone & cells for zone in filled)
+    assert len(filled) == 1 and all(zone & cells for zone in filled)
     assert cells <= set().union(*filled)
     dungeon = _decor_spec(make_spec, "organic", "lush", kit="dungeon", boundary="wall")
     assert generate(dungeon, Random(1)).decor == []
@@ -1015,15 +1007,17 @@ def test_decor_is_thicker_by_the_edge_than_by_the_paths(make_spec):
 
 @pytest.mark.parametrize("shape", ["rect", "organic"])
 @pytest.mark.parametrize("seed", range(8))
-def test_each_plaza_gets_a_landmark(make_spec, shape, seed):
+def test_each_plaza_gets_a_signpost_and_pieces_around_it(make_spec, shape, seed):
     spec = _decor_spec(make_spec, shape)
     game_map, zones = _generate(spec, Random(seed))
     (plaza,) = [z for z in zones if z.kind == "plaza"]
-    marks = [d for d in game_map.decor if (d.x, d.y) in _shaped(spec, plaza)]
-    assert [d.kind in ("signpost", "notice_board") for d in marks] == [True]
+    cells = set(_shaped(spec, plaza))
+    kinds = [p.kind for p in game_map.props if (p.x, p.y) in cells]
+    assert kinds.count("signpost") == 1 and len(kinds) >= 3
+    assert not [d for d in game_map.decor if (d.x, d.y) in cells]
 
 
-def test_a_rounded_zone_leaves_out_its_corners_and_a_plaza_has_its_landmark_in_the_middle(
+def test_a_rounded_zone_leaves_out_its_corners_and_a_plaza_has_its_signpost_in_the_middle(
     make_spec,
 ):
     spec = _decor_spec(make_spec, "rect")
@@ -1034,8 +1028,13 @@ def test_a_rounded_zone_leaves_out_its_corners_and_a_plaza_has_its_landmark_in_t
         corners = {(zone.x, zone.y), (right, zone.y), (zone.x, bottom), (right, bottom)}
         assert set(map(tuple, kept.cells)) == set(_cells(zone)) - corners
     (plaza,) = [z for z in zones if z.kind == "plaza"]
-    (mark,) = [d for d in game_map.decor if (d.x, d.y) in _shaped(spec, plaza)]
-    assert (mark.x, mark.y) == (plaza.x + plaza.width // 2, plaza.y + plaza.height // 2)
+    (kept,) = [z for z in game_map.zones if z.kind == "plaza"]
+    i = game_map.zones.index(kept)
+    pieces = [p for p in game_map.props if p.zone == i]
+    # An arranged zone keeps its pieces off the corners its shape leaves out.
+    assert len(pieces) == len([p for p in game_map.props if (p.x, p.y) in _cells(plaza)])
+    (mark,) = [p for p in pieces if p.kind == "signpost"]
+    assert (mark.x, mark.y) == (plaza.x + (plaza.width - 1) // 2, plaza.y + (plaza.height - 1) // 2)
 
 
 DUNGEON_AREAS = ["library", "shrine", "armory", "crypt", "mine", "vault"]
@@ -1223,9 +1222,8 @@ def test_the_map_keeps_each_scene_zone_with_what_fills_it(make_spec, seed):
     i, grove = zones["grove"]
     assert grove.reach == []
     i, plaza = zones["plaza"]
-    landmarks = load_tileset().kits["farm"].landmarks
-    (landmark,) = [d for d in game_map.decor if d.zone == i and d.kind in landmarks]
-    assert plaza.reach[0] == (landmark.x, landmark.y)
+    (mark,) = [p for p in game_map.props if p.zone == i and p.kind == "signpost"]
+    assert plaza.reach[0] == (mark.x, mark.y)
     for d in game_map.decor:
         inside = [j for j, z in enumerate(game_map.zones) if (d.x, d.y) in z.cells]
         assert d.zone == (inside[0] if inside else None)

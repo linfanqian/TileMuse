@@ -265,7 +265,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "sprout" | "weeds" | "mushrooms" | "rocks" | "sunflower" | "pine" | "bush" | "berry_bush" | "log" | "boulder" | "signpost" | "notice_board";
+            kind: "sprout" | "weeds" | "mushrooms" | "rocks" | "sunflower" | "pine" | "bush" | "berry_bush" | "log" | "boulder";
             /** X */
             x: number;
             /** Y */
@@ -672,7 +672,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "archery_target" | "bow" | "pickaxe" | "pitchfork" | "axe" | "orange_tree" | "tall_tree" | "carrot_crate" | "turnip_crate" | "corn_crate" | "tomato_crate" | "cabbage_crate" | "carrot" | "corn" | "tomato" | "trough" | "feed_trough" | "watering_can" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "cart" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister";
+            kind: "grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "signpost" | "cart" | "round_bush" | "archery_target" | "bow" | "pickaxe" | "pitchfork" | "axe" | "orange_tree" | "tall_tree" | "carrot_crate" | "turnip_crate" | "corn_crate" | "tomato_crate" | "cabbage_crate" | "carrot" | "corn" | "tomato" | "trough" | "feed_trough" | "watering_can" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister";
             /** X */
             x: number;
             /** Y */
@@ -711,7 +711,7 @@ export interface components {
              * Mark
              * @enum {string}
              */
-            mark: "grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "archery_target" | "bow" | "pickaxe" | "pitchfork" | "axe" | "orange_tree" | "tall_tree" | "carrot_crate" | "turnip_crate" | "corn_crate" | "tomato_crate" | "cabbage_crate" | "carrot" | "corn" | "tomato" | "trough" | "feed_trough" | "watering_can" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "cart" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister";
+            mark: "grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "signpost" | "cart" | "round_bush" | "archery_target" | "bow" | "pickaxe" | "pitchfork" | "axe" | "orange_tree" | "tall_tree" | "carrot_crate" | "turnip_crate" | "corn_crate" | "tomato_crate" | "cabbage_crate" | "carrot" | "corn" | "tomato" | "trough" | "feed_trough" | "watering_can" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister";
             /**
              * Pieces
              * @default []
@@ -812,7 +812,7 @@ export interface components {
          */
         ZonePiece: {
             /** Kinds */
-            kinds: ("grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "archery_target" | "bow" | "pickaxe" | "pitchfork" | "axe" | "orange_tree" | "tall_tree" | "carrot_crate" | "turnip_crate" | "corn_crate" | "tomato_crate" | "cabbage_crate" | "carrot" | "corn" | "tomato" | "trough" | "feed_trough" | "watering_can" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "cart" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister")[];
+            kinds: ("grave" | "headstone" | "bookshelf" | "table" | "stool" | "well" | "spike_trap" | "blue_potion" | "red_potion" | "anvil" | "barrel" | "sword" | "battle_axe" | "spear" | "war_hammer" | "shield" | "rail" | "rail_top" | "rail_bottom" | "mine_cart" | "rocks" | "rubble" | "railing" | "open_chest" | "mimic" | "signpost" | "cart" | "round_bush" | "archery_target" | "bow" | "pickaxe" | "pitchfork" | "axe" | "orange_tree" | "tall_tree" | "carrot_crate" | "turnip_crate" | "corn_crate" | "tomato_crate" | "cabbage_crate" | "carrot" | "corn" | "tomato" | "trough" | "feed_trough" | "watering_can" | "work_table" | "machine_red" | "machine_orange" | "machine_green" | "conveyor" | "server" | "terminal" | "locker" | "workbench" | "toolbox" | "hazard_barrier" | "crane_hook" | "box_stack" | "gas_tank" | "water_tank" | "canister")[];
             /**
              * Place
              * @enum {string}

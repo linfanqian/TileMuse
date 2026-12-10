@@ -1356,13 +1356,13 @@ entries:
   tags: [information]
   confidence: high
 - id: 189
-  name: notice_board
+  name: cart
   kind: object
   themes: [town]
   blocking: true
-  tags: [information]
+  tags: [vehicle]
   confidence: high
-  note: brown board with a round metal part; could be a cart or a shop sign
+  note: a small wooden cart on a wheel
 - id: 262
   name: wooden_bucket_empty
   kind: object
