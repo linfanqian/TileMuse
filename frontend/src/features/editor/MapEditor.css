@@ -166,17 +166,17 @@
   bottom: calc(100% + 10px);
   left: 50%;
   z-index: 1;
+  width: max-content;
   max-width: calc(100% - 32px);
   margin: 0;
   padding: 6px 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   border: 1px solid #f3b9b4;
   border-radius: 8px;
   background: #fdecea;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
   color: #b3261e;
   transform: translateX(-50%);
+  white-space: normal;
   pointer-events: none;
 }
 
