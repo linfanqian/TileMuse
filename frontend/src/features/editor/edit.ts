@@ -281,17 +281,16 @@ const OUT: Record<Side, [number, number]> = {
 }
 const SIDES = Object.values(OUT)
 
-// Whether anything stands on a cell: an object, animal, building, prop, decor, or crop.
-function occupied(map: GameMap, x: number, y: number, sizes: PropSizes) {
-  const at = (c: Cell) => c.x === x && c.y === y
-  return (
-    objectAt(map, x, y) !== -1 ||
-    animalAt(map, x, y) !== -1 ||
-    buildingAt(map, x, y) !== -1 ||
-    propAt(map, x, y, sizes) !== -1 ||
-    map.decor.some(at) ||
-    map.crops.some(at)
-  )
+// The cells anything stands on, by cellKey: an object, animal, building, prop, decor, or crop.
+function occupied(map: GameMap, sizes: PropSizes): Set<string> {
+  const cells = new Set([
+    ...indexObjects(map).keys(),
+    ...indexBuildings(map).keys(),
+    ...indexProps(map, sizes).keys(),
+  ])
+  for (const { x, y } of [...(map.animals ?? []), ...map.decor, ...map.crops])
+    cells.add(cellKey(x, y))
+  return cells
 }
 
 // Whether a door leads out and has floor inside it.
@@ -508,10 +507,13 @@ function reshapeBox(
   for (const [from, to, was] of moved)
     if (!opens(nextMap, to) || (was && !straight(nextMap, to)))
       return blocked('door', from)
+  let taken: Set<string> | undefined
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
-      if (tiles[y][x] !== map.tiles[y][x] && tiles[y][x] !== 0)
-        if (occupied(map, x, y, sizes)) return blocked('piece', { x, y })
+      if (tiles[y][x] !== map.tiles[y][x] && tiles[y][x] !== 0) {
+        taken ??= occupied(map, sizes)
+        if (taken.has(cellKey(x, y))) return blocked('piece', { x, y })
+      }
   return { map: { ...given, tiles }, blocked: null }
 }
 
