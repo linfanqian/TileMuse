@@ -72,8 +72,12 @@
   margin: auto;
 }
 
+/* One line high whatever it says, so the map above it never moves. */
 .status-strip {
+  position: relative;
   display: flex;
+  height: 41px;
+  white-space: nowrap;
   align-items: center;
   gap: 16px;
   padding: 6px 16px;
@@ -114,12 +118,19 @@
 .status-strip [role='status'] {
   display: flex;
   gap: 16px;
+  min-width: 0;
   margin: 0;
+}
+
+.status-strip [role='status'] span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Zoom controls, at the right end of the status strip. */
 .zoom {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
   margin-left: auto;
@@ -149,9 +160,24 @@
 }
 
 /* Why the last move did nothing. */
+/* Floats over the bottom of the map, so it takes no room, and clicks pass through it. */
 .editor-notice {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 32px);
   margin: 0;
+  padding: 6px 12px;
+  border: 1px solid #f3b9b4;
+  border-radius: 8px;
+  background: #fdecea;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
   color: #b3261e;
+  transform: translateX(-50%);
+  white-space: normal;
+  pointer-events: none;
 }
 
 /* Where a dragged selection would land; red where it can't. */
