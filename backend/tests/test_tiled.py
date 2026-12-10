@@ -566,7 +566,7 @@ def test_the_terrain_sets_match_the_edges_tilemuse_draws(kit_name, seed, make_sp
 
 
 @pytest.mark.parametrize("kit_name", [n for n, k in TILESET.kits.items() if k.forest])
-def test_on_a_forest_map_the_wall_tool_is_a_tree_and_a_door_a_gap(kit_name):
+def test_on_a_forest_map_the_wall_tool_is_a_tree_and_a_door_frames_the_gap(kit_name):
     tools = tool_tiles(kit_name, "forest")
     kit = TILESET.kits[kit_name]
     drawing = draw(room().model_copy(update={"boundary": "forest"}), kit_name)
@@ -574,8 +574,11 @@ def test_on_a_forest_map_the_wall_tool_is_a_tree_and_a_door_a_gap(kit_name):
     assert tools["wall"] == [ENTRIES[kit.forest["bottom"]].id]
     x, y = DOORS["top"]
     assert drawing.walls[y + drawing.shift][x] is None
-    assert tools["door"] == [ENTRIES[kit.grass[0] if kit.grass else kit.floor].id]
-    assert not {"door_bottom", "door_left", "door_right"} & set(tools)
+    gap = ENTRIES[kit.grass[0] if kit.grass else kit.floor].id
+    assert tools["door"] == [ENTRIES[kit.forest["top"]].id, gap, ENTRIES[kit.forest["top"]].id]
+    for side in ("bottom", "left", "right"):
+        wall = ENTRIES[kit.forest[side]].id
+        assert tools[f"door_{side}"] == [wall, gap, wall]
 
 
 @pytest.mark.parametrize("kit_name", [n for n, k in TILESET.kits.items() if k.dirt_edges])

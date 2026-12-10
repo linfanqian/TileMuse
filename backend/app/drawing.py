@@ -314,8 +314,8 @@ def tool_tiles(kit_name: str, boundary: Boundary = "wall") -> dict[str, list[int
     """How each editor tool looks in this kit, on a map with this boundary: the sheet ids it
     draws, left to right. A wall painted inside the room, a top door (its whole opening), a door
     on each other side (`door_bottom`, `door_left`, `door_right`, top to bottom on the sides),
-    and one tile per object kind. An edge without door pieces, like a forest, gives only `door`:
-    the gap it leaves, which shows the ground.
+    and one tile per object kind. An edge without door pieces, like a forest, frames the gap
+    between two of that side's wall tiles (`[wall, gap, wall]`).
     Kits with ground add its brushes, grass, a lone dirt cell, a lone tilled patch, and paving. The
     editor offers those only where they're listed."""
     tileset = load_tileset()
@@ -324,10 +324,17 @@ def tool_tiles(kit_name: str, boundary: Boundary = "wall") -> dict[str, list[int
     entries = {e.name: e for e in tileset.catalog.entries}
     gap = entries[kit.grass[0] if kit.grass else kit.floor].id
     doors = {side: entries[name].parts or [entries[name].id] for side, name in edge.doors.items()}
+
+    def door(side: Side) -> list[int]:
+        if side in doors:
+            return doors[side]
+        wall = _lowest(entries[edge.walls[side]])
+        return [wall, gap, wall]
+
     return {
         "wall": [_lowest(entries[edge.walls["bottom"]])],
-        "door": doors.get("top", [gap]),
-        **{f"door_{side}": doors[side] for side in ("bottom", "left", "right") if side in doors},
+        "door": door("top"),
+        **{f"door_{side}": door(side) for side in ("bottom", "left", "right")},
         **{kind.value: [entries[name].id] for kind, name in kit.objects.items()},
         **({"grass": [entries[kit.grass[0]].id]} if kit.grass else {}),
         **({"dirt": [entries[kit.dirt].id]} if kit.grass and kit.dirt else {}),
