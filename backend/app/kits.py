@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-ASSETS = Path(__file__).resolve().parent.parent / "assets" / "tileset"
+ASSETS = Path(__file__).resolve().parents[2] / "assets" / "tileset"
 
 
 @lru_cache
