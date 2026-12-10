@@ -159,3 +159,12 @@ def test_buildings_cover_at_most_the_map():
     houses = [Building(x=0, y=0, width=3, height=3, door=1)] * 2
     with pytest.raises(ValidationError, match="buildings cover more cells than the map has"):
         GameMap(width=4, height=4, tiles=tiles, buildings=houses)
+
+
+def test_many_zones_on_one_cell_are_checked_pair_by_pair_up_the_nesting():
+    from app.models import MAX_OBJECTS, MapZone
+
+    tiles = [[Tile.FLOOR]]
+    # Each lies in the next, so a check of every pair would take some MAX_OBJECTS² / 2 of them.
+    zones = [MapZone(kind="plaza", cells=[(0, 0)])] * MAX_OBJECTS
+    assert len(GameMap(width=1, height=1, tiles=tiles, zones=zones).zones) == MAX_OBJECTS
