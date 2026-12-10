@@ -43,3 +43,11 @@ export const ArmchairIcon = () => (
     <path d="M19 18v2" />
   </LineIcon>
 )
+
+// Lucide `undo-2`.
+export const UndoIcon = () => (
+  <LineIcon>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+  </LineIcon>
+)
