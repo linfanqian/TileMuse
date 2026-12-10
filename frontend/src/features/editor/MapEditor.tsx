@@ -101,7 +101,7 @@ const PICKER_ICON = 32
 // map until the kit's tiles arrive, or if they can't be loaded. Walls and the outside aren't
 // painted: they follow the outline, which Grow and Shrink move.
 const TILES = { floor: 0, wall: 1, door: 2, void: 3 } as const
-const TILE_TOOLS = { floor: TILES.floor, door: TILES.door } as const
+const TILE_TOOLS = { door: TILES.door } as const
 const VOID = TILES.void
 type TileTool = keyof typeof TILE_TOOLS
 const RESHAPE_TOOLS = ['grow', 'shrink'] as const
@@ -936,8 +936,8 @@ export default function MapEditor({
         ? undefined
         : map.ground
           ? GROUND_COLORS[map.ground[y][x]]
-          : TILE_COLORS[TILE_TOOLS.floor]
-    if (open && tile === TILE_TOOLS.floor)
+          : TILE_COLORS[TILES.floor]
+    if (open && tile === TILES.floor)
       return propOn(x, y) !== -1 && !hidden.has('decor') ? PROP_COLOR : floor()
     if (open && tile === VOID) return TILE_COLORS[VOID]
     if (hidden.has('structures')) return floor()
@@ -1002,8 +1002,7 @@ export default function MapEditor({
         : doorFits(on, x, y)
           ? null
           : DOOR_CORNER
-    const opens =
-      tool === 'floor' || (isGroundTool(tool) && tile !== TILES.door)
+    const opens = isGroundTool(tool) && tile !== TILES.door
     if (opens && tile !== TILES.floor && !inOutline(on, x, y)) return EDGE_PAINT
     if (!isReshapeTool(tool)) return null
     const { blocked } = reshape(on, box, tool, sizes)

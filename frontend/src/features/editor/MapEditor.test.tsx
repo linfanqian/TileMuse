@@ -81,7 +81,6 @@ test('the palette has select, erase, Undo, Redo, floor, door, Grow, and Shrink',
     'Redo',
     'grow',
     'shrink',
-    'floor',
     'door',
   ])
 })
@@ -304,58 +303,59 @@ const doorless: GameMap = {
   ...wide,
   tiles: wide.tiles.with(0, [1, 1, 1, 1, 1, 1]),
 }
-// `wide` with a wall across its room, as older maps could have, which floor paints over.
-const walled: GameMap = {
+// `wide` with a key on each cell of its first row, for Erase to drag over.
+const keyed: GameMap = {
   ...wide,
-  tiles: wide.tiles.with(2, [1, 1, 1, 1, 1, 1]),
+  objects: [1, 2, 3, 4].map((x) => ({ kind: 'key' as const, x, y: 1 })),
 }
+const keysAt = (map: GameMap) => map.objects.map((o) => o.x)
 
 test('a drag paints every cell it crosses as one edit', () => {
-  const { onChange, cell, tool } = setup(walled)
-  tool('floor')
-  fireEvent.mouseDown(cell(1, 2))
-  fireEvent.mouseEnter(cell(2, 2), held)
-  // A fast drag skips cells; they are painted too.
-  fireEvent.mouseEnter(cell(4, 2), held)
+  const { onChange, cell, tool } = setup(keyed)
+  tool('erase')
+  fireEvent.mouseDown(cell(1, 1))
+  fireEvent.mouseEnter(cell(2, 1), held)
+  // A fast drag skips cells; they are erased too.
+  fireEvent.mouseEnter(cell(4, 1), held)
   expect(onChange).not.toHaveBeenCalled()
-  expect(cell(3, 2).getAttribute('aria-label')).toBe('(3, 2) · floor')
+  expect(cell(3, 1).getAttribute('aria-label')).toBe('(3, 1) · floor')
   fireEvent.mouseUp(window)
-  fireEvent.click(cell(4, 2))
+  fireEvent.click(cell(4, 1))
   expect(onChange).toHaveBeenCalledTimes(1)
-  expect(onChange.mock.lastCall?.[0].tiles[2]).toEqual([1, 0, 0, 0, 0, 1])
+  expect(keysAt(onChange.mock.lastCall?.[0])).toEqual([])
 })
 
 test('a drag that leaves the map and comes back skips the cells it went around', () => {
-  const { onChange, cell, tool } = setup(walled)
-  tool('floor')
-  fireEvent.mouseDown(cell(1, 2))
+  const { onChange, cell, tool } = setup(keyed)
+  tool('erase')
+  fireEvent.mouseDown(cell(1, 1))
   fireEvent.mouseLeave(screen.getByRole('grid'))
-  fireEvent.mouseEnter(cell(4, 2), held)
+  fireEvent.mouseEnter(cell(4, 1), held)
   fireEvent.mouseUp(window)
-  expect(onChange.mock.lastCall?.[0].tiles[2]).toEqual([1, 0, 1, 1, 0, 1])
+  expect(keysAt(onChange.mock.lastCall?.[0])).toEqual([2, 3])
 })
 
 test('a drag is dropped if the map changes under it', () => {
   const onChange = vi.fn()
   const { rerender } = render(
-    <MapEditor map={walled} kit="dungeon" onChange={onChange} />,
+    <MapEditor map={keyed} kit="dungeon" onChange={onChange} />,
   )
   const cell = (x: number, y: number) =>
-    screen.getAllByRole('gridcell')[y * walled.width + x]
-  fireEvent.click(screen.getByRole('button', { name: 'floor' }))
-  fireEvent.mouseDown(cell(1, 2))
+    screen.getAllByRole('gridcell')[y * keyed.width + x]
+  fireEvent.click(screen.getByRole('button', { name: 'erase' }))
+  fireEvent.mouseDown(cell(1, 1))
   // As when App undoes the edit before this drag.
-  const undone = { ...walled, tiles: walled.tiles.map((row) => [...row]) }
+  const undone = { ...keyed, objects: [...keyed.objects] }
   rerender(<MapEditor map={undone} kit="dungeon" onChange={onChange} />)
-  expect(cell(1, 2).getAttribute('aria-label')).toBe('(1, 2) · wall')
-  fireEvent.mouseEnter(cell(2, 2), held)
+  expect(cell(1, 1).getAttribute('aria-label')).toBe('(1, 1) · floor · key')
+  fireEvent.mouseEnter(cell(2, 1), held)
   fireEvent.mouseUp(window)
   expect(onChange).not.toHaveBeenCalled()
 })
 
 test('a drag that changes nothing makes no edit', () => {
   const { onChange, cell, tool } = setup(wide)
-  tool('floor')
+  tool('erase')
   fireEvent.mouseDown(cell(2, 1))
   fireEvent.mouseEnter(cell(3, 1), held)
   fireEvent.mouseUp(window)
@@ -392,16 +392,16 @@ test('dragging with the select tool paints nothing', () => {
 })
 
 test('a drag released outside the window ends when the pointer comes back', () => {
-  const { onChange, cell, tool } = setup(walled)
-  tool('floor')
-  fireEvent.mouseDown(cell(1, 2))
-  fireEvent.mouseEnter(cell(2, 2), held)
+  const { onChange, cell, tool } = setup(keyed)
+  tool('erase')
+  fireEvent.mouseDown(cell(1, 1))
+  fireEvent.mouseEnter(cell(2, 1), held)
   fireEvent.mouseLeave(screen.getByRole('grid'))
   // Back with no button down: the release was missed.
-  fireEvent.mouseEnter(cell(3, 2))
-  fireEvent.mouseEnter(cell(4, 2))
+  fireEvent.mouseEnter(cell(3, 1))
+  fireEvent.mouseEnter(cell(4, 1))
   expect(onChange).toHaveBeenCalledTimes(1)
-  expect(onChange.mock.lastCall?.[0].tiles[2]).toEqual([1, 0, 0, 1, 1, 1])
+  expect(keysAt(onChange.mock.lastCall?.[0])).toEqual([3, 4])
 })
 
 // The kit's gameplay objects, as the place panel lists them.
@@ -777,18 +777,6 @@ test('a door goes only on the map edge, and tile tools preview the cell they pai
   expect(screen.getByRole('alert').textContent).toContain(
     'a door goes on a straight run of wall, away from corners',
   )
-
-  tool('floor')
-  fireEvent.mouseEnter(cell(2, 1))
-  expect(screen.getByRole('status').textContent).toContain('paint floor')
-  expect([ghosts().length, blocked().length]).toEqual([1, 0])
-  // Floor doesn't open the map's edge.
-  fireEvent.mouseEnter(cell(0, 1))
-  expect([ghosts().length, blocked().length]).toEqual([1, 1])
-  fireEvent.click(cell(0, 1))
-  expect(screen.getByRole('alert').textContent).toBe(
-    "Can't paint there: the map's edge stays wall. Grow or Shrink moves it.",
-  )
 })
 
 test('if the canvas cannot paint, cells keep their colors and markers', async () => {
@@ -889,7 +877,7 @@ test('the tool buttons show the kit tiles once a drawing says what they are', as
   setup()
   const button = (name: string) => screen.getByRole('button', { name })
   // Until then, colors.
-  expect(button('floor').querySelector('canvas')).toBeNull()
+  expect(button('door').querySelector('canvas')).toBeNull()
 
   await act(async () => arrive(drawingOf(start)))
   await waitFor(() =>
@@ -922,7 +910,7 @@ test('a drawing without tool tiles keeps the colored tools', async () => {
   const { cell } = setup()
   await painted(cell(2, 1))
   expect(
-    screen.getByRole('button', { name: 'floor' }).querySelector('canvas'),
+    screen.getByRole('button', { name: 'door' }).querySelector('canvas'),
   ).toBeNull()
 })
 
@@ -965,6 +953,26 @@ test('a kit with ground offers ground brushes', async () => {
   expect(painted.ground[4]).toEqual([0, 0, 0, 1, 1, 1])
   expect(painted.tiles[4]).toEqual([0, 0, 0, 0, 0, 0])
   expect(cell(4, 4).getAttribute('aria-label')).toBe('(4, 4) · floor · dirt')
+})
+
+test("a ground brush doesn't open the map's edge", async () => {
+  stubCanvas()
+  vi.mocked(client.drawMap).mockImplementation(async (_, map) =>
+    farmDrawing(map),
+  )
+  const { container, onChange, cell, tool } = setup({
+    ...farm,
+    tiles: farm.tiles.with(0, [1, 1, 1, 1, 1, 1]),
+  })
+  await screen.findByRole('button', { name: 'dirt' })
+  tool('dirt')
+  fireEvent.mouseEnter(cell(2, 0))
+  expect(container.querySelectorAll('.drag-ghost.blocked')).toHaveLength(1)
+  fireEvent.click(cell(2, 0))
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toBe(
+    "Can't paint there: the map's edge stays wall. Grow or Shrink moves it.",
+  )
 })
 
 test('a kit without ground offers no ground brushes', async () => {
@@ -2060,13 +2068,13 @@ test("a building isn't placed where it would cover a piece or a wall", async () 
 
 test('a notice goes away on its own, and the same notice again shows it for longer', async () => {
   const { cell, tool } = setup()
-  tool('floor')
+  tool('door')
   vi.useFakeTimers()
   const notice = () => screen.queryByRole('alert')
-  fireEvent.click(cell(0, 1))
+  fireEvent.click(cell(1, 1))
   expect(notice()).not.toBeNull()
   act(() => vi.advanceTimersByTime(NOTICE_MS - 1))
-  fireEvent.click(cell(0, 1))
+  fireEvent.click(cell(1, 1))
   act(() => vi.advanceTimersByTime(NOTICE_MS - 1))
   expect(notice()).not.toBeNull()
   act(() => vi.advanceTimersByTime(1))

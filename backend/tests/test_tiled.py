@@ -244,7 +244,6 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
     tools = tool_tiles(kit_name)
     drawing = draw(room(), kit_name)
     shift = drawing.shift
-    assert tools["floor"] == [drawing.floor[H - 2 + shift][3]]
     assert tools["wall"] == [drawing.walls[2 + shift][2]]  # The wall painted inside at (2, 2).
     # The top door's whole opening, as drawn on its row. A floor part shows the floor there.
     x, y = DOORS["top"]
@@ -272,7 +271,7 @@ def test_each_tool_shows_the_tiles_it_paints(kit_name):
         if has
     }
     doors = {"door", "door_bottom", "door_left", "door_right"}
-    assert set(tools) == {"floor", "wall", *doors, *(kind.value for kind in ObjectKind), *brushes}
+    assert set(tools) == {"wall", *doors, *(kind.value for kind in ObjectKind), *brushes}
 
 
 @pytest.mark.parametrize("kit_name", list(TILESET.kits))
