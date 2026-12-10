@@ -1,0 +1,268 @@
+description: fenced yards with crops or animals
+floor: grass
+grass:
+- grass
+- grass
+- grass
+- grass
+- grass
+- grass
+- grass
+- grass
+- grass
+- grass_tufts
+- grass_tufts
+- grass_flowers
+dirt: dirt_path
+paving: grass_stepping_stones
+dirt_edges:
+  tl: dirt_patch_tl
+  t: dirt_patch_t
+  tr: dirt_patch_tr
+  l: dirt_patch_l
+  r: dirt_patch_r
+  bl: dirt_patch_bl
+  b: dirt_patch_b
+  br: dirt_patch_br
+  inner_tl: dirt_patch_inner_tl
+  inner_tr: dirt_patch_inner_tr
+  inner_bl: dirt_patch_inner_bl
+  inner_br: dirt_patch_inner_br
+forest:
+  top: tree_small_green
+  bottom: tree_small_green
+  left: tree_small_green
+  right: tree_small_green
+  corner_tl: tree_small_green
+  corner_tr: tree_small_green
+  corner_bl: tree_small_green
+  corner_br: tree_small_green
+  inner_tl: tree_small_green
+  inner_tr: tree_small_green
+  inner_bl: tree_small_green
+  inner_br: tree_small_green
+walls:
+  top: fence_top
+  bottom: fence_horizontal
+  left: fence_left
+  right: fence_right
+  corner_tl: fence_corner_tl
+  corner_tr: fence_corner_tr
+  corner_bl: fence_corner_bl
+  corner_br: fence_corner_br
+  inner_tl: fence_corner_tl
+  inner_tr: fence_corner_tr
+  inner_bl: fence_corner_bl
+  inner_br: fence_corner_br
+doors:
+  top: fence_opening_horizontal
+  bottom: fence_opening_horizontal
+  left: fence_opening_vertical
+  right: fence_opening_vertical
+house:
+  roof_l: house_roof_l
+  roof: house_roof
+  roof_r: house_roof_r
+  roof_vent: house_roof_vent
+  eave_l: house_eave_l
+  eave: house_eave
+  eave_r: house_eave_r
+  wall_l: house_wall_l
+  wall: house_wall
+  wall_r: house_wall_r
+  window: house_window
+  door: house_door
+tilled:
+  t: tilled_dry_t
+  v: tilled_dry_v
+  b: tilled_dry_b
+  l: tilled_dry_l
+  h: tilled_dry_h
+  r: tilled_dry_r
+  single: tilled_soil_single
+crops:
+  carrot:
+  - carrot_crop_stage1
+  - carrot_crop_stage2
+  - carrot_crop_stage3
+  turnip:
+  - turnip_crop_stage1
+  - turnip_crop_stage2
+  - turnip_crop_stage3
+  corn:
+  - corn_crop_stage1
+  - corn_crop_stage2
+  - corn_crop_stage3
+  tomato:
+  - tomato_crop_stage1
+  - tomato_crop_stage2
+  - tomato_crop_stage3
+  cabbage:
+  - cabbage_crop_stage1
+  - cabbage_crop_stage2
+  - cabbage_crop_stage3
+  wheat:
+  - wheat_crop_stage1
+  - wheat_crop_stage2
+  - wheat_crop_stage3
+gate_posts:
+  left: fence_end_right
+  right: fence_end_left
+animals:
+  sheep: sheep
+  cow: cow
+  chicken: chicken
+decor:
+  sprout: sprout_plant
+  weeds: weeds
+  mushrooms: mushrooms_red
+  rocks: small_rocks
+  sunflower: sunflower
+  pine: pine_tree_small
+  bush: bush_farm
+  berry_bush: berry_bush
+  log: log
+  boulder: boulder
+decor_weights:
+  sprout: 3
+  weeds: 3
+  rocks: 2
+  pine: 2
+  bush: 3
+props:
+  well: well
+  water_bucket: wooden_bucket_water
+  cart: cart
+  signpost: signpost
+  round_bush: bush_round
+  barrel: farm_barrel
+  carrot_crate: carrot_crate
+  turnip_crate: turnip_crate
+  corn_crate: corn_crate
+  tomato_crate: tomato_crate
+  cabbage_crate: cabbage_crate
+  carrot: carrot
+  corn: corn
+  tomato: tomato
+  trough: wooden_trough_water
+  feed_trough: metal_trough_feed
+  watering_can: watering_can
+zones:
+  house:
+    fill: house
+    size:
+    - 5
+    - 4
+    about: a house
+  farm_plot:
+    fill: tilled
+    size:
+    - 6
+    - 4
+    smallest:
+    - 2
+    - 1
+    largest:
+    - 16
+    - 12
+    about: a farm_plot of crops
+  pen:
+    fill: pen
+    size:
+    - 5
+    - 4
+    about: a fenced pen of animals
+  grove:
+    fill: grove
+    size:
+    - 4
+    - 4
+    smallest:
+    - 2
+    - 2
+    largest:
+    - 16
+    - 12
+    shape: rounded
+    about: a grove of trees
+  plaza:
+    fill: arrange
+    size:
+    - 4
+    - 4
+    smallest:
+    - 3
+    - 3
+    largest:
+    - 8
+    - 8
+    shape: rounded
+    about: a paved plaza around a well, with buckets beside it, and a cart, a signpost, and bushes around
+    paved: true
+    mark: well
+    pieces:
+    - kinds:
+      - water_bucket
+      place: beside_mark
+    - kinds:
+      - cart
+      - signpost
+      place: scatter
+      count:
+      - 1
+      - 2
+    - kinds:
+      - round_bush
+      place: scatter
+      count:
+      - 1
+      - 3
+  harvest_store:
+    fill: arrange
+    size:
+    - 6
+    - 4
+    about: a harvest_store of produce crates by a barrel
+    mark: barrel
+    pieces:
+    - kinds:
+      - carrot_crate
+      - turnip_crate
+      - corn_crate
+      - tomato_crate
+      - cabbage_crate
+      place: top_row
+    - kinds:
+      - carrot
+      - corn
+      - tomato
+      place: scatter
+      count:
+      - 1
+      - 2
+  feeding_yard:
+    fill: arrange
+    size:
+    - 6
+    - 3
+    about: a feeding_yard of water and feed troughs
+    mark: trough
+    pieces:
+    - kinds:
+      - feed_trough
+      place: beside_mark
+    - kinds:
+      - watering_can
+      place: scatter
+      count:
+      - 1
+      - 1
+objects:
+  player_spawn: farmer
+  chest: chest_closed
+  key: key
+  enemy:
+  - rat
+  - grey_rat
+  npc:
+  - farmer_hat

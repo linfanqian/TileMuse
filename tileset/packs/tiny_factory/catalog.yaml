@@ -1,0 +1,1071 @@
+entries:
+- id: 0
+  name: factory_floor
+  kind: floor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - ground
+  - primary
+  - set:factory_metal
+  confidence: high
+- id: 1
+  name: factory_floor_checker
+  kind: floor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - ground
+  - set:factory_metal
+  confidence: high
+- id: 2
+  name: factory_floor_striped
+  kind: floor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - ground
+  - set:factory_metal
+  confidence: medium
+  note: diagonal stripes, same palette as 396
+- id: 3
+  name: factory_outside_ground
+  kind: floor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - ground
+  - outside
+  - set:factory_metal
+  confidence: high
+  note: dark ground used outside the walls
+- id: 32
+  name: factory_outside_debris
+  kind: floor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - ground
+  - outside
+  confidence: medium
+- id: 10
+  name: metal_wall_top
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 10
+  - 46
+  wall_role: top
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+  note: '2 cells tall like dungeon: rim (406) over panel face (442). Verified in sample_room_factory.png'
+- id: 9
+  name: metal_wall_corner_tl
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 9
+  - 21
+  wall_role: corner_tl
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 11
+  name: metal_wall_corner_tr
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 11
+  - 23
+  wall_role: corner_tr
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 21
+  name: metal_wall_left
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: left
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 23
+  name: metal_wall_right
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: right
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 34
+  name: metal_wall_bottom
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: bottom
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 33
+  name: metal_wall_corner_bl
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: corner_bl
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 35
+  name: metal_wall_corner_br
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: corner_br
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 46
+  name: metal_wall_face
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: face
+  tags:
+  - structure
+  - set:factory_metal
+  - primary
+  confidence: high
+  note: grey panel with orange stripe; seamless middle piece
+- id: 44
+  name: metal_wall_face_end_left
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: face
+  tags:
+  - structure
+  - set:factory_metal
+  - face_end_left
+  confidence: high
+  note: 'framed on its left side: first cell of a face run'
+- id: 47
+  name: metal_wall_face_end_right
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: face
+  tags:
+  - structure
+  - set:factory_metal
+  - face_end_right
+  confidence: high
+  note: 'framed on its right side: last cell of a face run'
+- id: 45
+  name: metal_wall_face_single
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: face
+  tags:
+  - structure
+  - set:factory_metal
+  - face_single
+  confidence: high
+  note: 'framed on both sides: 1-wide face run'
+- id: 22
+  name: metal_wall_block
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: low
+  note: centre of demo 3x3 block
+- id: 7
+  name: metal_wall_inner_corner_tl
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: inner_corner_tl
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 8
+  name: metal_wall_inner_corner_tr
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: inner_corner_tr
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 19
+  name: metal_wall_inner_corner_bl
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: inner_corner_bl
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 20
+  name: metal_wall_inner_corner_br
+  kind: wall
+  themes:
+  - factory
+  blocking: true
+  wall_role: inner_corner_br
+  tags:
+  - structure
+  - set:factory_metal
+  confidence: high
+- id: 57
+  name: metal_door_closed
+  kind: door
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - entrance
+  - on:top
+  - set:factory_metal
+  confidence: high
+  note: replaces one face-row cell
+- id: 58
+  name: metal_double_door_closed
+  kind: door
+  themes:
+  - factory
+  blocking: false
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 58
+  - 59
+  tags:
+  - entrance
+  - on:top
+  - set:factory_metal
+  confidence: medium
+- id: 69
+  name: metal_doorway_open
+  kind: door
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - entrance
+  - on:top
+  - set:factory_metal
+  confidence: medium
+  note: dark open doorway with stairs/grate at bottom
+- id: 70
+  name: metal_doorway_wide
+  kind: door
+  themes:
+  - factory
+  blocking: false
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 70
+  - 71
+  tags:
+  - entrance
+  - on:top
+  - set:factory_metal
+  confidence: medium
+- id: 8
+  name: metal_opening_bottom
+  kind: door
+  themes:
+  - factory
+  blocking: false
+  footprint:
+  - 3
+  - 1
+  parts:
+  - 8
+  - 0
+  - 7
+  tags:
+  - entrance
+  - opening
+  - on:bottom
+  - set:factory_metal
+  confidence: high
+  note: by analogy with dungeon 5|floor|4; looks right in sample_room_factory.png
+- id: 54
+  name: work_table_long
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  footprint:
+  - 3
+  - 1
+  parts:
+  - 54
+  - 55
+  - 56
+  tags:
+  - surface
+  - furniture
+  confidence: high
+- id: 6
+  name: work_table_small
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - surface
+  - furniture
+  confidence: high
+- id: 66
+  name: work_table_end_left
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  footprint:
+  - 2
+  - 1
+  parts:
+  - 66
+  - 67
+  tags:
+  - surface
+  - furniture
+  confidence: low
+  note: looks like a 2-wide table cut at left edge
+- id: 30
+  name: metal_railing_frame
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  footprint:
+  - 2
+  - 2
+  parts:
+  - 30
+  - 31
+  - 42
+  - 43
+  tags:
+  - barrier
+  - obstacle
+  confidence: low
+  note: 2x2 rectangular metal frame; railing or hatch
+- id: 73
+  name: cardboard_box_stack
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 73
+  - 85
+  tags:
+  - storage
+  - obstacle
+  confidence: high
+  note: Sample.png shows boxes stacked 2 tall
+- id: 97
+  name: cardboard_box
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - storage
+  - obstacle
+  confidence: high
+- id: 109
+  name: cardboard_box_open
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - storage
+  confidence: medium
+- id: 72
+  name: server_cabinet
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  footprint:
+  - 1
+  - 2
+  parts:
+  - 72
+  - 84
+  tags:
+  - machine
+  - obstacle
+  confidence: high
+- id: 74
+  name: metal_barrel
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - storage
+  - obstacle
+  confidence: high
+- id: 86
+  name: glass_tank_blue
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: high
+- id: 96
+  name: metal_canister
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - storage
+  - obstacle
+  confidence: high
+- id: 126
+  name: red_gas_tank
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - storage
+  - obstacle
+  - hazard
+  confidence: high
+- id: 108
+  name: metal_bin
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - storage
+  - obstacle
+  confidence: high
+  note: grey metal bin with handles on its sides
+- id: 75
+  name: machine_red_a
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: high
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 76
+  name: machine_red_b
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: low
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 77
+  name: machine_red_c
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: low
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 87
+  name: machine_orange_a
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: high
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 88
+  name: machine_orange_b
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: low
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 89
+  name: machine_orange_c
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: low
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 99
+  name: machine_green_a
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: high
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 100
+  name: machine_green_b
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: low
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 101
+  name: machine_green_c
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: low
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 111
+  name: machine_blue_a
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: high
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 112
+  name: machine_blue_b
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: low
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 113
+  name: machine_blue_c
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - machine
+  - obstacle
+  confidence: low
+  note: coloured machine/terminal; a/b/c differ in bottom panel (maybe front / open / idle)
+- id: 98
+  name: hand_cart
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - vehicle
+  - obstacle
+  confidence: high
+  note: a red hand cart on wheels
+- id: 110
+  name: robot_rover
+  kind: character
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - npc
+  - machine
+  confidence: high
+- id: 120
+  name: factory_worker
+  kind: character
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - npc
+  confidence: high
+- id: 123
+  name: toolbox
+  kind: item
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - storage
+  - tool
+  confidence: high
+- id: 124
+  name: warning_sign
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - information
+  - hazard
+  confidence: high
+- id: 117
+  name: hazard_barrier_long
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  footprint:
+  - 3
+  - 1
+  parts:
+  - 117
+  - 118
+  - 119
+  tags:
+  - barrier
+  - hazard
+  confidence: high
+- id: 131
+  name: hazard_barrier
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - barrier
+  - hazard
+  confidence: medium
+- id: 129
+  name: alarm_beacon
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - light_source
+  - hazard
+  confidence: high
+- id: 114
+  name: gear
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  confidence: medium
+- id: 125
+  name: pennant_flag
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  confidence: low
+- id: 130
+  name: blue_crystal_part
+  kind: item
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - pickup
+  confidence: low
+- id: 121
+  name: wrench
+  kind: item
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - pickup
+  - tool
+  confidence: medium
+- id: 122
+  name: wrench_b
+  kind: item
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - pickup
+  - tool
+  confidence: low
+- id: 68
+  name: locker
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  tags:
+  - storage
+  confidence: high
+  note: grey metal locker with a handle
+- id: 24
+  name: conveyor_single_right
+  kind: object
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - machine
+  - conveyor
+  confidence: medium
+- id: 25
+  name: conveyor_horizontal
+  kind: object
+  themes:
+  - factory
+  blocking: true
+  footprint:
+  - 3
+  - 1
+  parts:
+  - 25
+  - 26
+  - 27
+  tags:
+  - machine
+  - conveyor
+  confidence: high
+  note: 422 repeats; arrows point right
+- id: 4
+  name: conveyor_vertical
+  kind: object
+  themes:
+  - factory
+  blocking: false
+  footprint:
+  - 1
+  - 3
+  parts:
+  - 4
+  - 16
+  - 28
+  tags:
+  - machine
+  - conveyor
+  confidence: medium
+  note: arrows point up; 412 repeats
+- id: 49
+  name: conveyor_horizontal_orange
+  kind: object
+  themes:
+  - factory
+  blocking: false
+  footprint:
+  - 3
+  - 1
+  parts:
+  - 49
+  - 50
+  - 51
+  tags:
+  - machine
+  - conveyor
+  confidence: low
+  note: orange-framed variant
+- id: 40
+  name: conveyor_vertical_orange
+  kind: object
+  themes:
+  - factory
+  blocking: false
+  footprint:
+  - 1
+  - 3
+  parts:
+  - 40
+  - 52
+  - 64
+  tags:
+  - machine
+  - conveyor
+  confidence: low
+- id: 82
+  name: pipe_horizontal
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 93
+  name: pipe_vertical
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 80
+  name: pipe_tee
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 81
+  name: pipe_elbow
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 78
+  name: pipe_end_left
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 83
+  name: pipe_end_right
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 90
+  name: valve_wheel_large
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 91
+  name: valve_wheel_small
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 94
+  name: pipe_valve
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 79
+  name: pipe_bracket_orange
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 95
+  name: pipe_joint_orange
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 92
+  name: pipe_outlet
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 102
+  name: pipe_tank_end
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  tags:
+  - decoration
+  - pipe
+  confidence: low
+  note: pipe network piece; connection roles not verified
+- id: 103
+  name: crane_chain_hook
+  kind: decor
+  themes:
+  - factory
+  blocking: false
+  footprint:
+  - 1
+  - 3
+  parts:
+  - 103
+  - 115
+  - 127
+  tags:
+  - decoration
+  confidence: high
+  note: orange trolley on a rail, chain, hook
+- id: 20
+  name: metal_opening_left
+  kind: door
+  themes:
+  - factory
+  blocking: false
+  footprint:
+  - 1
+  - 3
+  parts:
+  - 20
+  - 0
+  - 8
+  tags:
+  - entrance
+  - opening
+  - on:left
+  - set:factory_metal
+  confidence: high
+  note: same shape as the dungeon side opening
+- id: 19
+  name: metal_opening_right
+  kind: door
+  themes:
+  - factory
+  blocking: false
+  footprint:
+  - 1
+  - 3
+  parts:
+  - 19
+  - 0
+  - 7
+  tags:
+  - entrance
+  - opening
+  - on:right
+  - set:factory_metal
+  confidence: high
+  note: same shape as the dungeon side opening

@@ -1,0 +1,9 @@
+name: tiny_farm
+order: 3
+builtin: true
+tile_size: 16
+columns: 12
+rows: 11
+kits:
+- farm
+source: Kenney Tiny Farm (CC0)

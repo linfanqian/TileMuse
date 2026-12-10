@@ -19,7 +19,7 @@ idea → **LLM** → spec → **Pydantic schema** → **deterministic generator*
 
 - Backend: one module per pipeline stage in `backend/app/` (`interview`, `generator`, `validator`, `explainer`, `tiled`), each with one public function. Shared contracts live in `models.py` (`GameMap`, `Violation`, `Explanation`) and `spec.py` (`MapSpec`). The shared `llm.py` is the Claude client.
 - Imports go one way: `api.py` → stages → shared. Stages never import each other; only `api.py` wires them together. If two stages need the same logic, move it into a shared module.
-- Tileset: `assets/tileset/` at the repository root (the sheet, `catalog.yaml`, `kits.yaml`). The backend reads it only through `ASSETS` in `app/kits.py`.
+- Tileset: `tileset/` at the repository root (source packs in `packs/`, kits in `kits/`, management scripts in `scripts/`, and merged `tilesheet.png`, `catalog.yaml`, `kits.yaml` built by `uv run --project backend python -m tileset.scripts rebuild`). The backend reads it only through `ASSETS` in `app/kits.py`.
 - Frontend: `src/features/*` never import each other. They import only from `src/api/`, and `App.tsx` composes them.
 - `frontend/src/api/schema.d.ts` is generated. After changing a backend model or route, run `npm run gen:api` (in `frontend/`, with the backend running) and commit the result.
 
