@@ -135,8 +135,13 @@ def sync_frontend_api(repo_root: Path = REPO_ROOT) -> None:
         if proc.returncode != 0:
             raise RuntimeError(f"OpenAPI export failed:\n{(proc.stderr or proc.stdout).strip()}")
 
+        npx = shutil.which("npx") or shutil.which("npx.cmd")
+        if not npx:
+            raise RuntimeError(
+                "Could not find `npx` on PATH; run `npm run gen:api` manually in frontend/."
+            )
         gen = subprocess.run(
-            ["npx", "openapi-typescript", str(openapi_path), "-o", "src/api/schema.d.ts"],
+            [npx, "openapi-typescript", str(openapi_path), "-o", "src/api/schema.d.ts"],
             cwd=frontend_dir,
             capture_output=True,
             text=True,
