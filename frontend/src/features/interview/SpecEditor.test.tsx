@@ -136,7 +136,6 @@ test('the fields the tab does not edit show as text', () => {
     ['Mood', 'quiet'],
     ['Tile kit', 'dungeon'],
     ['Boundary', 'wall'],
-    ['Decor', 'none'],
   ]) {
     const field = screen.getByRole('group', { name: label })
     expect(field.textContent).toContain(value)
@@ -144,9 +143,10 @@ test('the fields the tab does not edit show as text', () => {
   }
 })
 
-test('Apply sends the edited shape and zones, adding only the kinds the kit fills in', () => {
+test('Apply sends the edited shape, decor, and zones, adding only the kinds the kit fills in', () => {
   const onApply = editor()
   change('Map shape', 'organic')
+  change('Decor density', 'lush')
   const add = screen.getByLabelText('Add a zone')
   expect(
     Array.from(add.querySelectorAll('option:not([disabled])')).map(
@@ -161,6 +161,7 @@ test('Apply sends the edited shape and zones, adding only the kinds the kit fill
   expect(onApply).toHaveBeenCalledWith({
     ...SPEC,
     shape: 'organic',
+    decor: 'lush',
     zones: [{ kind: 'shrine', count: 2 }],
   })
 })

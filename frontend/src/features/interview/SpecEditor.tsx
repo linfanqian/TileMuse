@@ -23,6 +23,14 @@ const SHAPES = Object.keys({ rect: 0, organic: 0 } satisfies Record<
   0
 >) as Shape[]
 
+type Decor = MapSpec['decor']
+const DECORS = Object.keys({
+  none: 0,
+  sparse: 0,
+  normal: 0,
+  lush: 0,
+} satisfies Record<Decor, 0>) as Decor[]
+
 type Props = {
   spec: MapSpec
   // The seed the map is made again with.
@@ -37,7 +45,8 @@ type Props = {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-// Shows the whole spec and edits its size, shape, doors, objects, zones, and layout rules. The backend checks a change on
+// Shows the whole spec and edits its size, shape, decor, doors, objects, zones, and layout
+// rules. The backend checks a change on
 // Apply, when the map is made again from it with the same seed.
 export default function SpecEditor({
   spec,
@@ -121,23 +130,26 @@ export default function SpecEditor({
           changed={draft.shape !== spec.shape}
           errors={errors.shape}
         >
-          <div className="spec-line">
-            <select
-              className="spec-select"
-              aria-label="Map shape"
-              value={draft.shape}
-              onChange={(e) => set({ shape: e.target.value as Shape })}
-            >
-              {SHAPES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Choice
+            label="Map shape"
+            value={draft.shape}
+            options={SHAPES}
+            onChange={(shape) => set({ shape })}
+          />
         </Field>
         <ReadOnly label="Boundary" rows={rows} />
-        <ReadOnly label="Decor" rows={rows} />
+        <Field
+          label="Decor"
+          changed={draft.decor !== spec.decor}
+          errors={errors.decor}
+        >
+          <Choice
+            label="Decor density"
+            value={draft.decor}
+            options={DECORS}
+            onChange={(decor) => set({ decor })}
+          />
+        </Field>
         <Field
           label="Doors"
           changed={draft.doors !== spec.doors}
@@ -387,6 +399,36 @@ function NumberInput({
         onChange(e.target.value === '' ? NaN : Number(e.target.value))
       }
     />
+  )
+}
+
+// One of a field's fixed values.
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: T[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <div className="spec-line">
+      <select
+        className="spec-select"
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+      >
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    </div>
   )
 }
 

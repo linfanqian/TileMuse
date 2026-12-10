@@ -114,7 +114,7 @@ test('a 422 puts each error by the Spec tab field to change', () => {
         msg: 'Bad tiles',
       },
       { loc: ['body', 'spec'], msg: 'Zone too big', ctx: { field: 'zones' } },
-      { loc: ['body', 'spec', 'decor'], msg: 'Bad decor' },
+      { loc: ['body', 'spec', 'boundary'], msg: 'Bad boundary' },
     ],
   })
   expect(fieldErrors(error)).toEqual({
@@ -122,7 +122,7 @@ test('a 422 puts each error by the Spec tab field to change', () => {
     doors: ['Too many doors'],
     rules: ['Bad tiles'],
     zones: ['Zone too big'],
-    other: ['Bad decor'],
+    other: ['Bad boundary'],
   })
 })
 
