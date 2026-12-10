@@ -289,25 +289,38 @@ def test_gate_posts_block_and_animals_are_walked_on():
 
 
 def test_decor_blocks_where_its_tile_does():
-    flat_kit = kit(decor={"sprout": "decor", "tree": "object"})
+    flat_kit = kit(decor={"sprout": "decor", "pine": "object"})
     tileset = Tileset(catalog=catalog(*tiles()), kits={"dungeon": flat_kit})
     names = {e.name: e.id for e in tileset.catalog.entries}
     assert names["object"] in tileset.blocking_tiles("dungeon")
     assert names["decor"] not in tileset.blocking_tiles("dungeon")
-    assert tileset.blocking_decor("dungeon") == {"tree"}
+    assert tileset.blocking_decor("dungeon") == {"pine"}
     # The name doesn't decide: a tree drawn with a flat tile is walked over.
-    flat_tree = Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(decor={"tree": "decor"})})
+    flat_tree = Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(decor={"pine": "decor"})})
     assert flat_tree.blocking_decor("dungeon") == set()
     stump = entry("stump", kind="object", id=names["object"], blocking=False)
     with pytest.raises(ValidationError, match="stump is object, not decor"):
-        Tileset(catalog=catalog(*tiles(), stump), kits={"dungeon": kit(decor={"tree": "stump"})})
+        Tileset(catalog=catalog(*tiles(), stump), kits={"dungeon": kit(decor={"pine": "stump"})})
+
+
+def test_decor_cant_use_a_wall_s_tile():
+    corners = ("corner_tl", "corner_tr", "corner_bl", "corner_br")
+    corners += ("inner_tl", "inner_tr", "inner_bl", "inner_br")
+    forest = dict.fromkeys(("top", "bottom", "left", "right", *corners), "object")
+    Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(forest=forest)})
+    Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(decor={"pine": "object"})})
+    with pytest.raises(ValidationError, match="decor pine uses object, which is a wall"):
+        Tileset(
+            catalog=catalog(*tiles()),
+            kits={"dungeon": kit(forest=forest, decor={"pine": "object"})},
+        )
 
 
 def test_decor_weights_and_landmarks_need_a_decor_tile():
     decor = {"sprout": "decor", "signpost": "object"}
     good = kit(decor=decor, decor_weights={"sprout": 3}, landmarks=["signpost"])
     Tileset(catalog=catalog(*tiles()), kits={"dungeon": good})
-    for extra in ({"decor_weights": {"tree": 2}}, {"landmarks": ["notice_board"]}):
+    for extra in ({"decor_weights": {"pine": 2}}, {"landmarks": ["notice_board"]}):
         with pytest.raises(ValidationError, match="but no decor tile"):
             Tileset(catalog=catalog(*tiles()), kits={"dungeon": kit(decor=decor, **extra)})
     with pytest.raises(ValidationError):
@@ -352,7 +365,7 @@ def grove(fill: str = "grove") -> dict[str, Any]:
 
 
 def test_a_zone_needs_the_pieces_it_fills_in_with():
-    decor = {"tree": "object", "signpost": "object"}
+    decor = {"pine": "object", "signpost": "object"}
     ThemeKit(**kit(decor=decor, zones=grove()))
     with pytest.raises(ValidationError, match="grove fills in as grove, but the kit has no decor"):
         ThemeKit(**kit(zones=grove()))
@@ -362,7 +375,7 @@ def test_a_zone_needs_the_pieces_it_fills_in_with():
 
 
 def test_a_zone_fills_in_the_same_way_in_every_kit_that_lists_it():
-    decor = {"tree": "object", "signpost": "object"}
+    decor = {"pine": "object", "signpost": "object"}
     trees = kit(decor=decor, zones=grove())
     signs = kit(decor=decor, landmarks=["signpost"], zones=grove("landmark"))
     with pytest.raises(ValidationError, match="town kit: zone grove fills in as landmark"):
@@ -393,7 +406,7 @@ def test_an_arranged_zone_lays_out_the_kit_s_props_around_its_mark():
         ThemeKit(
             **kit(
                 props=props,
-                decor={"tree": "t"},
+                decor={"pine": "t"},
                 zones=grove() | {"grove": {**grove()["grove"], "mark": "table"}},
             )
         )

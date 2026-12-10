@@ -223,7 +223,6 @@ town:
     mushrooms: mushrooms_red
     rocks: small_rocks
     sunflower: sunflower
-    tree: tree_small_green
     pine: pine_tree_small
     bush: bush_farm
     berry_bush: berry_bush
@@ -232,7 +231,7 @@ town:
     signpost: signpost
     notice_board: notice_board
   # How often each decor is picked, against 1 for decor not listed here.
-  decor_weights: {sprout: 3, weeds: 3, rocks: 2, tree: 3, pine: 2, bush: 3}
+  decor_weights: {sprout: 3, weeds: 3, rocks: 2, pine: 2, bush: 3}
   # The decor a plaza is built around, and what stands for it in a map. It isn't scattered.
   landmarks: [signpost, notice_board]
   zones: &scene_zones
@@ -356,7 +355,6 @@ farm:
     mushrooms: mushrooms_red
     rocks: small_rocks
     sunflower: sunflower
-    tree: tree_small_green
     pine: pine_tree_small
     bush: bush_farm
     berry_bush: berry_bush
@@ -365,7 +363,7 @@ farm:
     signpost: signpost
     notice_board: notice_board
   # How often each decor is picked, against 1 for decor not listed here.
-  decor_weights: {sprout: 3, weeds: 3, rocks: 2, tree: 3, pine: 2, bush: 3}
+  decor_weights: {sprout: 3, weeds: 3, rocks: 2, pine: 2, bush: 3}
   # The decor a plaza is built around, and what stands for it in a map. It isn't scattered.
   landmarks: [signpost, notice_board]
   zones: *scene_zones

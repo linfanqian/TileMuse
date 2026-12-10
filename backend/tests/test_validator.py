@@ -587,7 +587,7 @@ def test_every_cell_of_a_blocking_prop_blocks(make_spec):
     # one below the way to it, so only its two cells together cut the door off.
     spec = make_spec(kit="dungeon")
     open_room = room(doors=[(7, 1)], decor=())
-    wall = open_room.model_copy(update={"decor": [Decor(kind="tree", x=5, y=1)]})
+    wall = open_room.model_copy(update={"decor": [Decor(kind="pine", x=5, y=1)]})
     grave = wall.model_copy(update={"props": [Prop(kind="grave", x=6, y=2)]})
     assert validate(grave, make_spec(kit="town")) == []
     tall = open_room.model_copy(update={"props": [Prop(kind="grave", x=6, y=1)]})
@@ -609,7 +609,7 @@ def test_blocking_decor_can_cut_off_a_door_and_flat_or_hidden_decor_cannot(make_
 
     # Trees at (5, 1) and (6, 2) close off (6, 1), the only way to the door at (7, 1).
     spec = make_spec(kit="town")
-    trees = [Decor(kind="tree", x=5, y=1), Decor(kind="pine", x=6, y=2)]
+    trees = [Decor(kind="bush", x=5, y=1), Decor(kind="pine", x=6, y=2)]
     walled = room(doors=[(7, 1)]).model_copy(update={"decor": trees})
     (violation,) = validate(walled, spec)
     assert (violation.code, violation.x, violation.y) == ("door_unreachable", 7, 1)

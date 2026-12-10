@@ -389,6 +389,11 @@ class Tileset(BaseModel):
             for kind, name in pieces:
                 if entries[name].footprint != (1, 1):
                     raise ValueError(f"{theme} kit: {kind} tile {name} must fill one cell")
+            # Decor drawn with a wall's tile can't be told from the wall.
+            walls = set(_wall_names(kit))
+            for kind, name in kit.decor.items():
+                if name in walls:
+                    raise ValueError(f"{theme} kit: decor {kind} uses {name}, which is a wall")
             _check_blocking(theme, kit, entries)
         return self
 

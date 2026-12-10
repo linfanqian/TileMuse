@@ -89,9 +89,9 @@ def test_decor_must_be_on_the_map():
     from app.models import Decor
 
     tiles = [[Tile.FLOOR] * 3 for _ in range(2)]
-    GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="tree", x=2, y=1)])
-    with pytest.raises(ValidationError, match="decor 'tree' at \\(3, 1\\) is outside the map"):
-        GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="tree", x=3, y=1)])
+    GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="pine", x=2, y=1)])
+    with pytest.raises(ValidationError, match="decor 'pine' at \\(3, 1\\) is outside the map"):
+        GameMap(width=3, height=2, tiles=tiles, decor=[Decor(kind="pine", x=3, y=1)])
 
 
 def test_a_prop_is_kept_at_its_top_left_cell_on_the_map():
@@ -110,9 +110,18 @@ def test_decor_off_the_floor_is_dropped():
     from app.models import Decor
 
     tiles = [[Tile.FLOOR, Tile.WALL, Tile.DOOR, Tile.VOID]]
-    decor = [Decor(kind="tree", x=x, y=0) for x in range(4)]
+    decor = [Decor(kind="pine", x=x, y=0) for x in range(4)]
     game_map = GameMap(width=4, height=1, tiles=tiles, decor=decor)
-    assert game_map.decor == [Decor(kind="tree", x=0, y=0)]
+    assert game_map.decor == [Decor(kind="pine", x=0, y=0)]
+
+
+def test_a_map_saved_with_decor_no_kit_has_loads_without_it():
+    from app.models import Decor
+
+    tiles = [[Tile.FLOOR] * 2]
+    decor = [{"kind": "tree", "x": 0, "y": 0}, {"kind": "pine", "x": 1, "y": 0}]
+    game_map = GameMap.model_validate({"width": 2, "height": 1, "tiles": tiles, "decor": decor})
+    assert game_map.decor == [Decor(kind="pine", x=1, y=0)]
 
 
 def test_a_map_saved_with_zones_loads_without_them():

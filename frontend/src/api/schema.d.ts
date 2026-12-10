@@ -218,7 +218,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "sprout" | "weeds" | "mushrooms" | "rocks" | "sunflower" | "tree" | "pine" | "bush" | "berry_bush" | "log" | "boulder" | "signpost" | "notice_board";
+            kind: "sprout" | "weeds" | "mushrooms" | "rocks" | "sunflower" | "pine" | "bush" | "berry_bush" | "log" | "boulder" | "signpost" | "notice_board";
             /** X */
             x: number;
             /** Y */
