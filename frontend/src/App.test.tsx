@@ -612,6 +612,38 @@ test('a spec applied in the Spec tab is the one the interview continues from', a
   })
 })
 
+test('a zone size the interview sends as null is no change to apply', async () => {
+  const zoned = { ...SPEC, zones: [{ kind: 'library' as const, count: 1 }] }
+  vi.mocked(client.interview).mockResolvedValueOnce({
+    type: 'done',
+    message: 'The spec is ready.',
+    question: null,
+    draft: zoned,
+    spec: zoned,
+  })
+  await generateMap()
+  vi.mocked(client.interview).mockResolvedValueOnce({
+    type: 'done',
+    message: 'Nothing changed.',
+    question: null,
+    draft: {
+      ...zoned,
+      zones: [{ ...zoned.zones[0], width: null, height: null }],
+    },
+    spec: {
+      ...zoned,
+      zones: [{ ...zoned.zones[0], width: null, height: null }],
+    },
+  })
+  fireEvent.click(screen.getByRole('button', { name: '1 · Interview' }))
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'anything else?' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByText('Nothing changed.')
+  expect(screen.queryByText(/The interview changed the spec/)).toBeNull()
+})
+
 test('a spec changed in the interview waits in the Spec tab, to apply with the same seed', async () => {
   await generateMap()
   const [, seed] = vi.mocked(client.generate).mock.lastCall!

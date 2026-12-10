@@ -82,10 +82,12 @@ export default function App() {
   // The spec last applied in the Spec tab, for the interview to continue from.
   const [applied, setApplied] = useState<MapSpec | null>(null)
   // The interview's finished spec, while it differs from the map's: the Spec tab offers it.
+  // A zone's size left unset is sent as null by the interview and left out by the Spec tab.
+  const plainSpec = (v: MapSpec) => JSON.stringify(v, (_, x) => x ?? undefined)
   const pending =
     spec &&
     interviewState.spec &&
-    JSON.stringify(interviewState.spec) !== JSON.stringify(spec)
+    plainSpec(interviewState.spec) !== plainSpec(spec)
       ? interviewState.spec
       : null
   const [map, setMap] = useState<GameMap | null>(restored.editor?.map ?? null)
