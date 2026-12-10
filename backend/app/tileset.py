@@ -153,10 +153,17 @@ class ZonePiece(BaseModel):
         return self
 
 
+ZoneSize = tuple[Annotated[int, Field(ge=1, le=32)], Annotated[int, Field(ge=1, le=32)]]
+
+
 class ZoneEntry(BaseModel):
     fill: ZoneFill
     # Width and height when the spec doesn't give them.
-    size: tuple[Annotated[int, Field(ge=1, le=32)], Annotated[int, Field(ge=1, le=32)]]
+    size: ZoneSize
+    # The smallest and largest sizes the editor may place it at, if it may be sized at all. A
+    # house or pen is sized as its building is.
+    smallest: ZoneSize | None = None
+    largest: ZoneSize | None = None
     about: str = Field(min_length=1)  # describes the zone to the LLM
     # An arranged zone's mark: the one prop that shows it is there, set at its middle or the
     # middle of its bottom row. Its other pieces go around it, in order.
@@ -170,7 +177,24 @@ class ZoneEntry(BaseModel):
             raise ValueError("an arranged zone, and only one, has a mark")
         if self.pieces and self.fill != "arrange":
             raise ValueError(f"a {self.fill} zone has no pieces")
+        if (self.smallest is None) != (self.largest is None):
+            raise ValueError("a sized zone has both a smallest and a largest size")
+        if self.smallest and self.largest:
+            if self.fill in ("house", "pen"):
+                raise ValueError(f"a {self.fill} zone is sized as its building is")
+            bounds = zip(self.smallest, self.size, self.largest, strict=True)
+            if not all(a <= b <= c for a, b, c in bounds):
+                raise ValueError(f"size {list(self.size)} is outside its smallest and largest")
         return self
+
+    def fits(self, width: int, height: int) -> bool:
+        """Whether the editor may place it at this size: its own, or one it may be sized to."""
+        if (width, height) == self.size:
+            return True
+        if self.smallest is None or self.largest is None:
+            return False
+        bounds = zip(self.smallest, (width, height), self.largest, strict=True)
+        return all(a <= n <= b for a, n, b in bounds)
 
     def kinds(self) -> list[str]:
         """Every prop kind this zone lays out, its mark first."""

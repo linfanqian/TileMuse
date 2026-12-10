@@ -1159,17 +1159,59 @@ def test_generated_areas_pass(make_spec, kit, shape):
 
 
 @pytest.mark.parametrize("kit", list(AREAS))
-def test_each_arranged_zone_is_a_set_of_its_props(make_spec, kit):
+def test_the_map_keeps_each_arranged_zone_with_its_props(make_spec, kit):
     spec = _area_spec(make_spec, kit=kit)
     game_map = generate(spec, Random(3))
     assert game_map == generate(spec, Random(3))
-    assert sorted(s.kind for s in game_map.sets) == sorted(AREAS[kit])
+    assert sorted(z.kind for z in game_map.zones) == sorted(AREAS[kit])
     tileset = load_tileset()
-    for i, s in enumerate(game_map.sets):
-        kinds = {p.kind for p in game_map.props if p.set == i}
-        assert tileset.zone(kit, s.kind).mark in kinds, s.kind
-        assert kinds <= set(tileset.zone(kit, s.kind).kinds()), s.kind
-    assert all(p.set is not None for p in game_map.props)
+    sizes = tileset.prop_sizes(kit)
+    for i, zone in enumerate(game_map.zones):
+        props = [p for p in game_map.props if p.zone == i]
+        entry = tileset.zone(kit, zone.kind)
+        assert {p.kind for p in props} <= set(entry.kinds()), zone.kind
+        assert prop_cells(props, sizes) <= set(zone.cells)
+        mark = next(p for p in props if p.kind == entry.mark)
+        assert zone.reach[0] == (mark.x, mark.y)
+    assert all(p.zone is not None for p in game_map.props)
+    assert all(o.zone is None for o in game_map.objects)
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_the_map_keeps_each_scene_zone_with_what_fills_it(make_spec, seed):
+    spec = make_spec(
+        kit="farm",
+        width=30,
+        height=24,
+        decor="normal",
+        zones=[{"kind": k, "count": 1} for k in ("house", "pen", "farm_plot", "grove", "plaza")],
+        objects=[{"kind": "player_spawn", "count": 1}],
+    )
+    game_map = generate(spec, Random(seed))
+    zones = {z.kind: (i, z) for i, z in enumerate(game_map.zones)}
+    assert sorted(zones) == ["farm_plot", "grove", "house", "pen", "plaza"]
+    for kind in ("house", "pen"):
+        i, zone = zones[kind]
+        (b,) = [b for b in game_map.buildings if b.zone == i]
+        assert b.kind == kind
+        assert set(zone.cells) == {
+            (b.x + dx, b.y + dy) for dx in range(b.width) for dy in range(b.height)
+        }
+        assert zone.reach == []
+    i, _ = zones["pen"]
+    assert game_map.animals and all(a.zone == i for a in game_map.animals)
+    i, plot = zones["farm_plot"]
+    assert game_map.crops and all(c.zone == i for c in game_map.crops)
+    assert game_map.ground[plot.reach[0][1]][plot.reach[0][0]] == Ground.TILLED
+    i, grove = zones["grove"]
+    assert grove.reach == []
+    i, plaza = zones["plaza"]
+    landmarks = load_tileset().kits["farm"].landmarks
+    (landmark,) = [d for d in game_map.decor if d.zone == i and d.kind in landmarks]
+    assert plaza.reach[0] == (landmark.x, landmark.y)
+    for d in game_map.decor:
+        inside = [j for j, z in enumerate(game_map.zones) if (d.x, d.y) in z.cells]
+        assert d.zone == (inside[0] if inside else None)
 
 
 def test_areas_lay_out_their_pieces_where_the_kit_says(make_spec):
@@ -1226,7 +1268,7 @@ def _walled_room(width=7, height=5):
 
 def test_no_prop_walls_in_a_blocking_object(make_spec):
     from app.generator import _furnish_zones
-    from app.models import PropSet, Zone
+    from app.models import Zone
 
     # The chest at (1, 1) has a barrel to its right, so the vault's mimic at (1, 2) would wall
     # it in: the mimic goes.
@@ -1234,10 +1276,9 @@ def test_no_prop_walls_in_a_blocking_object(make_spec):
     vault = [Zone(kind="vault", x=1, y=2, width=1, height=1)]
     placed = [("chest", (1, 1)), ("cover", (2, 1))]
     tiles = _walled_room()
-    assert _furnish_zones(spec, Random(0), tiles, vault, placed, set(), [(3, 0)]) == ([], [])
-    kept, sets = _furnish_zones(spec, Random(0), tiles, vault, placed[:1], set(), [(3, 0)])
-    assert [(p.kind, p.x, p.y, p.set) for p in kept] == [("mimic", 1, 2, 0)]
-    assert sets == [PropSet(kind="vault")]
+    assert _furnish_zones(spec, Random(0), tiles, vault, placed, set(), [(3, 0)]) == []
+    kept = _furnish_zones(spec, Random(0), tiles, vault, placed[:1], set(), [(3, 0)])
+    assert [(p.kind, p.x, p.y) for p in kept] == [("mimic", 1, 2)]
 
 
 def test_a_walled_in_mark_that_doesn_t_block_goes_too(make_spec, monkeypatch):
@@ -1258,7 +1299,7 @@ def test_a_walled_in_mark_that_doesn_t_block_goes_too(make_spec, monkeypatch):
     tiles = _walled_room()
     spec = make_spec(kit="dungeon")
     furnished = generator._furnish_zones(spec, Random(0), tiles, mine, placed, set(), [(3, 0)])
-    assert furnished == ([], [])
+    assert furnished == []
 
 
 def test_areas_leave_out_pieces_past_max_density(make_spec):
@@ -1289,7 +1330,7 @@ def test_a_prop_dropped_for_density_doesn_t_bare_walled_in_floor(make_spec, monk
         update={"rules": [MaxDensityRule(type="max_density", max=cap)]}
     )
     vault = [Zone(kind="vault", x=4, y=2, width=3, height=3)]
-    props, _ = generator._furnish_zones(spec, Random(0), tiles, vault, [], set(), [(3, 0)])
+    props = generator._furnish_zones(spec, Random(0), tiles, vault, [], set(), [(3, 0)])
     assert ("barrel", 5, 3) not in [(p.kind, p.x, p.y) for p in props]
     blocked = {(p.x, p.y) for p in props}
     floor = {(x, y) for y, row in enumerate(tiles) for x, t in enumerate(row) if t == Tile.FLOOR}

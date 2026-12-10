@@ -4,7 +4,7 @@ import pytest
 
 from app.explainer import FALLBACK_TEMPLATE, TEMPLATES, explain
 from app.generator import generate
-from app.models import Building, Crop, Decor, GameMap, Ground, MapObject, Tile
+from app.models import Building, Decor, GameMap, Ground, MapObject, Tile
 from app.validator import validate
 
 SPAWN = ("player_spawn", 1, 1)
@@ -356,6 +356,7 @@ def test_an_object_on_a_pen_fence_is_inside_a_wall(make_spec):
 # A plaza's landmark at (5, 3) with void on every side.
 ISLAND_MARK = ("signpost", 5, 3)
 ISLAND_MOAT = [(4, 3), (6, 3), (5, 2), (5, 4)]
+ISLAND_REACH = [(5, 3), *ISLAND_MOAT]
 
 
 def every_violation(make_spec):
@@ -379,11 +380,12 @@ def every_violation(make_spec):
         # Nowhere to start: the spawn is under a cover and the door is walled in.
         room(objects=[SPAWN, ("cover", 1, 1), ("cover", 3, 1)]),
         room(objects=[SPAWN, ("key", 2, 2)], void=[(2, 2)]),
-        room(decor=[ISLAND_MARK], void=ISLAND_MOAT),
+        zoned(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), ("plaza", [(5, 3)], ISLAND_REACH)),
         room(objects=[SPAWN, ("cover", 5, 3)], buildings=[HOUSE]),
-        room(
-            objects=[SPAWN, ("player_spawn", 2, 1), ("player_spawn", 3, 1)],
-            decor=[("notice_board", 4, 3), ("signpost", 2, 3)],
+        zoned(
+            room(objects=[SPAWN, ("player_spawn", 2, 1), ("player_spawn", 3, 1)]),
+            ("plaza", [(4, 3)], []),
+            ("plaza", [(2, 3)], []),
         ),
     ]
     violations = [v for game_map in broken for v in validate(game_map, spec)]
@@ -474,56 +476,76 @@ def test_generated_maps_keep_the_hard_rules_when_the_room_has_space(make_spec, f
         assert blocking == [], seed
 
 
-def test_missing_zone_counts_houses_and_pens_by_their_building(make_spec):
+def zoned(game_map, *zones):
+    """The map with zones as (kind, cells, reach)."""
+    from app.models import MapZone
+
+    kept = [MapZone(kind=k, cells=cells, reach=reach) for k, cells, reach in zones]
+    return game_map.model_copy(update={"zones": kept})
+
+
+def test_missing_zone_counts_the_zones_the_map_keeps(make_spec):
     spec = make_spec(zones=[{"kind": "house", "count": 2, "width": 2, "height": 2}])
-    one = room(buildings=[(1, 2, 2, 2, 0)])
-    two = room(buildings=[(1, 2, 2, 2, 0), (4, 2, 2, 2, 0)])
-    pen = room(buildings=[(1, 2, 2, 2, 0), (4, 1, 3, 3, 1, "pen")])
+    houses = room(buildings=[(1, 2, 2, 2, 0), (4, 2, 2, 2, 0)])
+    lot = [(1, 2), (2, 2), (1, 3), (2, 3)]
+    other = [(4, 2), (5, 2), (4, 3), (5, 3)]
+    # Buildings alone, out of any zone, stand for none.
+    assert [(v.code, v.details) for v in validate(houses, spec)] == [
+        ("missing_zone", {"kind": "house", "expected": 2, "found": 0})
+    ]
+    one = zoned(houses, ("house", lot, []))
     assert [(v.code, v.details) for v in validate(one, spec)] == [
         ("missing_zone", {"kind": "house", "expected": 2, "found": 1})
     ]
-    assert codes(pen, spec) == ["missing_zone"]
-    assert validate(two, spec) == []
+    assert codes(zoned(houses, ("house", lot, []), ("pen", other, [])), spec) == ["missing_zone"]
+    assert validate(zoned(houses, ("house", lot, []), ("house", other, [])), spec) == []
 
 
-def test_missing_zone_counts_plazas_by_their_landmark(make_spec):
+def test_a_loose_mark_or_landmark_is_no_zone(make_spec):
+    from app.models import Prop
+
     spec = make_spec(kit="town", zones=[{"kind": "plaza", "count": 1, "width": 2, "height": 2}])
-    assert [(v.code, v.details) for v in validate(room(), spec)] == [
-        ("missing_zone", {"kind": "plaza", "expected": 1, "found": 0})
+    assert codes(room(decor=[("notice_board", 4, 3)]), spec) == ["missing_zone"]
+    spec = make_spec(kit="dungeon", zones=[{"kind": "crypt", "count": 1, "width": 2, "height": 2}])
+    marked = room().model_copy(update={"props": [Prop(kind="headstone", x=4, y=2)]})
+    assert codes(marked, spec) == ["missing_zone"]
+    assert validate(zoned(marked, ("crypt", [(4, 2)], [(4, 2), (4, 1)])), spec) == []
+
+
+def test_zones_sharing_a_mark_count_once_each(make_spec):
+    from app.models import Prop
+
+    spec = make_spec(
+        kit="dungeon",
+        zones=[
+            {"kind": "shrine", "count": 1, "width": 2, "height": 2},
+            {"kind": "well_yard", "count": 1, "width": 2, "height": 2},
+        ],
+    )
+    well = room().model_copy(update={"props": [Prop(kind="well", x=4, y=2, zone=0)]})
+    shrine = zoned(well, ("shrine", [(4, 2)], [(4, 2), (4, 1)]))
+    assert [(v.code, v.details) for v in validate(shrine, spec)] == [
+        ("missing_zone", {"kind": "well_yard", "expected": 1, "found": 0})
     ]
-    assert codes(room(decor=[("sunflower", 4, 3)]), spec) == ["missing_zone"]
-    assert codes(room(decor=[("notice_board", 4, 3)]), spec) == []
-    # A landmark under an object doesn't show, so it stands for nothing.
-    covered = room(objects=[SPAWN, ("chest", 4, 3)], decor=[("signpost", 4, 3)])
-    assert codes(covered, spec) == ["missing_zone"]
 
 
-def test_missing_zone_counts_farm_plots_by_tilled_cells_close_together(make_spec):
-    spec = make_spec(zones=[{"kind": "farm_plot", "count": 2, "width": 2, "height": 2}])
-    # Rows two apart, with grass between, are one plot.
-    one = room(tilled=[(1, 2), (2, 2), (1, 4), (2, 4)])
-    assert [(v.code, v.details) for v in validate(one, spec)] == [
-        ("missing_zone", {"kind": "farm_plot", "expected": 2, "found": 1})
+def test_a_grove_counts_as_any_zone_does(make_spec):
+    spec = make_spec(zones=[{"kind": "grove", "count": 1, "width": 2, "height": 2}])
+    assert codes(room(), spec) == ["missing_zone"]
+    grove = ("grove", [(4, 2), (5, 2)], [])
+    assert validate(zoned(room(), grove), spec) == []
+    two = zoned(room(), grove, ("grove", [(4, 4)], []))
+    assert [(v.code, v.details) for v in validate(two, spec)] == [
+        ("extra_zone", {"kind": "grove", "expected": 1, "found": 2})
     ]
-    # Three apart are two.
-    assert validate(room(tilled=[(1, 2), (1, 3), (4, 2), (4, 3)]), spec) == []
-    # A crop counts as farmland even on untilled ground.
-    game_map = room(tilled=[(1, 2)])
-    crops = game_map.model_copy(update={"crops": [Crop(plant="wheat", stage=1, x=5, y=3)]})
-    assert validate(crops, spec) == []
-
-
-def test_a_grove_is_never_missing(make_spec):
-    spec = make_spec(zones=[{"kind": "grove", "count": 2, "width": 2, "height": 2}])
-    assert validate(room(), spec) == []
 
 
 def test_extra_zone_counts_as_missing_zone_does(make_spec):
     spec = make_spec(zones=[{"kind": "house", "count": 1, "width": 2, "height": 2}])
+    lot, other = [(1, 2), (2, 2)], [(4, 2), (5, 2)]
     # A pen isn't a house, and a zone kind the spec doesn't list is never too many.
-    one = room(buildings=[(1, 2, 2, 2, 0), (4, 1, 3, 3, 1, "pen")])
-    assert validate(one, spec) == []
-    (violation,) = validate(room(buildings=[(1, 2, 2, 2, 0), (4, 2, 2, 2, 0)]), spec)
+    assert validate(zoned(room(), ("house", lot, []), ("pen", other, [])), spec) == []
+    (violation,) = validate(zoned(room(), ("house", lot, []), ("house", other, [])), spec)
     assert (violation.code, violation.details) == (
         "extra_zone",
         {"kind": "house", "expected": 1, "found": 2},
@@ -531,37 +553,27 @@ def test_extra_zone_counts_as_missing_zone_does(make_spec):
     assert not violation.blocking
 
 
-def test_a_grove_is_never_extra(make_spec):
-    spec = make_spec(zones=[{"kind": "grove", "count": 1, "width": 2, "height": 2}])
-    assert validate(room(buildings=[(1, 2, 2, 2, 0)]), spec) == []
-
-
 def test_zone_unreachable(make_spec):
     spec = make_spec(kit="town", zones=[{"kind": "plaza", "count": 1, "width": 1, "height": 1}])
-    assert codes(room(decor=[ISLAND_MARK]), spec) == []
-    violations = validate(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), spec)
-    assert [(v.code, v.x, v.y, v.details, v.blocking) for v in violations] == [
+    plaza = ("plaza", [(5, 3)], ISLAND_REACH)
+    assert codes(zoned(room(decor=[ISLAND_MARK]), plaza), spec) == []
+    walled_off = zoned(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), plaza)
+    assert [(v.code, v.x, v.y, v.details, v.blocking) for v in validate(walled_off, spec)] == [
         ("zone_unreachable", 5, 3, {"kind": "plaza"}, True)
     ]
-    # A landmark is only checked when the spec asks for a plaza.
-    assert codes(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), make_spec(kit="town")) == []
+    # Every zone the map keeps is checked, whether the spec asks for it or not, but one with no
+    # reach cells isn't.
+    assert codes(walled_off, make_spec(kit="town")) == ["zone_unreachable"]
+    unchecked = zoned(room(decor=[ISLAND_MARK], void=ISLAND_MOAT), ("plaza", [(5, 3)], []))
+    assert codes(unchecked, spec) == []
 
 
-def test_farm_plot_unreachable(make_spec):
-    spec = make_spec(zones=[{"kind": "farm_plot", "count": 1, "width": 1, "height": 1}])
-    assert codes(room(tilled=[(5, 3)]), spec) == []
-    violations = validate(room(tilled=[(5, 3)], void=ISLAND_MOAT), spec)
-    assert [(v.code, v.x, v.y, v.details) for v in violations] == [
-        ("zone_unreachable", 5, 3, {"kind": "farm_plot"})
-    ]
-    # Tilled ground a spec doesn't ask for isn't checked.
-    assert codes(room(tilled=[(5, 3)], void=ISLAND_MOAT), make_spec()) == []
-
-
-def test_zone_next_to_the_player_counts_as_reachable(make_spec):
+def test_a_zone_is_reachable_if_any_of_its_reach_cells_is(make_spec):
     spec = make_spec(kit="town", zones=[{"kind": "plaza", "count": 1, "width": 1, "height": 1}])
     # The landmark blocks its own cell, but the player can stand beside it.
-    assert codes(room(decor=[("signpost", 5, 3)], void=[(4, 3), (6, 3), (5, 2)]), spec) == []
+    beside = room(decor=[("signpost", 5, 3)], void=[(4, 3), (6, 3), (5, 2)])
+    reach = [(5, 3), (4, 3), (6, 3), (5, 2), (5, 4)]
+    assert codes(zoned(beside, ("plaza", [(5, 3)], reach)), spec) == []
 
 
 def test_generated_zones_pass(make_spec):
@@ -630,52 +642,3 @@ def test_max_density_counts_every_cell_of_a_prop(make_spec):
     (violation,) = validate(room().model_copy(update={"props": graves}), spec)
     assert violation.code == "max_density"
     assert violation.details["objects"] == 7
-
-
-def test_missing_zone_counts_arranged_zones_by_their_mark(make_spec):
-    from app.models import Prop
-
-    spec = make_spec(kit="dungeon", zones=[{"kind": "crypt", "count": 1, "width": 2, "height": 2}])
-    graves = room().model_copy(update={"props": [Prop(kind="grave", x=4, y=2)]})
-    assert [(v.code, v.details) for v in validate(graves, spec)] == [
-        ("missing_zone", {"kind": "crypt", "expected": 1, "found": 0})
-    ]
-    marked = room().model_copy(update={"props": [Prop(kind="headstone", x=4, y=2)]})
-    assert validate(marked, spec) == []
-
-
-def test_arranged_zone_unreachable(make_spec):
-    from app.models import Prop
-
-    spec = make_spec(kit="dungeon", zones=[{"kind": "vault", "count": 1, "width": 1, "height": 1}])
-    mimic = [Prop(kind="mimic", x=5, y=3)]
-    assert validate(room().model_copy(update={"props": mimic}), spec) == []
-    walled_off = room(void=ISLAND_MOAT).model_copy(update={"props": mimic})
-    assert [(v.code, v.x, v.y, v.details) for v in validate(walled_off, spec)] == [
-        ("zone_unreachable", 5, 3, {"kind": "vault"})
-    ]
-    # A mark is only checked when the spec asks for its zone.
-    assert codes(walled_off, make_spec(kit="dungeon")) == []
-
-
-def test_a_mark_under_a_wall_doesn_t_count(make_spec):
-    from app.models import Prop
-
-    spec = make_spec(kit="dungeon", zones=[{"kind": "vault", "count": 1, "width": 1, "height": 1}])
-    marked = room().model_copy(update={"props": [Prop(kind="mimic", x=4, y=2)]})
-    assert validate(marked, spec) == []
-    tiles = [row[:] for row in marked.tiles]
-    tiles[2][4] = Tile.WALL
-    assert codes(marked.model_copy(update={"tiles": tiles}), spec) == ["missing_zone"]
-
-
-def test_a_mark_hanging_off_the_map_doesn_t_count(make_spec):
-    from app.models import Prop
-
-    # A well covers two cells down, so one on the last row reaches past the map.
-    spec = make_spec(kit="dungeon", zones=[{"kind": "shrine", "count": 1, "width": 1, "height": 2}])
-    game_map = room()
-    tiles = [row[:] for row in game_map.tiles]
-    tiles[-1][4] = Tile.FLOOR
-    off = game_map.model_copy(update={"tiles": tiles, "props": [Prop(kind="well", x=4, y=5)]})
-    assert "missing_zone" in codes(off, spec)

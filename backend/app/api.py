@@ -6,6 +6,7 @@ import logging
 import zipfile
 from collections.abc import AsyncIterable
 from contextlib import aclosing
+from functools import lru_cache
 from random import Random
 from typing import Annotated, Literal, Self
 
@@ -13,14 +14,14 @@ from fastapi import APIRouter, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.drawing import Drawing, Placeable, draw, placeables, tool_tiles
+from app.drawing import Drawing, Placeable, draw, placeables, tool_tiles, zone_placeable
 from app.explainer import explain
 from app.generator import generate
 from app.interview import ChatMessage, InterviewResult, interview
 from app.kits import ASSETS
 from app.llm import LLMError, LLMUnavailable, TextDelta
-from app.models import Explanation, GameMap, Violation
-from app.spec import Kit, MapSpec, SpecDraft, ZoneKind
+from app.models import Explanation, GameMap, Violation, cut_zone
+from app.spec import Kit, MapSpec, SpecDraft, ZoneKind, ZoneRequirement
 from app.tiled import to_tiled
 from app.tileset import load_tileset
 from app.validator import validate
@@ -129,6 +130,22 @@ class DrawResult(Drawing):
     zones: list[ZoneKind]
 
 
+class ZoneRequest(BaseModel):
+    kit: Kit
+    kind: ZoneKind
+    width: int = Field(ge=1, le=32)
+    height: int = Field(ge=1, le=32)
+
+    @model_validator(mode="after")
+    def check_size(self) -> Self:
+        entry = load_tileset().kits[self.kit].zones.get(self.kind)
+        if entry is None or entry.fill in ("house", "pen"):
+            raise ValueError(f"the {self.kit} kit has no {self.kind} zone to place")
+        if not entry.fits(self.width, self.height):
+            raise ValueError(f"a {self.kind} can't be {self.width}x{self.height}")
+        return self
+
+
 class ValidationResult(BaseModel):
     violations: list[Violation]
     explanations: list[Explanation]
@@ -195,9 +212,51 @@ def draw_map(req: DrawRequest) -> DrawResult:
         columns=catalog.columns,
         tools=tool_tiles(req.kit, req.map.boundary),
         prop_sizes=load_tileset().prop_sizes(req.kit),
-        placeables=placeables(req.kit),
+        placeables=placeables(req.kit, _zone_layouts(req.kit)),
         zones=load_tileset().kits[req.kit].zone_kinds,
     )
+
+
+@router.post("/zone")
+def lay_out_zone(req: ZoneRequest) -> Placeable | None:
+    """A zone the editor can place, laid out at this size, or None if nothing fits in it."""
+    layout = _zone_layout(req.kit, req.kind, req.width, req.height)
+    return layout and zone_placeable(req.kit, layout)
+
+
+# Seeds to lay a zone out with, in turn, until one fills it, so a zone looks the same each time.
+ZONE_SEEDS = range(4)
+
+
+@lru_cache(maxsize=256)
+def _zone_layout(kit: str, kind: str, width: int, height: int) -> GameMap | None:
+    """A zone as the generator fills it in, on a map with room for nothing else, as a map of its
+    own. None if no seed fills it."""
+    spec = MapSpec(
+        theme=kind,
+        mood="plain",
+        kit=kit,
+        width=width + 6,
+        height=height + 6,
+        zones=[ZoneRequirement(kind=kind, count=1, width=width, height=height)],
+    )
+    for seed in ZONE_SEEDS:
+        game_map = generate(spec, Random(seed))
+        if game_map.zones:
+            return cut_zone(game_map, 0)
+    return None
+
+
+def _zone_layouts(kit: str) -> list[GameMap]:
+    """The zones the kit can place, each at its size: all but houses and pens, which place as
+    buildings."""
+    entries = load_tileset().kits[kit].zones
+    layouts = (
+        _zone_layout(kit, kind, *entry.size)
+        for kind, entry in entries.items()
+        if entry.fill not in ("house", "pen")
+    )
+    return [layout for layout in layouts if layout]
 
 
 @router.get("/tilesheet.png", response_class=FileResponse)

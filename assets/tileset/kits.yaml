@@ -253,6 +253,8 @@ town:
       farm_plot:
         fill: tilled
         size: [6, 4]
+        smallest: [2, 1]
+        largest: [16, 12]
         about: a farm_plot of crops
       pen:
         fill: pen
@@ -261,10 +263,14 @@ town:
       grove:
         fill: grove
         size: [4, 4]
+        smallest: [2, 2]
+        largest: [16, 12]
         about: a grove of trees
       plaza:
         fill: landmark
         size: [4, 4]
+        smallest: [3, 3]
+        largest: [8, 8]
         about: a plaza around a landmark
     well_yard:
       fill: arrange

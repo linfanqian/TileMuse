@@ -37,12 +37,11 @@ Rules, from the tileset README:
   room leads nowhere, so it is drawn as floor.
 """
 
-from random import Random
+from collections.abc import Sequence
 from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict
 
-from app.arrange import arrange
 from app.models import (
     BUILDING_SIZES,
     Boundary,
@@ -50,9 +49,7 @@ from app.models import (
     BuildingKind,
     GameMap,
     Ground,
-    Prop,
     Tile,
-    Zone,
 )
 from app.spec import ObjectKind
 from app.tileset import (
@@ -344,21 +341,20 @@ class Placeable(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     kind: str
-    layer: Literal["object", "building", "animal", "set", "prop", "decor"]
+    layer: Literal["object", "building", "animal", "zone", "prop", "decor"]
     tiles: list[int]  # sheet ids, left to right and top to bottom, at its size
     size: Size  # width, height in cells; a building's size when placed by a click
     blocking: bool  # a building blocks only some of its cells: a house's walls, a pen's fence
     group: Kind | None = None  # a prop's or decor's tile's catalog kind, which the editor groups by
-    smallest: Size | None = None  # a building's smallest and largest sizes
+    smallest: Size | None = None  # a building's or sized zone's smallest and largest sizes
     largest: Size | None = None
-    pieces: list[Prop] | None = None  # a set's props, from its top-left cell
+    layout: GameMap | None = None  # a zone as a map of its own, its first zone, from its top-left
 
 
-def placeables(kit_name: str) -> list[Placeable]:
-    """What this kit can place: its objects, its buildings, its animals, its sets, then its props
-    and decor, in kits.yaml order. A kit has a building if one of its zones is filled with one,
-    and a set for each of its arranged zones, laid out at its size with a fixed seed, so it is
-    the same each time."""
+def placeables(kit_name: str, zones: Sequence[GameMap] = ()) -> list[Placeable]:
+    """What this kit can place: its objects, its buildings, its animals, its zones, laid out as
+    `zones` lay them out, then its props and decor, in kits.yaml order. A kit has a building if
+    one of its zones is filled with one."""
     tileset = load_tileset()
     kit = tileset.kits[kit_name]
     entries = {e.name: e for e in tileset.catalog.entries}
@@ -396,7 +392,7 @@ def placeables(kit_name: str) -> list[Placeable]:
         Placeable(kind=kind, layer="animal", tiles=[entries[name].id], size=(1, 1), blocking=False)
         for kind, name in kit.animals.items()
     ]
-    listed += _sets(kit_name)
+    listed += [zone_placeable(kit_name, layout) for layout in zones]
     pieces = [("prop", k, n) for k, n in kit.props.items()]
     pieces += [("decor", k, n) for k, n in kit.decor.items()]
     listed += [
@@ -413,52 +409,38 @@ def placeables(kit_name: str) -> list[Placeable]:
     return listed
 
 
-SET_SEED = 0  # Lays out every set the kits list, so a kit's sets look the same each time.
-
-
-def _sets(kit_name: str) -> list[Placeable]:
-    """A set for each of the kit's arranged zones that lays out anything: its props, trimmed to
-    the box they cover."""
+def zone_placeable(kit_name: str, layout: GameMap) -> Placeable:
+    """A zone the editor can place, from its own map (see `cut_zone`), whose first zone it is."""
     tileset = load_tileset()
-    sizes = tileset.prop_sizes(kit_name)
-    blocking = tileset.blocking_props(kit_name)
-    listed = []
-    for kind, entry in tileset.kits[kit_name].zones.items():
-        if entry.fill != "arrange":
-            continue
-        width, height = entry.size
-        zone = Zone(kind=kind, x=0, y=0, width=width, height=height)
-        laid = arrange(zone, entry, sizes, Random(SET_SEED))
-        if not laid:
-            continue
-        left, top = min(p.x for p in laid), min(p.y for p in laid)
-        right = max(p.x + sizes[p.kind][0] for p in laid)
-        bottom = max(p.y + sizes[p.kind][1] for p in laid)
-        pieces = [Prop(kind=p.kind, x=p.x - left, y=p.y - top) for p in laid]
-        size = (right - left, bottom - top)
-        listed.append(
-            Placeable(
-                kind=kind,
-                layer="set",
-                tiles=_set_tiles(kit_name, pieces, size),
-                size=size,
-                blocking=any(p.kind in blocking for p in pieces),
-                pieces=pieces,
-            )
-        )
-    return listed
+    kind = layout.zones[0].kind
+    entry = tileset.zone(kit_name, kind)
+    blocking_props = tileset.blocking_props(kit_name)
+    blocking_decor = tileset.blocking_decor(kit_name)
+    return Placeable(
+        kind=kind,
+        layer="zone",
+        tiles=_layout_tiles(kit_name, layout),
+        size=(layout.width, layout.height),
+        blocking=bool(layout.buildings)
+        or any(p.kind in blocking_props for p in layout.props)
+        or any(d.kind in blocking_decor for d in layout.decor),
+        smallest=entry.smallest,
+        largest=entry.largest,
+        layout=layout,
+    )
 
 
-def _set_tiles(kit_name: str, pieces: list[Prop], size: Size) -> list[int]:
-    """A set as the kit draws it on open floor: its props, and the floor where it has none."""
-    width, height = size
-    floor = [[Tile.FLOOR] * width for _ in range(height)]
-    drawing = draw(GameMap(width=width, height=height, tiles=floor, props=pieces), kit_name)
-    rows = drawing.scenery[drawing.shift :], drawing.floor[drawing.shift :]
+def _layout_tiles(kit_name: str, layout: GameMap) -> list[int]:
+    """A map as the kit draws it, a tile a cell: the topmost one there."""
+    drawing = draw(layout, kit_name)
+    layers = [
+        layer[drawing.shift :]
+        for layer in (drawing.walls, drawing.scenery, drawing.decor, drawing.floor)
+    ]
     return [
-        next(t for t in (scenery[x], floor[x]) if t is not None)
-        for scenery, floor in zip(*rows, strict=True)
-        for x in range(width)
+        next((layer[y][x] for layer in layers if layer[y][x] is not None), drawing.floor[0][0])
+        for y in range(layout.height)
+        for x in range(layout.width)
     ]
 
 

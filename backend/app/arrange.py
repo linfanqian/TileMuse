@@ -1,5 +1,5 @@
-"""Lays out an arranged zone's props: its mark, then its pieces, by the kit's recipe. Shared, so
-the generator and the editor's sets (through `/api/draw`) lay one out the same way."""
+"""Lays out an arranged zone's props: its mark, then its pieces, by the kit's recipe. Kept apart
+from the generator, which fills arranged zones in with it."""
 
 from random import Random
 
