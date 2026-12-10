@@ -215,6 +215,12 @@ def _cmd_uninstall(
     print_fn: Callable[[str], None] = print,
 ) -> int:
     root = args.root
+    packs = load_packs(root)
+    if args.pack not in {p.name for p in packs}:
+        available = ", ".join(p.name for p in packs) or "none"
+        print_fn(f"Error: pack {args.pack!r} is not installed. Installed packs: {available}")
+        return 1
+
     if not args.yes:
         ans = input_fn(f"Uninstall pack {args.pack!r} and its owned kits? [y/N]: ").strip()
         if ans.lower() not in ("y", "yes"):
@@ -307,14 +313,18 @@ def main(
     )
 
     args = parser.parse_args(argv)
-    if args.command == "rebuild":
-        return _cmd_rebuild(args.root)
-    if args.command == "list":
-        return _cmd_list(args.root)
-    if args.command == "install":
-        return _cmd_install(args, input_fn=input_fn, print_fn=print_fn)
-    if args.command == "uninstall":
-        return _cmd_uninstall(args, input_fn=input_fn, print_fn=print_fn)
+    try:
+        if args.command == "rebuild":
+            return _cmd_rebuild(args.root)
+        if args.command == "list":
+            return _cmd_list(args.root)
+        if args.command == "install":
+            return _cmd_install(args, input_fn=input_fn, print_fn=print_fn)
+        if args.command == "uninstall":
+            return _cmd_uninstall(args, input_fn=input_fn, print_fn=print_fn)
+    except (FileNotFoundError, PermissionError, ValueError, RuntimeError) as exc:
+        print_fn(f"Error: {exc}")
+        return 1
     return 1
 
 
