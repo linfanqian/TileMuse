@@ -51,7 +51,6 @@ const SESSION: Session = {
     violations: [],
     explanations: [],
     chat: [{ role: 'user', content: 'room' }],
-    edited: true,
   },
 }
 

@@ -29,7 +29,7 @@ import './App.css'
 
 type Screen = Session['screen']
 
-// What the confirm dialog asks about: Start over, or a new map over an edited one.
+// What the confirm dialog asks about: Start over, or a new map over the one made.
 type Confirming =
   | { action: 'start-over' }
   | { action: 'generate'; spec: MapSpec; turns: Turn[] }
@@ -40,15 +40,15 @@ const REVOKE_AFTER_MS = 60_000
 // The most kept edits Undo can step back through.
 const MAX_UNDO = 100
 
-// A map as it stood before a kept edit, with what App knew of it then, for Undo to go back to.
+// A map as it stood on either side of a kept edit, with what App knew of it then, for Undo
+// or Redo to go back to.
 type Step = {
   map: GameMap
   violations: Violation[]
   explanations: Explanation[]
-  edited: boolean
 }
 
-// True while the user types in a field, where Ctrl+Z is the field's own undo. A checkbox
+// True while the user types in a field, where Ctrl+Z and the redo keys are the field's own. A checkbox
 // or a menu has no text to undo.
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -83,8 +83,6 @@ export default function App() {
   const [seed, setSeed] = useState<number | null>(restored.editor?.seed ?? null)
   // The zone kinds the kit fills in, as the editor's drawing lists them.
   const [zoneKinds, setZoneKinds] = useState<ZoneKind[]>([])
-  // True once an edit to the map on screen is kept. A new map from the interview asks first.
-  const [edited, setEdited] = useState(restored.editor?.edited ?? false)
   // True while the seed dialog is open, to regenerate the map with a chosen seed.
   const [seedOpen, setSeedOpen] = useState(false)
   const [confirming, setConfirming] = useState<Confirming | null>(null)
@@ -101,9 +99,11 @@ export default function App() {
   const [explanations, setExplanations] = useState<Explanation[]>(
     restored.editor?.explanations ?? [],
   )
-  // The maps before each kept edit, oldest first, for Undo. Cleared by a new map, and not
-  // saved. Redo (#128) will keep the steps Undo goes back from in a second list.
+  // The maps before each kept edit, oldest first, for Undo, and the maps Undo went back from,
+  // newest undone last, for Redo. A new kept edit clears Redo's; a new map clears both. Not
+  // saved.
   const [past, setPast] = useState<Step[]>([])
+  const [future, setFuture] = useState<Step[]>([])
   // Why the last edit was undone. Cleared by the next edit or a new map.
   const [undone, setUndone] = useState<string | null>(null)
   // Two kinds of error, so neither can hide or clear the other. A validation error belongs to
@@ -135,7 +135,7 @@ export default function App() {
     if (!busy && !checking)
       committedEditor.current =
         map && spec && seed !== null
-          ? { spec, seed, map, violations, explanations, chat, edited }
+          ? { spec, seed, map, violations, explanations, chat }
           : null
     saveSession({
       screen,
@@ -153,7 +153,6 @@ export default function App() {
     violations,
     explanations,
     chat,
-    edited,
   ])
 
   // From the interview, with its chat and a random seed. The seed dialog passes its seed and
@@ -182,11 +181,11 @@ export default function App() {
       setSpec(nextSpec)
       setSeed(nextSeed)
       setMap(result.map)
-      setEdited(false)
       if (turns) setChat(turns)
       setShown(null)
       setGeneration((n) => n + 1)
       setPast([])
+      setFuture([])
       // A new map has no earlier map to go back to, so any hard-rule problem is listed here.
       // The generator keeps the hard rules unless the room is too full to join every door.
       setViolations(result.violations)
@@ -212,12 +211,10 @@ export default function App() {
     [],
   )
 
-  // From the interview. A map with kept edits is replaced only once the user says so. An edit
-  // still being checked counts too: it may be kept before the new map arrives.
+  // From the interview. A map already made is replaced only once the user says so.
   function requestGenerate(nextSpec: MapSpec, turns: Turn[]) {
     if (busy) return
-    if (map && (edited || checking))
-      setConfirming({ action: 'generate', spec: nextSpec, turns })
+    if (map) setConfirming({ action: 'generate', spec: nextSpec, turns })
     else void handleGenerate(nextSpec, { turns })
   }
 
@@ -237,7 +234,6 @@ export default function App() {
     setSpec(null)
     setMap(null)
     setSeed(null)
-    setEdited(false)
     setSeedOpen(false)
     setConfirming(null)
     setInterviewState(EMPTY_SESSION.interview)
@@ -247,6 +243,7 @@ export default function App() {
     setViolations([])
     setExplanations([])
     setPast([])
+    setFuture([])
     setUndone(null)
     setValidateError(null)
     setActionError(null)
@@ -278,13 +275,13 @@ export default function App() {
         setUndone(result.explanations[broken].text)
       } else {
         setPast((steps) =>
-          [...steps, { map: before, violations, explanations, edited }].slice(
+          [...steps, { map: before, violations, explanations }].slice(
             -MAX_UNDO,
           ),
         )
+        setFuture([])
         setViolations(result.violations)
         setExplanations(result.explanations)
-        setEdited(true)
         setShown(null) // The issue it pointed at may be gone.
       }
       setValidateError(null)
@@ -300,30 +297,51 @@ export default function App() {
     }
   }
 
-  // Back to the map before the last kept edit. Its issues were found then, so it isn't checked
-  // again. Waits, like an edit, while an edit is checked or a map is made.
-  const canUndo = past.length > 0 && !busy && !checking
-  function undo() {
-    if (!canUndo) return
-    const step = past[past.length - 1]
-    setPast(past.slice(0, -1))
-    setMap(step.map)
-    setViolations(step.violations)
-    setExplanations(step.explanations)
-    setEdited(step.edited)
+  // Undo goes back to the map before the last kept edit, and Redo to the map the last Undo
+  // went back from. Either keeps the map it leaves for the other. Their issues were found
+  // then, so they aren't checked again. Both wait, like an edit, while an edit is checked or a
+  // map is made.
+  const idle = map !== null && !busy && !checking
+  const canUndo = idle && past.length > 0
+  const canRedo = idle && future.length > 0
+  function step(
+    from: Step[],
+    setFrom: (steps: Step[]) => void,
+    setTo: (add: (steps: Step[]) => Step[]) => void,
+  ) {
+    if (!map || !idle || from.length === 0) return
+    const to = from[from.length - 1]
+    setFrom(from.slice(0, -1))
+    setTo((steps) => [...steps, { map, violations, explanations }])
+    setMap(to.map)
+    setViolations(to.violations)
+    setExplanations(to.explanations)
     setShown(null)
     setUndone(null)
     setValidateError(null)
   }
+  const undo = () => step(past, setPast, setFuture)
+  const redo = () => step(future, setFuture, setPast)
 
-  // Ctrl+Z, or Cmd+Z on a Mac, undoes on the editor, unless a field or a dialog has the keys.
+  // On the editor, unless a field or a dialog has the keys: Ctrl+Z, or Cmd+Z on a Mac, undoes,
+  // and Ctrl+Shift+Z, Cmd+Shift+Z, or Ctrl+Y redoes.
   useEffect(() => {
     if (screen !== 'editor' || confirming || seedOpen) return
     const key = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey)) return
-      if (e.shiftKey || e.altKey || typing(e.target)) return
+      if (e.altKey || typing(e.target)) return
+      const name = e.key.toLowerCase()
+      const mod = e.ctrlKey || e.metaKey
+      const act =
+        mod && name === 'z'
+          ? e.shiftKey
+            ? redo
+            : undo
+          : e.ctrlKey && !e.shiftKey && name === 'y'
+            ? redo
+            : null
+      if (!act) return
       e.preventDefault()
-      undo()
+      act()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -438,6 +456,8 @@ export default function App() {
               onChange={handleEdit}
               onUndo={undo}
               canUndo={canUndo}
+              onRedo={redo}
+              canRedo={canRedo}
               onZoneKinds={setZoneKinds}
               highlight={shown}
             />
@@ -467,8 +487,8 @@ export default function App() {
       )}
       {confirming?.action === 'generate' && (
         <ConfirmDialog
-          title="Replace the edited map?"
-          message="A new map is made from the spec, and your edits to this map are lost."
+          title="Replace the map?"
+          message="A new map is made from the spec. Your edits to the old map will be lost."
           confirm="Replace map"
           onCancel={() => setConfirming(null)}
           onConfirm={() => {
