@@ -1484,18 +1484,18 @@ test('an object or decor moved into a zone can be selected and moved right back 
 })
 
 test('a zone inside an ungrouped pen yard is picked and erased before the pen', () => {
-  const yard = {
+  const yard: GameMap = {
     ...farmyard,
     animals: [],
-    buildings: [{ kind: 'pen', x: 0, y: 0, width: 4, height: 4 }],
+    buildings: [{ kind: 'pen', x: 0, y: 0, width: 4, height: 4, door: 1 }],
     zones: [
       {
         kind: 'shrine',
         cells: [
           [1, 1],
           [2, 1],
-        ] as [number, number][],
-        reach: [[1, 1]] as [number, number][],
+        ],
+        reach: [[1, 1]],
       },
     ],
   }
