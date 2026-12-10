@@ -191,9 +191,10 @@ test("the interview's changed spec shows as changes to apply, and Reset goes bac
   expect(onApply).not.toHaveBeenCalled()
 })
 
-test('a kit changed in the interview offers no zones of the old kit', () => {
+test('a kit changed in the interview offers no zones or objects of the old kit', () => {
   editor(null, { ...SPEC, kit: 'town' })
   expect(screen.queryByLabelText('Add a zone')).toBeNull()
+  expect(screen.queryByLabelText('Add an object')).toBeNull()
 })
 
 test('zones suggested after the tab opened are no change to apply', () => {

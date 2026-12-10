@@ -85,10 +85,15 @@ export default function SpecEditor({
     )
 
   const objects = draft.objects
+  // The kinds are the map's kit's, so a kit changed in the interview offers none until applied.
   const allowedObjects =
-    draft.kit === spec.kit && objectKinds && objectKinds.length > 0
-      ? objectKinds
-      : KINDS
+    draft.kit === spec.kit
+      ? objectKinds && objectKinds.length > 0
+        ? objectKinds
+        : KINDS
+      : []
+  const ruleKinds =
+    allowedObjects.length > 0 ? allowedObjects : objects.map((o) => o.kind)
   const unused = allowedObjects.filter(
     (k) => !objects.some((o) => o.kind === k),
   )
@@ -305,7 +310,7 @@ export default function SpecEditor({
                   <KindSelect
                     label={`Rule ${i + 1} first kind`}
                     value={r.a}
-                    kinds={allowedObjects}
+                    kinds={ruleKinds}
                     onChange={(a) => setDistance(i, { a })}
                   />
                   ≥
@@ -321,7 +326,7 @@ export default function SpecEditor({
                   <KindSelect
                     label={`Rule ${i + 1} second kind`}
                     value={r.b}
-                    kinds={allowedObjects}
+                    kinds={ruleKinds}
                     onChange={(b) => setDistance(i, { b })}
                   />
                 </div>
