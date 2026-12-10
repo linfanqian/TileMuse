@@ -1886,7 +1886,7 @@ test('a zone places from the panel, and is selected, moved, erased, and ungroupe
   expect(
     within(screen.getByRole('toolbar')).getByRole('button', { name: 'place' })
       .title,
-  ).toBe('Place: shrine · 4×2 · blocks')
+  ).toBe('Place: shrine · 4×2')
   // Its preview shows each of its cells once, and only where the pointer is now.
   fireEvent.mouseEnter(cell(0, 0))
   fireEvent.mouseEnter(cell(1, 0))
@@ -2236,7 +2236,7 @@ test('places the chosen decoration where it fits, previewing the cells it covers
 
   fireEvent.mouseEnter(cell(2, 0))
   expect(screen.getByRole('status').textContent).toContain(
-    '(2, 0) · floor · place grave · 1×2 · blocks',
+    '(2, 0) · floor · place grave · 1×2',
   )
   expect(container.querySelectorAll('.drag-ghost')).toHaveLength(2)
   expect(container.querySelectorAll('.drag-ghost.blocked')).toHaveLength(0)
@@ -2286,7 +2286,7 @@ test('a house or pen places at its size by click, and at the size dragged, withi
   await choose('house')
   fireEvent.mouseEnter(cell(1, 0))
   expect(screen.getByRole('status').textContent).toContain(
-    'place house · 3×2 · blocks',
+    'place house · drag to resize',
   )
   expect([ghosts().length, blocked().length]).toEqual([6, 0])
   expect(container.querySelector('.place-sprite')).not.toBeNull()
@@ -2640,4 +2640,66 @@ test('a loose crop inside a zone can be clicked and moved out', async () => {
   const after = onChange.mock.lastCall?.[0]
   expect(after.crops).toEqual([{ plant: 'corn', stage: 1, x: 4, y: 2 }])
   expect(after.zones).toEqual(room.zones)
+})
+
+test('Grow, Shrink, and Door buttons explain how to use them in title while keeping short aria-labels', () => {
+  setup()
+  const toolbar = screen.getByRole('toolbar', { name: 'Tools' })
+  const grow = within(toolbar).getByRole('button', { name: 'grow' })
+  const shrink = within(toolbar).getByRole('button', { name: 'shrink' })
+  const door = within(toolbar).getByRole('button', { name: 'door' })
+  expect(grow.getAttribute('aria-label')).toBe('grow')
+  expect(shrink.getAttribute('aria-label')).toBe('shrink')
+  expect(door.getAttribute('aria-label')).toBe('door')
+  expect(grow.title).toBe('Grow - drag to expand map')
+  expect(shrink.title).toBe('Shrink - drag to shrink map')
+  expect(door.title).toBe('Door - install on wall')
+})
+
+test('sizable Place pieces explain their range in tooltips and show live size in the status line during a drag', async () => {
+  const sizedShrine = {
+    ...shrine,
+    smallest: [2, 2],
+    largest: [6, 3],
+  } as Placeable
+  vi.mocked(client.drawMap).mockResolvedValue({
+    ...decorated,
+    placeables: [...decorated.placeables, sizedShrine],
+  })
+  const { cell } = setup(hall)
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'place' })).toBeTruthy(),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'place' }))
+  const panel = screen.getByRole('dialog', { name: 'Place' })
+  const houseBtn = within(panel).getByRole('button', { name: 'house' })
+  const shrineBtn = within(panel).getByRole('button', { name: 'shrine' })
+  const graveBtn = within(panel).getByRole('button', { name: 'grave' })
+  expect(houseBtn.getAttribute('aria-label')).toBe('house')
+  expect(houseBtn.title).toBe('house · drag to resize (3×2-4×3)')
+  expect(shrineBtn.title).toBe('shrine · drag to resize (2×2-6×3)')
+  // Fixed-size piece tooltip shows its size without a resize hint.
+  expect(graveBtn.title).toBe('grave · 1×2')
+
+  // Choosing a sizable piece updates the Place trigger tooltip and status line.
+  fireEvent.click(houseBtn)
+  expect(
+    within(screen.getByRole('toolbar')).getByRole('button', { name: 'place' })
+      .title,
+  ).toBe('Place: house · drag to resize (3×2-4×3)')
+
+  const status = () => screen.getByRole('status').textContent
+  fireEvent.mouseEnter(cell(1, 0))
+  expect(status()).toContain('place house · drag to resize')
+
+  // Pressing on the starting cell without dragging yet still shows the hover hint.
+  fireEvent.mouseDown(cell(1, 0), { button: 0 })
+  expect(status()).toContain('place house · drag to resize')
+  // Dragging across cells shows the live clamped size in the status line.
+  fireEvent.mouseEnter(cell(5, 2), { buttons: 1 })
+  expect(status()).toContain('place house · 4×3 · Esc to cancel')
+
+  // Pressing Esc cancels the drag and restores the hover hint.
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(status()).toContain('place house · drag to resize')
 })
