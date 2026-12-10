@@ -84,7 +84,7 @@ import {
   ShrinkIcon,
   UndoIcon,
 } from './icons'
-import { sprites, type Layers } from './sprites'
+import { projectDrawing, sprites, type Layers } from './sprites'
 import './MapEditor.css'
 
 // On-screen size of a cell at 100%: 16px tiles drawn at twice their size, so pixels stay sharp.
@@ -190,8 +190,8 @@ const NO_RECIPES: Recipe[] = []
 
 type Tool = 'select' | 'erase' | 'place' | TileTool | Reshape | GroundTool
 type Cell = { x: number; y: number }
-// A drawing and the map it was drawn for.
-type Drawn = { map: GameMap; drawing: Drawing }
+// A drawing, the kit it belongs to, and the map it was drawn for.
+type Drawn = { kit: Kit; map: GameMap; drawing: Drawing }
 type SetHover = (cell: Cell | null) => void
 
 // Shift, Ctrl, or Cmd: a click or box adds to the selection.
@@ -350,13 +350,17 @@ export default function MapEditor({
   useEffect(() => {
     let current = true
     drawMap(kit, saved, recipes).then(
-      (drawing) => current && setDrawn({ map: saved, drawing }),
+      (drawing) => current && setDrawn({ kit, map: saved, drawing }),
       () => current && setReady(true),
     )
     return () => {
       current = false
     }
   }, [kit, saved, recipes])
+  const shown = useMemo(
+    () => (drawn && drawn.kit === kit ? projectDrawing(drawn, map) : drawn),
+    [drawn, kit, map],
+  )
   // The kit's zone kinds, as one string, so App is told only when they change. `?.` too, for
   // a backend from before they were listed.
   const zoneKinds = drawn && (drawn.drawing.zones?.join(' ') ?? '')
@@ -528,8 +532,8 @@ export default function MapEditor({
     // Unless structures are hidden, as the canvas draws doors.
     if (tile === TILE_TOOLS.door && inside && !hidden.has('structures'))
       return true
-    const shownKind = art.map.objects[artIndex.get(cellKey(x, y)) ?? -1]?.kind
-    const kind = map.objects[objectOn(x, y)]?.kind
+    const shownObj = art.map.objects[artIndex.get(cellKey(x, y)) ?? -1]
+    const obj = map.objects[objectOn(x, y)]
     const shownHouse =
       art.map.buildings?.[artBuildings.get(cellKey(x, y)) ?? -1]
     const house = map.buildings?.[buildingOn(x, y)]
@@ -538,7 +542,8 @@ export default function MapEditor({
     return (
       art.map.tiles[y]?.[x] !== tile ||
       (art.map.ground?.[y]?.[x] ?? 0) !== (map.ground?.[y]?.[x] ?? 0) ||
-      shownKind !== kind ||
+      shownObj?.kind !== obj?.kind ||
+      (shownObj?.variant ?? null) !== (obj?.variant ?? null) ||
       JSON.stringify(shownHouse) !== JSON.stringify(house) ||
       JSON.stringify(shownProp) !== JSON.stringify(prop)
     )
@@ -1476,9 +1481,9 @@ export default function MapEditor({
             pointerEvents: ready ? undefined : 'none',
           }}
         >
-          {drawn && (
+          {shown && (
             <TileCanvas
-              drawn={drawn}
+              drawn={shown}
               hide={hide}
               cell={cell}
               onPainted={showArt}
@@ -1682,6 +1687,7 @@ const SHEET_TIMEOUT_MS = 10_000
 // One load of the sheet, shared by every redraw, even while it is still loading. A load that
 // fails or times out is dropped, so the next redraw tries again.
 let sheet: Promise<HTMLImageElement> | null = null
+let sheetImage: HTMLImageElement | null = null
 function loadSheet(): Promise<HTMLImageElement> {
   sheet ??= new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image()
@@ -1689,6 +1695,7 @@ function loadSheet(): Promise<HTMLImageElement> {
     const timer = setTimeout(fail, SHEET_TIMEOUT_MS)
     image.onload = () => {
       clearTimeout(timer)
+      sheetImage = image
       resolve(image)
     }
     image.onerror = () => {
@@ -1698,6 +1705,7 @@ function loadSheet(): Promise<HTMLImageElement> {
     image.src = TILESHEET_URL
   }).catch((error: unknown) => {
     sheet = null
+    sheetImage = null
     throw error
   })
   return sheet
@@ -1720,20 +1728,24 @@ function TileCanvas({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const { drawing } = drawn
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const paint = (image: HTMLImageElement) => {
+      const context = canvas.current?.getContext('2d')
+      if (!context) return onPainted(null)
+      const size = drawing.tile_size
+      context.imageSmoothingEnabled = false
+      context.clearRect(0, 0, drawing.width * size, drawing.height * size)
+      for (const { sx, sy, dx, dy } of sprites(drawing, hide))
+        context.drawImage(image, sx, sy, size, size, dx, dy, size, size)
+      onPainted(drawn)
+    }
+    if (sheetImage) {
+      paint(sheetImage)
+      return
+    }
     let current = true
     loadSheet().then(
-      (image) => {
-        if (!current) return
-        const context = canvas.current?.getContext('2d')
-        if (!context) return onPainted(null)
-        const size = drawing.tile_size
-        context.imageSmoothingEnabled = false
-        context.clearRect(0, 0, drawing.width * size, drawing.height * size)
-        for (const { sx, sy, dx, dy } of sprites(drawing, hide))
-          context.drawImage(image, sx, sy, size, size, dx, dy, size, size)
-        onPainted(drawn)
-      },
+      (image) => current && paint(image),
       () => current && onPainted(null),
     )
     return () => {
