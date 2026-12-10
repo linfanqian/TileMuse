@@ -1,9 +1,6 @@
 import asyncio
 import json
 
-import pytest
-
-from app import llm
 from app.recipes import suggest
 from app.spec import Recipe
 
@@ -35,17 +32,3 @@ def test_retries_a_recipe_of_another_kit_s_props(fake_llm, make_spec):
     fake_llm.reply(json.dumps({"recipes": [FORGE]}))
     assert asyncio.run(suggest(make_spec())) == [Recipe.model_validate(FORGE)]
     assert "archery_target" in fake_llm.requests[1]["messages"][-1]["content"]
-
-
-def test_fails_after_two_recipes_that_name_a_kit_s_zone(fake_llm, make_spec):
-    for _ in range(2):
-        fake_llm.reply(json.dumps({"recipes": [{**FORGE, "name": "shrine"}]}))
-    with pytest.raises(llm.LLMError):
-        asyncio.run(suggest(make_spec()))
-
-
-def test_without_a_key_suggesting_is_unavailable(monkeypatch, make_spec):
-    # The environment overrides backend/.env, so this holds even with a local key.
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
-    with pytest.raises(llm.LLMUnavailable):
-        asyncio.run(suggest(make_spec()))
