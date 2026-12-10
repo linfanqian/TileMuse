@@ -11,6 +11,7 @@ import {
   cellsOfPieces,
   decorAt,
   eraseObject,
+  erasing,
   erasePieces,
   holds,
   landing,
@@ -441,6 +442,42 @@ test('finds the building on every cell it covers', () => {
   expect(buildingAt(yard, 1, 1)).toBe(0)
   expect(buildingAt(yard, 2, 2)).toBe(0)
   expect(buildingAt(yard, 3, 2)).toBe(-1)
+})
+
+test('erasing says what a click with Erase removes, and the cells it covers', () => {
+  const covered = { ...yard, decor: [{ kind: 'pine' as const, x: 4, y: 0 }] }
+  expect(erasing(covered, 4, 0)).toEqual({
+    kind: 'key',
+    cells: [{ kind: 'key', x: 4, y: 0 }],
+  })
+  expect(erasing(eraseObject(covered, 4, 0), 4, 0)?.kind).toBe('pine')
+  expect(erasing(yard, 2, 2)).toEqual({
+    kind: 'house',
+    cells: [
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+      { x: 1, y: 2 },
+      { x: 2, y: 2 },
+    ],
+  })
+  expect(erasing(yard, 0, 3)).toBeNull()
+  const doored = {
+    ...yard,
+    tiles: [
+      [1, 2, 1],
+      [1, 0, 1],
+      [1, 1, 1],
+    ] as GameMap['tiles'],
+    width: 3,
+    height: 3,
+    objects: [],
+    buildings: [],
+  }
+  expect(erasing(doored, 1, 0)).toEqual({
+    kind: 'door',
+    cells: [{ x: 1, y: 0 }],
+  })
+  expect(erasing(doored, 0, 0)).toBeNull()
 })
 
 test('erasing any cell of a building erases all of it, but an object first', () => {

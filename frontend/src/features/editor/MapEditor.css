@@ -224,6 +224,12 @@
   );
 }
 
+/* A cell whose piece Erase would remove. */
+.drag-ghost.erase {
+  border-color: #2b2f3a;
+  background: rgb(43 47 58 / 45%);
+}
+
 /* The decoration tool's button and its panel, which opens below it. */
 .decoration-picker {
   position: relative;

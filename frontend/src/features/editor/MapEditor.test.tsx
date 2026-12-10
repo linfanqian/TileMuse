@@ -495,6 +495,41 @@ test('selects, moves, and erases a house as one thing', () => {
   expect(onChange.mock.lastCall?.[0].buildings).toEqual([])
 })
 
+test('hovering Erase dims what a click would remove, and names it', () => {
+  const { cell, tool, container } = setup({
+    ...wide,
+    objects: [{ kind: 'chest', x: 2, y: 1 }],
+    decor: [{ kind: 'sunflower', x: 2, y: 1 }],
+  })
+  const erased = () => container.querySelectorAll('.drag-ghost.erase')
+  const status = () => screen.getByRole('status').textContent
+  tool('erase')
+  // The object goes before the decor under it.
+  fireEvent.mouseEnter(cell(2, 1))
+  expect(erased()).toHaveLength(1)
+  expect(status()).toContain('(2, 1) · floor · chest · erase chest')
+  fireEvent.mouseEnter(cell(1, 0))
+  expect(erased()).toHaveLength(1)
+  expect(status()).toContain('erase door')
+  fireEvent.mouseEnter(cell(3, 2))
+  expect(erased()).toHaveLength(0)
+  expect(status()).toContain('nothing to erase')
+  // A drag erases the chest, then shows nothing more on the cell it went over.
+  fireEvent.mouseDown(cell(2, 1))
+  fireEvent.mouseEnter(cell(2, 1), held)
+  expect(erased()).toHaveLength(0)
+  expect(status()).toContain('nothing to erase')
+  fireEvent.mouseUp(window)
+})
+
+test('hovering Erase on a house dims all of it', () => {
+  const { cell, tool, container } = setup(village)
+  tool('erase')
+  fireEvent.mouseEnter(cell(3, 2))
+  expect(container.querySelectorAll('.drag-ghost.erase')).toHaveLength(6)
+  expect(screen.getByRole('status').textContent).toContain('erase house 3×2')
+})
+
 test('an object moves into a pen yard', () => {
   const farm = {
     ...village,

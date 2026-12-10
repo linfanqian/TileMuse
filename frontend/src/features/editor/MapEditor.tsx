@@ -32,6 +32,7 @@ import {
   animalAt,
   decorAt,
   eraseObject,
+  erasing,
   erasePieces,
   holds,
   isEmpty,
@@ -1084,6 +1085,7 @@ export default function MapEditor({
   // Where the chosen piece would go with the pointer at `at`: a building being dragged spans
   // the drag, at a size it allows. Its sprite shows only at its default size, the one drawn.
   function aimed(at: Cell) {
+    if (tool === 'erase') return { cells: erased(at), sprite: null }
     if (!placingWith) {
       if (isReshapeTool(tool)) return { cells: reshaping(at), sprite: null }
       const blocked = refusal(map, at.x, at.y) !== null
@@ -1166,6 +1168,27 @@ export default function MapEditor({
       window.removeEventListener('keydown', key)
     }
   })
+
+  // What a click with Erase on `at` would remove, over every cell it covers. Nothing on a cell
+  // the drag already went over, which the drag doesn't erase again.
+  function erasedAt(at: Cell) {
+    if (stroking.current && painted.current.has(cellKey(at.x, at.y)))
+      return null
+    return erasing(map, at.x, at.y, sizes)
+  }
+  function erased(at: Cell): PreviewCell[] {
+    const cells = erasedAt(at)?.cells ?? []
+    return cells.map((c) => ({ ...c, blocked: false, erase: true }))
+  }
+  function eraseAction(at: Cell): string {
+    const what = erasedAt(at)
+    if (!what) return 'nothing to erase'
+    const xs = what.cells.map((c) => c.x)
+    const ys = what.cells.map((c) => c.y)
+    const w = Math.max(...xs) - Math.min(...xs) + 1
+    const h = Math.max(...ys) - Math.min(...ys) + 1
+    return `erase ${plain(what.kind)}${w * h > 1 ? ` ${w}×${h}` : ''}`
+  }
 
   // Where a dragged selection would land, outlined red where it can't if it can't move there.
   const ghost = (() => {
@@ -1408,7 +1431,9 @@ export default function MapEditor({
                 }}
               />
             )}
-            {(((placingWith || painting) && drawn) || isReshapeTool(tool)) && (
+            {(((placingWith || painting) && drawn) ||
+              isReshapeTool(tool) ||
+              tool === 'erase') && (
               <PlacePreview
                 setAimRef={setAim}
                 drawing={drawn?.drawing}
@@ -1437,6 +1462,7 @@ export default function MapEditor({
         setHoverRef={setHover}
         describe={describe}
         action={(at) => {
+          if (tool === 'erase') return eraseAction(at)
           if (placingWith) return `place ${about(placingWith)}`
           if (!isReshapeTool(tool)) return painting && `paint ${painting}`
           const why = reshapeWhy(at)
@@ -1886,16 +1912,18 @@ function PlacePreview({
           />
         </div>
       )}
-      {covered.map(({ x, y, out }) => (
+      {covered.map(({ x, y, out, erase }) => (
         <div
           key={cellKey(x, y)}
           aria-hidden
           className={
             blocked
               ? 'drag-ghost blocked'
-              : out
-                ? 'drag-ghost out'
-                : 'drag-ghost'
+              : erase
+                ? 'drag-ghost erase'
+                : out
+                  ? 'drag-ghost out'
+                  : 'drag-ghost'
           }
           style={{ left: x * cell, top: y * cell, width: cell, height: cell }}
         />
@@ -1905,8 +1933,9 @@ function PlacePreview({
 }
 
 const NO_TILES: number[] = []
-// A cell a preview covers: red if what it previews can't go there, dark if it goes outside.
-type PreviewCell = Cell & { blocked: boolean; out?: boolean }
+// A cell a preview covers: red if what it previews can't go there, dark if it goes outside,
+// and dimmed if Erase would clear it.
+type PreviewCell = Cell & { blocked: boolean; out?: boolean; erase?: boolean }
 // Tiles a preview shows, from its top-left cell, `width` to a row, or one row.
 type Ghost = Cell & { tiles: number[]; width?: number }
 const DOOR_INSIDE =
