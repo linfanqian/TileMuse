@@ -47,6 +47,7 @@ import {
   union,
   without,
   type Box,
+  type BlockingKinds,
   type Pieces,
   type Reshape,
   inYard,
@@ -61,6 +62,7 @@ import {
   paintGround,
   atEdge,
   doorFits,
+  doorReachable,
   inOutline,
   reshape,
   doorSide,
@@ -387,6 +389,25 @@ export default function MapEditor({
   const sizes = drawn?.drawing.prop_sizes ?? NO_SIZES
   // What the kit can place. `?.` too, for a backend from before they were listed.
   const placeables = drawn?.drawing.placeables ?? []
+  const twoRow = (drawn?.drawing.shift ?? 1) > 0
+  const blocking = useMemo<BlockingKinds>(() => {
+    const list = drawn?.drawing.placeables ?? []
+    const objects = new Set(
+      list.filter((p) => p.layer === 'object' && p.blocking).map((p) => p.kind),
+    )
+    if (!list.some((p) => p.layer === 'object')) objects.add('chest')
+    return {
+      objects,
+      props: new Set(
+        list.filter((p) => p.layer === 'prop' && p.blocking).map((p) => p.kind),
+      ),
+      decor: new Set(
+        list
+          .filter((p) => p.layer === 'decor' && p.blocking)
+          .map((p) => p.kind),
+      ),
+    }
+  }, [drawn?.drawing.placeables])
   const artIndex = useMemo(() => art && indexObjects(art.map), [art])
   const artBuildings = useMemo(() => art && indexBuildings(art.map), [art])
   const artProps = useMemo(
@@ -613,7 +634,9 @@ export default function MapEditor({
         tool === 'erase'
           ? eraseObject(on, x, y, sizes)
           : isTileTool(tool)
-            ? paintTile(on, x, y, TILE_TOOLS[tool])
+            ? tool === 'door' && !doorReachable(on, x, y, sizes, blocking)
+              ? on
+              : paintTile(on, x, y, TILE_TOOLS[tool], twoRow)
             : isGroundTool(tool)
               ? paintGround(on, x, y, GROUND_TOOLS[tool])
               : on
@@ -1010,7 +1033,8 @@ export default function MapEditor({
     } else if (tool === 'erase') edit(eraseObject(map, x, y, sizes))
     else if (tool === 'place') place(x, y)
     else if (refuse(map, x, y)) return
-    else if (isTileTool(tool)) edit(paintTile(map, x, y, TILE_TOOLS[tool]))
+    else if (isTileTool(tool))
+      edit(paintTile(map, x, y, TILE_TOOLS[tool], twoRow))
     else if (isReshapeTool(tool))
       edit(reshape(map, boxOf({ x, y }, { x, y }), tool, sizes).map)
     else if (isGroundTool(tool))
@@ -1127,12 +1151,13 @@ export default function MapEditor({
     box: Box = boxOf({ x, y }, { x, y }),
   ): string | Cell | null {
     const tile = on.tiles[y][x]
-    if (tool === 'door')
-      return !atEdge(on, x, y)
-        ? DOOR_INSIDE
-        : doorFits(on, x, y)
-          ? null
-          : DOOR_CORNER
+    if (tool === 'door') {
+      if (tile === TILES.door) return DOOR_ALREADY
+      if (!atEdge(on, x, y)) return DOOR_INSIDE
+      if (!doorFits(on, x, y, twoRow)) return DOOR_CORNER
+      if (!doorReachable(on, x, y, sizes, blocking)) return DOOR_BLOCKED
+      return null
+    }
     const opens = isGroundTool(tool) && tile !== TILES.door
     if (opens && tile !== TILES.floor && !inOutline(on, x, y)) return EDGE_PAINT
     if (!isReshapeTool(tool)) return null
@@ -1643,6 +1668,12 @@ export default function MapEditor({
         action={(at) => {
           if (tool === 'erase') return eraseAction(at)
           if (placingWith) return placeAction(at)
+          if (tool === 'door') {
+            const why = refusal(map, at.x, at.y)
+            return typeof why === 'string'
+              ? `paint door · ${why.replace(/^Can't put a door there: /, '').replace(/\.$/, '')}`
+              : 'paint door'
+          }
           if (!isReshapeTool(tool)) return painting && `paint ${painting}`
           const why = reshapeWhy(at)
           return why ? `${tool} · ${why}` : tool
@@ -2151,6 +2182,8 @@ const DOOR_INSIDE =
   "Can't put a door there: a door goes on the map's edge, where it leads out."
 const DOOR_CORNER =
   "Can't put a door there: a door goes on a straight run of wall, away from corners and other doors."
+const DOOR_ALREADY = "Can't put a door there: there's already a door here."
+const DOOR_BLOCKED = "Can't put a door there: the player can't reach it."
 const EDGE_PAINT =
   "Can't paint there: the map's edge stays wall. Grow or Shrink moves it."
 const GROW_SPOT =

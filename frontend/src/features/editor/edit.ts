@@ -116,14 +116,157 @@ export function doorSide(map: GameMap, x: number, y: number): Side | null {
 export const atEdge = (map: GameMap, x: number, y: number) =>
   doorSide(map, x, y) !== null
 
-// Whether a door can go on a cell: where it leads out, on a straight run of wall, as the
-// generator puts doors, so its ends never cover a corner, and not two cells from another door
-// along the run, whose end would cover the same wall.
-export function doorFits(map: GameMap, x: number, y: number): boolean {
+// Whether a door can go on a cell: a wall cell where it leads out, with floor right inside,
+// on a straight run of wall so its ends never cover a corner, and not two cells from another
+// door along the run, whose end would cover the same wall.
+export function doorFits(
+  map: GameMap,
+  x: number,
+  y: number,
+  twoRow = true,
+): boolean {
+  if (map.tiles[y]?.[x] !== 1) return false
   const side = doorSide(map, x, y)
-  if (!side || !straight(map, { x, y })) return false
+  if (!side || !opens(map, { x, y }) || !straight(map, { x, y }, twoRow))
+    return false
   const [ax, ay] = side === 'top' || side === 'bottom' ? [2, 0] : [0, 2]
   return [-1, 1].every((s) => map.tiles[y + s * ay]?.[x + s * ax] !== 2)
+}
+
+export type BlockingKinds = {
+  objects: ReadonlySet<string>
+  props: ReadonlySet<string>
+  decor: ReadonlySet<string>
+}
+
+const DEFAULT_BLOCKING: BlockingKinds = {
+  objects: new Set(['chest']),
+  props: new Set(),
+  decor: new Set(),
+}
+
+// Cells walls and doors aside that a player can't step on, matching backend validator._blocked.
+function blockedCells(
+  map: GameMap,
+  sizes: PropSizes,
+  blocking: BlockingKinds,
+): Set<string> {
+  const blocked = new Set<string>()
+  const taken = new Set<string>()
+  for (const o of map.objects) {
+    const key = cellKey(o.x, o.y)
+    taken.add(key)
+    if (blocking.objects.has(o.kind)) blocked.add(key)
+  }
+  for (const a of map.animals ?? []) taken.add(cellKey(a.x, a.y))
+  for (const b of map.buildings ?? []) {
+    for (const { x, y } of cellsOf(b)) {
+      if (inYard(b, x, y)) continue
+      const key = cellKey(x, y)
+      taken.add(key)
+      if (!isDoor(b, x, y)) blocked.add(key)
+    }
+  }
+  for (const p of map.props ?? []) {
+    const blocks = blocking.props.has(p.kind)
+    for (const { x, y } of propCells(p, sizes)) {
+      const key = cellKey(x, y)
+      taken.add(key)
+      if (blocks) blocked.add(key)
+    }
+  }
+  for (const d of map.decor ?? []) {
+    if (!blocking.decor.has(d.kind)) continue
+    const key = cellKey(d.x, d.y)
+    if (map.tiles[d.y]?.[d.x] === 0 && !taken.has(key)) blocked.add(key)
+  }
+  return blocked
+}
+
+// Whether placing a door at (x, y) would be reachable in the player's walkable area, matching
+// backend validator._unreachable / _player_area.
+export function doorReachable(
+  map: GameMap,
+  x: number,
+  y: number,
+  sizes: PropSizes = {},
+  blocking: BlockingKinds = DEFAULT_BLOCKING,
+): boolean {
+  const blocked = blockedCells(map, sizes, blocking)
+  const targetKey = cellKey(x, y)
+  if (blocked.has(targetKey)) return false
+  const walkableTile = (cx: number, cy: number) => {
+    if (cx === x && cy === y) return true
+    const t = map.tiles[cy]?.[cx]
+    return t === 0 || t === 2
+  }
+  const doors: Cell[] = []
+  const doorKeys = new Set<string>()
+  for (let cy = 0; cy < map.tiles.length; cy++) {
+    for (let cx = 0; cx < map.tiles[cy].length; cx++) {
+      if (
+        (cx === x && cy === y) ||
+        (map.tiles[cy][cx] === 2 && doorSide(map, cx, cy) !== null)
+      ) {
+        doors.push({ x: cx, y: cy })
+        doorKeys.add(cellKey(cx, cy))
+      }
+    }
+  }
+  const bfs = (start: Cell): Set<string> => {
+    const startKey = cellKey(start.x, start.y)
+    if (blocked.has(startKey) || !walkableTile(start.x, start.y))
+      return new Set()
+    const seen = new Set<string>([startKey])
+    const queue: Cell[] = [start]
+    for (let i = 0; i < queue.length; i++) {
+      const { x: cx, y: cy } = queue[i]
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const nx = cx + dx
+        const ny = cy + dy
+        if (
+          ny < 0 ||
+          ny >= map.tiles.length ||
+          nx < 0 ||
+          nx >= map.tiles[ny].length
+        )
+          continue
+        const key = cellKey(nx, ny)
+        if (!seen.has(key) && !blocked.has(key) && walkableTile(nx, ny)) {
+          seen.add(key)
+          queue.push({ x: nx, y: ny })
+        }
+      }
+    }
+    return seen
+  }
+  const mainArea = (starts: Cell[]): Set<string> => {
+    let best = new Set<string>()
+    let bestDoors = 0
+    const seen = new Set<string>()
+    for (const start of starts) {
+      if (seen.has(cellKey(start.x, start.y))) continue
+      const area = bfs(start)
+      for (const k of area) seen.add(k)
+      let hits = 0
+      for (const k of area) if (doorKeys.has(k)) hits++
+      if (hits === area.size) continue
+      if (hits > bestDoors || (hits === bestDoors && area.size > best.size)) {
+        best = area
+        bestDoors = hits
+      }
+    }
+    return best
+  }
+  const spawns = map.objects.filter((o) => o.kind === 'player_spawn')
+  const area = mainArea(spawns)
+  const walkable = area.size > 0 ? area : mainArea(doors)
+  return walkable.has(targetKey)
 }
 
 // Off the map, or void.
@@ -149,9 +292,10 @@ export function paintTile(
   x: number,
   y: number,
   tile: Tile,
+  twoRow = true,
 ): GameMap {
   if (map.tiles[y][x] === tile) return map
-  if (tile === 2 && !doorFits(map, x, y)) return map
+  if (tile === 2 && !doorFits(map, x, y, twoRow)) return map
   if (tile === 0 && !inOutline(map, x, y)) return map
   const tiles = map.tiles.map((row) => [...row])
   tiles[y][x] = tile
@@ -320,10 +464,10 @@ function opens(map: GameMap, d: Cell) {
   return map.tiles[d.y - oy]?.[d.x - ox] === 0
 }
 
-// Whether a door is on a straight run of wall, where the generator puts doors: wall on both
-// sides along the run, facing out the same way, so the door's ends never cover a corner, and
-// the wall past each end no inner corner, whose bend a two-row wall draws into the cell above.
-function straight(map: GameMap, { x, y }: Cell) {
+// Whether a door is on a straight run of wall: wall on both sides along the run, facing out
+// the same way, so the door's ends never cover a corner. On a two-row wall kit, a side door's
+// bottom end also stays above any inner corner, whose bend is drawn into the cell above it.
+function straight(map: GameMap, { x, y }: Cell, twoRow = true) {
   const sides = (cx: number, cy: number) =>
     [
       [0, -1],
@@ -337,11 +481,11 @@ function straight(map: GameMap, { x, y }: Cell) {
   return [-1, 1].every((s) => {
     const [a, b] = [x + s * ax, y + s * ay]
     const along = sides(a, b)
-    return (
-      map.tiles[b]?.[a] === 1 &&
-      along.every((out, i) => out === own[i]) &&
-      sides(a + s * ax, b + s * ay).some(Boolean)
-    )
+    if (map.tiles[b]?.[a] !== 1 || !along.every((out, i) => out === own[i]))
+      return false
+    if (twoRow && ay === 1 && s === 1)
+      return sides(a + s * ax, b + s * ay).some(Boolean)
+    return true
   })
 }
 
