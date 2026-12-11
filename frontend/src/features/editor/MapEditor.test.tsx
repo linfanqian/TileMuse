@@ -2703,3 +2703,67 @@ test('sizable Place pieces explain their range in tooltips and show live size in
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(status()).toContain('place house · drag to resize')
 })
+
+test('Door preview shows red for existing doors and unreachable walls, and blue for valid inner-corner runs', async () => {
+  const organic: GameMap = {
+    ...start,
+    width: 9,
+    height: 7,
+    objects: [
+      { kind: 'player_spawn', x: 1, y: 4 },
+      { kind: 'chest', x: 2, y: 1 },
+    ],
+    tiles: [
+      [1, 1, 1, 1, 1, 3, 3, 3, 3],
+      [1, 0, 0, 0, 1, 3, 3, 3, 3],
+      [1, 0, 0, 0, 1, 3, 3, 3, 3],
+      [1, 0, 0, 0, 1, 1, 1, 1, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 1, 1, 2, 1, 1, 1, 1, 1],
+    ],
+  }
+  vi.mocked(client.drawMap).mockResolvedValue({
+    ...drawingOf(organic),
+    shift: 0,
+    placeables: [
+      ...OBJECTS,
+      {
+        kind: 'chest',
+        layer: 'object',
+        tiles: [86],
+        size: [1, 1],
+        blocking: true,
+      },
+    ],
+  })
+  const { onChange, cell, tool, container } = setup(organic)
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'place' })).toBeTruthy(),
+  )
+  const blocked = () => container.querySelectorAll('.drag-ghost.blocked')
+  const status = () => screen.getByRole('status').textContent
+
+  tool('door')
+  // Chest directly inside (2, 1) blocks top wall (2, 0) -> red preview & blocked click.
+  fireEvent.mouseEnter(cell(2, 0))
+  expect(blocked()).toHaveLength(1)
+  expect(status()).toContain("the player can't reach it")
+  fireEvent.click(cell(2, 0))
+  expect(onChange).not.toHaveBeenCalled()
+
+  // Existing door at (3, 6) -> red preview & blocked click.
+  fireEvent.mouseEnter(cell(3, 6))
+  expect(blocked()).toHaveLength(1)
+  expect(status()).toContain("there's already a door here")
+  fireEvent.click(cell(3, 6))
+  expect(onChange).not.toHaveBeenCalled()
+
+  // Straight top wall (6, 3) next to inner corner (4, 3) -> blue preview & places door.
+  fireEvent.mouseEnter(cell(6, 3))
+  expect(blocked()).toHaveLength(0)
+  expect(status()).toContain('(6, 3) · wall · paint door')
+  fireEvent.click(cell(6, 3))
+  expect(onChange).toHaveBeenCalledTimes(1)
+  expect(onChange.mock.lastCall?.[0].tiles[3][6]).toBe(2)
+})

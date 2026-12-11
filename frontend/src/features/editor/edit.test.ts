@@ -4,6 +4,7 @@ import {
   animalAt,
   atEdge,
   doorFits,
+  doorReachable,
   doorSide,
   blockedCell,
   boxOf,
@@ -1721,4 +1722,153 @@ test('placing and moving an object variant preserves its variant', () => {
     y: 0,
     variant: 'cyclops',
   })
+})
+
+test('doorFits requires a wall with floor inside and only guards two-row side-wall inner corners', () => {
+  // L-shaped organic room: inner corner at (4, 3) (tiles above-right at (5, 2) are void).
+  //  row 0: 1 1 1 1 1 3 3 3
+  //  row 1: 1 0 0 0 1 3 3 3
+  //  row 2: 1 0 0 0 1 3 3 3
+  //  row 3: 1 0 0 0 1 1 1 1
+  //  row 4: 1 0 0 0 0 0 0 1
+  //  row 5: 1 0 0 0 0 0 0 1
+  //  row 6: 1 1 1 1 1 1 1 1
+  const lRoom: GameMap = {
+    ...map,
+    width: 8,
+    height: 7,
+    objects: [{ kind: 'player_spawn', x: 2, y: 4 }],
+    tiles: [
+      [1, 1, 1, 1, 1, 3, 3, 3],
+      [1, 0, 0, 0, 1, 3, 3, 3],
+      [1, 0, 0, 0, 1, 3, 3, 3],
+      [1, 0, 0, 0, 1, 1, 1, 1],
+      [1, 0, 0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1],
+    ],
+  }
+  // Top wall (6, 3) has wall neighbors (5, 3) and (7, 3) — (7, 3) is a corner so (6, 3) is not
+  // straight. Shift right by 1 to make (6, 3) straight next to inner corner (4, 3):
+  const wideL: GameMap = {
+    ...lRoom,
+    width: 9,
+    tiles: [
+      [1, 1, 1, 1, 1, 3, 3, 3, 3],
+      [1, 0, 0, 0, 1, 3, 3, 3, 3],
+      [1, 0, 0, 0, 1, 3, 3, 3, 3],
+      [1, 0, 0, 0, 1, 1, 1, 1, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1],
+    ],
+  }
+  // Top wall (6, 3) is two cells right of inner corner (4, 3) and has floor below at (6, 4):
+  // valid on both two-row and single-row kits.
+  expect(doorFits(wideL, 6, 3, true)).toBe(true)
+  expect(doorFits(wideL, 6, 3, false)).toBe(true)
+
+  // Right wall (4, 2) is adjacent to corner (4, 0) / inner corner (4, 3); add a taller wing so
+  // (4, 2) has straight wall neighbors (4, 1) and (4, 3) with inner corner at (4, 4).
+  const tallL: GameMap = {
+    ...wideL,
+    height: 8,
+    tiles: [
+      [1, 1, 1, 1, 1, 3, 3, 3, 3],
+      [1, 0, 0, 0, 1, 3, 3, 3, 3],
+      [1, 0, 0, 0, 1, 3, 3, 3, 3],
+      [1, 0, 0, 0, 1, 3, 3, 3, 3],
+      [1, 0, 0, 0, 1, 1, 1, 1, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1],
+    ],
+  }
+  // Side wall (4, 2) has bottom end (4, 3) right above inner corner (4, 4):
+  // blocked on two-row kits (whose inner corner draws into (4, 3)), allowed on single-row kits.
+  expect(doorFits(tallL, 4, 2, true)).toBe(false)
+  expect(doorFits(tallL, 4, 2, false)).toBe(true)
+
+  // Reshaping a single-row map keeps protecting that side door from losing its straight run.
+  const sideDoored = paintTile(tallL, 4, 2, 2, false)
+  expect(sideDoored.tiles[2][4]).toBe(2)
+  expect(
+    reshape(sideDoored, { x0: 1, y0: 1, x1: 3, y1: 1 }, 'shrink', {}, false)
+      .blocked,
+  ).toEqual({ why: 'door', at: { x: 4, y: 2 } })
+
+  // Already a door -> not a valid wall for placing a door.
+  const withDoor = paintTile(wideL, 6, 3, 2)
+  expect(doorFits(withDoor, 6, 3)).toBe(false)
+
+  // Wall with no floor directly inside (solid wall behind it) -> rejected.
+  const thickWall: GameMap = {
+    ...wideL,
+    tiles: wideL.tiles.map((row, y) => (y === 4 ? row.with(6, 1) : row)),
+  }
+  expect(doorFits(thickWall, 6, 3)).toBe(false)
+})
+
+test('doorReachable matches backend walkability for blocking pieces and separated areas', () => {
+  const room: GameMap = {
+    ...map,
+    width: 7,
+    height: 5,
+    objects: [{ kind: 'player_spawn', x: 1, y: 2 }],
+    tiles: [
+      [1, 1, 1, 1, 1, 1, 1],
+      [1, 0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1, 1, 1],
+    ],
+  }
+  const blocking = {
+    objects: new Set(['chest']),
+    props: new Set(['grave']),
+    decor: new Set(['boulder']),
+  }
+  // Open path to top wall (3, 0).
+  expect(doorReachable(room, 3, 0, {}, blocking)).toBe(true)
+
+  // Chest directly inside (3, 1) blocks (3, 0).
+  const chested: GameMap = {
+    ...room,
+    objects: [...room.objects, { kind: 'chest', x: 3, y: 1 }],
+  }
+  expect(doorReachable(chested, 3, 0, {}, blocking)).toBe(false)
+
+  // Non-blocking enemy directly inside does not block (3, 0).
+  const guarded: GameMap = {
+    ...room,
+    objects: [...room.objects, { kind: 'enemy', x: 3, y: 1 }],
+  }
+  expect(doorReachable(guarded, 3, 0, {}, blocking)).toBe(true)
+
+  // Blocking prop directly inside blocks (3, 0).
+  const propped: GameMap = {
+    ...room,
+    props: [{ kind: 'grave', x: 3, y: 1 }],
+  }
+  expect(doorReachable(propped, 3, 0, { grave: [1, 2] }, blocking)).toBe(false)
+
+  // Blocking decor directly inside blocks (3, 0).
+  const bouldered: GameMap = {
+    ...room,
+    decor: [{ kind: 'boulder', x: 3, y: 1 }],
+  }
+  expect(doorReachable(bouldered, 3, 0, {}, blocking)).toBe(false)
+
+  // A vertical barrier of chests cuts off (5, 0) from player_spawn at (1, 2).
+  const split: GameMap = {
+    ...room,
+    objects: [
+      { kind: 'player_spawn', x: 1, y: 2 },
+      { kind: 'chest', x: 3, y: 1 },
+      { kind: 'chest', x: 3, y: 2 },
+      { kind: 'chest', x: 3, y: 3 },
+    ],
+  }
+  expect(doorReachable(split, 2, 0, {}, blocking)).toBe(true)
+  expect(doorReachable(split, 4, 0, {}, blocking)).toBe(false)
 })
