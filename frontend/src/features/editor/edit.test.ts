@@ -1789,6 +1789,14 @@ test('doorFits requires a wall with floor inside and only guards two-row side-wa
   expect(doorFits(tallL, 4, 2, true)).toBe(false)
   expect(doorFits(tallL, 4, 2, false)).toBe(true)
 
+  // Reshaping a single-row map keeps protecting that side door from losing its straight run.
+  const sideDoored = paintTile(tallL, 4, 2, 2, false)
+  expect(sideDoored.tiles[2][4]).toBe(2)
+  expect(
+    reshape(sideDoored, { x0: 1, y0: 1, x1: 3, y1: 1 }, 'shrink', {}, false)
+      .blocked,
+  ).toEqual({ why: 'door', at: { x: 4, y: 2 } })
+
   // Already a door -> not a valid wall for placing a door.
   const withDoor = paintTile(wideL, 6, 3, 2)
   expect(doorFits(withDoor, 6, 3)).toBe(false)

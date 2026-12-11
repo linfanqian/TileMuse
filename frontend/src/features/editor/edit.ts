@@ -502,8 +502,9 @@ export function reshape(
   box: Box,
   how: Reshape,
   sizes: PropSizes = {},
+  twoRow = true,
 ): Reshaped {
-  const { map, blocked } = widened(given, box, how, sizes)
+  const { map, blocked } = widened(given, box, how, sizes, twoRow)
   return { map, blocked }
 }
 
@@ -513,8 +514,9 @@ function widened(
   box: Box,
   how: Reshape,
   sizes: PropSizes,
+  twoRow = true,
 ): Reshaped & { box: Box } {
-  const first = { ...reshapeBox(given, box, how, sizes), box }
+  const first = { ...reshapeBox(given, box, how, sizes, twoRow), box }
   if (first.blocked?.why !== 'narrow') return first
   // Only along an edge the box touches, so a cut inside the room stays as narrow as it was.
   const edge = (dx: number, dy: number) => {
@@ -541,7 +543,7 @@ function widened(
   // Else what is in the way of a wider cut, if anything is.
   let held: (Reshaped & { box: Box }) | undefined
   for (const next of wider) {
-    const tried = { ...reshapeBox(given, next, how, sizes), box: next }
+    const tried = { ...reshapeBox(given, next, how, sizes, twoRow), box: next }
     if (!tried.blocked) return tried
     const why = tried.blocked.why
     if (!held && (why === 'piece' || why === 'door')) held = tried
@@ -554,6 +556,7 @@ function reshapeBox(
   box: Box,
   how: Reshape,
   sizes: PropSizes = {},
+  twoRow = true,
 ): Reshaped {
   const map = full(given)
   const { width: w, height: h } = map
@@ -664,11 +667,11 @@ function reshapeBox(
         }
       if (tiles[ty]?.[tx] !== 1) return blocked('door', d)
       tiles[ty][tx] = 2
-      moved.push([d, { x: tx, y: ty }, straight(map, d)])
+      moved.push([d, { x: tx, y: ty }, straight(map, d, twoRow)])
     }
   // A door on a straight run stays on one.
   for (const [from, to, was] of moved)
-    if (!opens(nextMap, to) || (was && !straight(nextMap, to)))
+    if (!opens(nextMap, to) || (was && !straight(nextMap, to, twoRow)))
       return blocked('door', from)
   let taken: Set<string> | undefined
   for (let y = 0; y < h; y++)
@@ -754,8 +757,9 @@ export function stretchBox(
   to: Cell,
   how: Reshape,
   sizes: PropSizes = {},
+  twoRow = true,
 ): Box {
-  const press = widened(given, boxOf(from, from), how, sizes)
+  const press = widened(given, boxOf(from, from), how, sizes, twoRow)
   const start = press.blocked ? boxOf(from, from) : press.box
   const box = boxOf(from, to)
   return {

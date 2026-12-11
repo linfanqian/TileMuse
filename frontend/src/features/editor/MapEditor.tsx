@@ -756,6 +756,7 @@ export default function MapEditor({
         boxOf({ x, y }, { x, y }),
         tool,
         sizes,
+        twoRow,
       ).map
     } else stroking.current = brush(saved, [{ x, y }])
     setBase(saved)
@@ -802,10 +803,10 @@ export default function MapEditor({
     // Grow and Shrink go over the box from where the drag began, so it can shrink back.
     const corner = reshapeFrom.current
     if (corner && isReshapeTool(tool)) {
-      const box = stretchBox(saved, corner, { x, y }, tool, sizes)
+      const box = stretchBox(saved, corner, { x, y }, tool, sizes, twoRow)
       setNotice(null)
       refuse(saved, x, y, box)
-      stroking.current = reshape(saved, box, tool, sizes).map
+      stroking.current = reshape(saved, box, tool, sizes, twoRow).map
       setStroke(stroking.current)
       return
     }
@@ -1038,7 +1039,7 @@ export default function MapEditor({
     else if (isTileTool(tool))
       edit(paintTile(map, x, y, TILE_TOOLS[tool], twoRow))
     else if (isReshapeTool(tool))
-      edit(reshape(map, boxOf({ x, y }, { x, y }), tool, sizes).map)
+      edit(reshape(map, boxOf({ x, y }, { x, y }), tool, sizes, twoRow).map)
     else if (isGroundTool(tool))
       edit(paintGround(map, x, y, GROUND_TOOLS[tool]))
   }
@@ -1163,7 +1164,7 @@ export default function MapEditor({
     const opens = isGroundTool(tool) && tile !== TILES.door
     if (opens && tile !== TILES.floor && !inOutline(on, x, y)) return EDGE_PAINT
     if (!isReshapeTool(tool)) return null
-    const { blocked } = reshape(on, box, tool, sizes)
+    const { blocked } = reshape(on, box, tool, sizes, twoRow)
     if (!blocked) return null
     if (blocked.why === 'piece') return blocked.at
     if (blocked.why === 'door')
@@ -1205,9 +1206,9 @@ export default function MapEditor({
     const corner = reshapeFrom.current
     const on = corner ? (base ?? map) : map
     const box = corner
-      ? stretchBox(on, corner, at, tool as Reshape, sizes)
+      ? stretchBox(on, corner, at, tool as Reshape, sizes, twoRow)
       : boxOf(at, at)
-    return { on, ...reshape(on, box, tool as Reshape, sizes) }
+    return { on, ...reshape(on, box, tool as Reshape, sizes, twoRow) }
   }
   // The cells Grow or Shrink would change, `out` where they'd leave the room; or, red, the
   // pointer's cell and what's in the way.
@@ -1250,7 +1251,7 @@ export default function MapEditor({
     const corner = reshapeFrom.current
     const on = corner ? (base ?? map) : map
     const box = corner
-      ? stretchBox(on, corner, at, tool as Reshape, sizes)
+      ? stretchBox(on, corner, at, tool as Reshape, sizes, twoRow)
       : boxOf(at, at)
     const why = refusal(on, at.x, at.y, box)
     if (why === null) return null
