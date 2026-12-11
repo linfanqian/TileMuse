@@ -634,7 +634,9 @@ export default function MapEditor({
         tool === 'erase'
           ? eraseObject(on, x, y, sizes)
           : isTileTool(tool)
-            ? tool === 'door' && !doorReachable(on, x, y, sizes, blocking)
+            ? tool === 'door' &&
+              (!doorFits(on, x, y, twoRow) ||
+                !doorReachable(on, x, y, sizes, blocking))
               ? on
               : paintTile(on, x, y, TILE_TOOLS[tool], twoRow)
             : isGroundTool(tool)
